@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/feedo_colors.dart';
+import '../../../../core/localization/language_provider.dart';
 import '../home_provider.dart';
 
 class CategoryChipList extends ConsumerWidget {
@@ -10,6 +11,7 @@ class CategoryChipList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(categoriesProvider);
     final selectedCategory = ref.watch(selectedCategoryProvider);
+    final strings = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SizedBox(
@@ -40,16 +42,16 @@ class CategoryChipList extends ConsumerWidget {
                       ),
                       boxShadow: isSelected ? [FeedoColors.goldShadow] : null,
                     ),
-                    child: Center(
+                    child: const Center(
                       child: Text(
                         '✨',
-                        style: const TextStyle(fontSize: 22),
+                        style: TextStyle(fontSize: 22),
                       ),
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'All',
+                    strings.catAll,
                     style: TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 12,
@@ -66,6 +68,7 @@ class CategoryChipList extends ConsumerWidget {
 
           final cat = categories[index - 1];
           final isSelected = selectedCategory == cat.name;
+          final displayName = strings.isKn && cat.subname.isNotEmpty ? cat.subname : cat.name;
 
           return GestureDetector(
             onTap: () {
@@ -96,7 +99,7 @@ class CategoryChipList extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  cat.name,
+                  displayName,
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 12,

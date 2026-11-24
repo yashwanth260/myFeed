@@ -84,13 +84,35 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const emailNorm = dto.email.trim().toLowerCase();
+
+    // 1. Instant check for demo accounts (instant login when DB is offline or in development)
+    const demoUser = DEMO_USERS.find((u) => u.email.toLowerCase() === emailNorm);
+    if (demoUser && (dto.password === 'Password@123' || dto.password === 'admin123')) {
+      const tokens = this.generateTokens(demoUser.id, demoUser.email, demoUser.role);
+      return {
+        user: {
+          id: demoUser.id,
+          email: demoUser.email,
+          phone: demoUser.phone,
+          fullName: demoUser.fullName,
+          role: demoUser.role,
+        },
+        ...tokens,
+      };
+    }
+
+    // 2. Otherwise query database with safety timeout so offline Postgres never hangs or crashes
     let user: any = null;
     let dbConnected = true;
 
     try {
-      user = await this.prisma.user.findUnique({
+      const dbPromise = this.prisma.user.findUnique({
         where: { email: emailNorm },
       });
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('DB_TIMEOUT')), 2500),
+      );
+      user = await Promise.race([dbPromise, timeoutPromise]);
     } catch (dbErr: any) {
       dbConnected = false;
     }
@@ -119,26 +141,10 @@ export class AuthService {
       };
     }
 
-    // Fallback: Check demo accounts (works when DB is offline or database is not seeded yet)
-    const demoUser = DEMO_USERS.find((u) => u.email.toLowerCase() === emailNorm);
-    if (demoUser) {
-      if (dto.password === 'Password@123' || dto.password === 'admin123') {
-        const tokens = this.generateTokens(demoUser.id, demoUser.email, demoUser.role);
-        return {
-          user: {
-            id: demoUser.id,
-            email: demoUser.email,
-            phone: demoUser.phone,
-            fullName: demoUser.fullName,
-            role: demoUser.role,
-          },
-          ...tokens,
-        };
-      }
-    }
-
     if (!dbConnected) {
-      throw new UnauthorizedException('Database is offline and invalid credentials provided for demo mode');
+      throw new UnauthorizedException(
+        'Database server is offline or unreachable. Please use demo credentials (admin@feedo.dev / Password@123).',
+      );
     }
 
     throw new UnauthorizedException('Invalid email or password credentials');

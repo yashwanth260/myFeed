@@ -20,6 +20,9 @@ export const OrderOfferModal: React.FC<OrderOfferModalProps> = ({
   const [timeLeft, setTimeLeft] = useState<number>(30);
   const [isMuted, setIsMuted] = useState<boolean>(false);
 
+  const onDeclineRef = React.useRef(onDecline);
+  onDeclineRef.current = onDecline;
+
   // Lock background scrolling while offer modal is open
   useEffect(() => {
     const originalOverflow = document.body.style.overflow;
@@ -30,7 +33,9 @@ export const OrderOfferModal: React.FC<OrderOfferModalProps> = ({
   }, []);
 
   // Trigger loud sound and vibration for incoming order (max 30s) + unified timer
+  // Keyed strictly to order.id so re-renders of parent never reset or re-trigger
   useEffect(() => {
+    setTimeLeft(30);
     orderAlertService.startAlert(30000);
 
     const unsubscribe = orderAlertService.subscribe((_alerting, muted) => {
@@ -42,7 +47,7 @@ export const OrderOfferModal: React.FC<OrderOfferModalProps> = ({
         if (prev <= 1) {
           clearInterval(timer);
           orderAlertService.stopAlert();
-          onDecline();
+          onDeclineRef.current();
           return 0;
         }
         return prev - 1;
@@ -54,7 +59,7 @@ export const OrderOfferModal: React.FC<OrderOfferModalProps> = ({
       unsubscribe();
       orderAlertService.stopAlert();
     };
-  }, [onDecline]);
+  }, [order.id]);
 
   const handleAccept = () => {
     orderAlertService.stopAlert();

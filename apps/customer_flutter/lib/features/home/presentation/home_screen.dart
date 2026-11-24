@@ -250,7 +250,7 @@ class HomeScreen extends ConsumerWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Explore Categories',
+                          strings.isKn ? 'ವರ್ಗಗಳನ್ನು ಅನ್ವೇಷಿಸಿ' : 'Explore Categories',
                           style: TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 16,
