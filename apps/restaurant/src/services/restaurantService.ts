@@ -4,6 +4,7 @@ import { ApiResponse, createSuccessResponse, createErrorResponse } from './types
 import { RestaurantDetails } from '../types/restaurant';
 import { initialRestaurantDetails } from '../data/sampleData';
 import { getSupabaseClient, invokeEdgeFunction } from '../utils/supabase';
+import { restaurantApiBridge } from './apiBridge';
 
 export const restaurantService = {
   /**
@@ -81,6 +82,15 @@ export const restaurantService = {
     state?: string;
     pincode: string;
   }): Promise<ApiResponse<any>> {
+    // Notify CraveCart Core Backend so Admin Portal sees it immediately under Pending Review
+    restaurantApiBridge.registerRestaurant({
+      name: payload.name,
+      address: payload.address,
+      city: payload.city,
+      phone: payload.phone,
+      cuisineTypes: payload.cuisines,
+    }).catch(() => {});
+
     if (isDemoMode()) {
       return createSuccessResponse({
         id: 'demo-rest-uuid',

@@ -18,6 +18,13 @@ export class AdminController {
     return this.adminService.getRestaurants();
   }
 
+  @Post('restaurants/register')
+  async registerRestaurant(
+    @Body() dto: { name: string; address?: string; city?: string; phone?: string; cuisineTypes?: string[] },
+  ) {
+    return this.adminService.registerRestaurant(dto);
+  }
+
   @Patch('restaurants/:id/status')
   async updateRestaurantStatus(
     @Param('id') id: string,

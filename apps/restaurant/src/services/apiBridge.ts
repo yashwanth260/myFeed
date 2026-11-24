@@ -81,5 +81,28 @@ export const restaurantApiBridge = {
       return false;
     }
   },
+
+  /**
+   * Submit Restaurant Registration to CraveCart Backend
+   */
+  async registerRestaurant(payload: {
+    name: string;
+    address: string;
+    city?: string;
+    phone?: string;
+    cuisineTypes?: string[];
+  }): Promise<any> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/restaurants/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
 };
 

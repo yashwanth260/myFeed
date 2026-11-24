@@ -1,10 +1,18 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AdminService } from '../admin/admin.service';
 import { SearchRestaurantsDto } from './dto/search-restaurants.dto';
 
 @Injectable()
 export class RestaurantsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly adminService: AdminService,
+  ) {}
+
+  async registerRestaurant(dto: { name: string; address?: string; city?: string; phone?: string; cuisineTypes?: string[] }) {
+    return this.adminService.registerRestaurant(dto);
+  }
 
   async findAll(dto: SearchRestaurantsDto) {
     const whereClause: any = {
