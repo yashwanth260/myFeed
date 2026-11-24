@@ -139,15 +139,15 @@ export const Sidebar: React.FC = () => {
                     onClick={() => handleNavClick(item.id)}
                     className={`w-full h-12 flex items-center gap-3.5 px-3.5 rounded-2xl text-sm transition-all cursor-pointer ${
                       isActive
-                        ? 'bg-[#FFC700] text-slate-900 font-bold shadow-xs'
-                        : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                        ? 'bg-[#D4AF37] text-white font-bold shadow-xs'
+                        : 'font-medium text-[#5C5C5C] hover:bg-[#F8F5EC] hover:text-[#1A1A1A]'
                     }`}
                   >
-                    <Icon className={`w-[22px] h-[22px] shrink-0 ${isActive ? 'text-slate-900' : 'text-slate-500'}`} />
+                    <Icon className={`w-[22px] h-[22px] shrink-0 ${isActive ? 'text-white' : 'text-[#8C8C8C]'}`} />
                     <span className="truncate">{item.label}</span>
                     {item.badge !== undefined && (
                       <span className={`ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        isActive ? 'bg-slate-900 text-white' : 'bg-rose-500 text-white'
+                        isActive ? 'bg-white text-[#B8860B]' : 'bg-rose-500 text-white'
                       }`}>
                         {item.badge}
                       </span>
@@ -157,7 +157,7 @@ export const Sidebar: React.FC = () => {
               })}
 
               {/* Subtle divider before Settings */}
-              <div className="my-2 border-t border-slate-100" />
+              <div className="my-2 border-t border-[#EAE4D3]" />
 
               {/* Settings Nav Item */}
               <button
@@ -165,19 +165,19 @@ export const Sidebar: React.FC = () => {
                 onClick={() => handleNavClick('settings')}
                 className={`w-full h-12 flex items-center gap-3.5 px-3.5 rounded-2xl text-sm transition-all cursor-pointer ${
                   currentScreen === 'settings'
-                    ? 'bg-[#FFC700] text-slate-900 font-bold shadow-xs'
-                    : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    ? 'bg-[#D4AF37] text-white font-bold shadow-xs'
+                    : 'font-medium text-[#5C5C5C] hover:bg-[#F8F5EC] hover:text-[#1A1A1A]'
                 }`}
               >
-                <Settings className={`w-[22px] h-[22px] shrink-0 ${currentScreen === 'settings' ? 'text-slate-900' : 'text-slate-500'}`} />
+                <Settings className={`w-[22px] h-[22px] shrink-0 ${currentScreen === 'settings' ? 'text-white' : 'text-[#8C8C8C]'}`} />
                 <span className="truncate">Settings</span>
               </button>
             </nav>
 
             {/* Profile Section (Fixed at bottom) */}
-            <div className="p-3.5 border-t border-slate-100 bg-white shrink-0">
-              <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100">
-                <div className="w-9 h-9 rounded-full bg-amber-100 border-2 border-[#FFC700] overflow-hidden shrink-0">
+            <div className="p-3.5 border-t border-[#EAE4D3] bg-white shrink-0">
+              <div className="flex items-center gap-3 p-3 bg-[#F8F5EC] rounded-2xl border border-[#EAE4D3]">
+                <div className="w-9 h-9 rounded-full bg-amber-100 border-2 border-[#D4AF37] overflow-hidden shrink-0">
                   <img
                     src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix"
                     alt="User"

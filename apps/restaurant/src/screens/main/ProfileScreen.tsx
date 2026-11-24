@@ -2,27 +2,36 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   Store,
-  Camera,
-  MapPin,
   Clock,
   Phone,
   Mail,
-  Instagram,
-  Facebook,
-  Twitter,
   ShieldCheck,
-  Plus,
-  Trash2,
-  Edit2,
-  CheckCircle2,
-  Sparkles,
   Award,
-  ArrowLeft,
+  ChevronRight,
   LogOut,
+  Volume2,
+  Wallet,
+  Settings,
+  Bell,
+  CheckCircle2,
+  Timer,
+  Building,
+  HelpCircle,
 } from 'lucide-react';
 
 export const ProfileScreen: React.FC = () => {
-  const { restaurant, updateRestaurant, showToast, setScreen, setIsSignOutModalOpen } = useApp();
+  const {
+    restaurant,
+    updateRestaurant,
+    showToast,
+    setScreen,
+    setIsSignOutModalOpen,
+    isAudioUnlocked,
+    unlockAudio,
+    testOrderSound,
+  } = useApp();
+
+  const [activeSection, setActiveSection] = useState<'overview' | 'timings' | 'prep' | 'bank' | 'notifications'>('overview');
 
   const [form, setForm] = useState({
     name: restaurant.restaurantName,
@@ -31,23 +40,17 @@ export const ProfileScreen: React.FC = () => {
     address: restaurant.address,
     phone: restaurant.ownerPhone,
     email: restaurant.ownerEmail,
-    instagram: '@luckybiryaniofficial',
-    facebook: 'facebook.com/luckyfamilyrestaurant',
-    twitter: '@lucky_blr',
-    lat: '12.9352',
-    lng: '77.6245',
+    fssaiLicense: '11223344005566',
+    defaultPrepMinutes: 20,
+    openingTime: '10:00 AM',
+    closingTime: '11:30 PM',
+    accountHolder: 'Lucky Hospitality Pvt Ltd',
+    bankName: 'HDFC Bank Ltd',
+    accountNumberMasked: '•••• •••• 8921',
+    ifscCode: 'HDFC0001234',
   });
 
-  const [cuisines, setCuisines] = useState(restaurant.cuisines);
-  const [certifications, setCertifications] = useState(['FSSAI Food Hygiene 5★', 'Halal Certified', 'Vegan Friendly Options']);
   const [hours, setHours] = useState(restaurant.openingHours);
-
-  const [galleryPhotos, setGalleryPhotos] = useState([
-    'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=600&q=80',
-    'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80',
-    'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=600&q=80',
-    'https://images.unsplash.com/photo-1610057099443-fde8c4d50f91?auto=format&fit=crop&w=600&q=80',
-  ]);
 
   const handleSaveChanges = (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,398 +60,340 @@ export const ProfileScreen: React.FC = () => {
       address: form.address,
       ownerPhone: form.phone,
       ownerEmail: form.email,
-      cuisines,
       openingHours: hours,
     });
-    showToast('Restaurant profile details saved successfully!', 'success');
-  };
-
-  const handleAddPhoto = () => {
-    const randomPhotos = [
-      'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=600&q=80',
-      'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=600&q=80',
-    ];
-    setGalleryPhotos([...galleryPhotos, randomPhotos[Math.floor(Math.random() * randomPhotos.length)]]);
-    showToast('Photo uploaded to gallery', 'success');
-  };
-
-  const handleDeletePhoto = (idx: number) => {
-    setGalleryPhotos(galleryPhotos.filter((_, i) => i !== idx));
-    showToast('Photo removed', 'info');
+    showToast('Store profile & settings saved successfully!', 'success');
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-6">
-        <div className="flex items-start gap-3">
-          <button
-            type="button"
-            onClick={() => setScreen('dashboard')}
-            title="Back to Dashboard"
-            aria-label="Back to Dashboard"
-            className="p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer shrink-0 mt-0.5"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Restaurant Profile
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Manage your public storefront, dining photos, business certifications, and geolocation.
-            </p>
-          </div>
-        </div>
+    <div className="space-y-6 animate-in fade-in pb-24 md:pb-8">
 
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => showToast('Opening preview listing on FEEDO Customer App', 'info')}
-            className="px-4 py-2.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-xl shadow-2xs hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            Preview Listing ↗
-          </button>
-          <button
-            type="button"
-            onClick={handleSaveChanges}
-            className="px-6 py-2.5 bg-gradient-to-r from-feedo-500 to-feedo-600 hover:from-feedo-600 hover:to-feedo-700 text-white font-bold text-xs rounded-xl shadow-md shadow-feedo-500/20 transition-all cursor-pointer"
-          >
-            Save Changes
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsSignOutModalOpen(true)}
-            className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-xl border border-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Sign Out"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Verified Partner Status Card (Dark Card) */}
-      <div className="bg-slate-900 rounded-3xl p-6 text-white border border-slate-800 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-emerald-500/20 text-emerald-400 rounded-2xl border border-emerald-500/30">
-            <ShieldCheck className="w-8 h-8" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-bold text-white">FEEDO Verified SuperPartner</h3>
-              <span className="text-[10px] font-bold bg-emerald-500 text-slate-950 px-2 py-0.5 rounded-full">
-                ACTIVE
-              </span>
-            </div>
-            <p className="text-xs text-slate-300 mt-0.5">
-              Your profile is 100% compliant with FSSAI hygiene standards and appears in Koramangala top search results.
-            </p>
-          </div>
-        </div>
-        <div className="text-xs text-slate-400 font-mono">
-          Merchant Code: <strong className="text-feedo-400">FD-LUCKY-2026</strong>
-        </div>
-      </div>
-
-      <form onSubmit={handleSaveChanges} className="space-y-8">
-        {/* 1. Basic Information */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-2xs space-y-6">
-          <h3 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">
-            1. Basic Restaurant Information
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Display Restaurant Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:border-feedo-500 focus:outline-hidden"
+      {/* ── 1. Clean Restaurant Profile Header Card ─────────────────────────── */}
+      <div className="bg-white rounded-2xl p-5 sm:p-6 border border-[#EAE4D3] shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-[#F8F5EC] border-2 border-[#D4AF37] shadow-xs shrink-0">
+              <img
+                src={restaurant.logoUrl || "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=200&q=80"}
+                alt={restaurant.restaurantName}
+                className="w-full h-full object-cover"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Legal Registered Entity Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={form.legalName}
-                onChange={(e) => setForm({ ...form, legalName: e.target.value })}
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:border-feedo-500 focus:outline-hidden"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Short Culinary Bio & Tagline
-            </label>
-            <textarea
-              rows={3}
-              value={form.bio}
-              onChange={(e) => setForm({ ...form, bio: e.target.value })}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:border-feedo-500 focus:outline-hidden"
-            />
-          </div>
-
-          {/* Cuisines & Certifications */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                Cuisine Specialties
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {cuisines.map((c) => (
-                  <span
-                    key={c}
-                    className="px-3 py-1 bg-feedo-50 text-feedo-800 border border-feedo-200 rounded-xl text-xs font-bold flex items-center gap-1.5"
-                  >
-                    <span>{c}</span>
-                    <button
-                      type="button"
-                      onClick={() => setCuisines(cuisines.filter((x) => x !== c))}
-                      className="text-feedo-400 hover:text-feedo-700 font-bold"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg sm:text-xl font-black text-[#1A1A1A] font-heading truncate">
+                  {restaurant.restaurantName || 'Lucky Family Restaurant'}
+                </h1>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-[#F8F5EC] text-[#B8860B] border border-[#EAE4D3] px-2 py-0.5 rounded-full shrink-0">
+                  ★ {restaurant.rating} Rating
+                </span>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                Badges & Certifications
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {certifications.map((cert) => (
-                  <span
-                    key={cert}
-                    className="px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold"
-                  >
-                    ✓ {cert}
-                  </span>
-                ))}
+              <p className="text-xs text-[#5C5C5C] truncate">{restaurant.address}</p>
+
+              {/* FSSAI & Verification Badges */}
+              <div className="flex items-center gap-2 pt-0.5 flex-wrap">
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                  <span>FSSAI Lic. #{form.fssaiLicense}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
+                  <Award className="w-3 h-3 text-[#B8860B]" />
+                  <span>Verified SuperPartner</span>
+                </span>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* 2. Photo Gallery (4-image grid with hover overlays) */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">2. Storefront & Food Photo Gallery</h3>
-              <p className="text-xs text-slate-500">High-resolution photos increase order conversions by 35%</p>
-            </div>
+          <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
             <button
               type="button"
-              onClick={handleAddPhoto}
-              className="px-3.5 py-1.5 bg-feedo-50 hover:bg-feedo-100 text-feedo-700 font-bold text-xs rounded-xl border border-feedo-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+              onClick={handleSaveChanges}
+              className="px-4 py-2 bg-[#D4AF37] hover:bg-[#B8860B] text-white font-bold text-xs rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>+ Add Photo</span>
+              Save Profile
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsSignOutModalOpen(true)}
+              className="p-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl transition-colors cursor-pointer"
+              title="Sign Out"
+            >
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
+        </div>
+      </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {galleryPhotos.map((photoUrl, idx) => (
-              <div key={idx} className="relative h-36 rounded-2xl overflow-hidden group bg-slate-100 border border-slate-200">
-                <img
-                  src={photoUrl}
-                  alt={`Gallery ${idx + 1}`}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute inset-0 bg-slate-950/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => showToast('Edit photo caption', 'info')}
-                    className="p-2 bg-white text-slate-900 rounded-lg hover:bg-slate-100"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePhoto(idx)}
-                    className="p-2 bg-rose-600 text-white rounded-lg hover:bg-rose-700"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+      {/* ── 2. Grouped Settings Navigation & Details ────────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        {/* Left Column: Grouped Settings Menu Items */}
+        <div className="bg-white rounded-2xl p-3 border border-[#EAE4D3] shadow-xs space-y-1">
+          <p className="text-[11px] font-bold text-[#8C8C8C] uppercase tracking-wider px-3 py-2">
+            Store Management
+          </p>
+
+          {[
+            { id: 'overview',      label: 'Store Information',     icon: Store,     desc: 'Name, address, bio' },
+            { id: 'timings',       label: 'Store Timings',         icon: Clock,     desc: 'Daily opening & closing hours' },
+            { id: 'prep',          label: 'Prep Time Defaults',    icon: Timer,     desc: 'Kitchen SLA & buffer' },
+            { id: 'bank',          label: 'Payout & Bank Details', icon: Wallet,    desc: 'Direct settlement account' },
+            { id: 'notifications', label: 'Sound & Alerts',        icon: Bell,      desc: 'Order chime & notifications' },
+          ].map((item) => {
+            const Icon = item.icon;
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveSection(item.id as any)}
+                className={`w-full flex items-center justify-between p-3 rounded-xl transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#D4AF37] text-white shadow-xs'
+                    : 'text-[#1A1A1A] hover:bg-[#F8F5EC]'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-[#F8F5EC] text-[#B8860B]'
+                  }`}>
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <p className={`text-xs font-bold truncate ${isActive ? 'text-white' : 'text-[#1A1A1A]'}`}>
+                      {item.label}
+                    </p>
+                    <p className={`text-[10px] truncate ${isActive ? 'text-amber-100' : 'text-[#8C8C8C]'}`}>
+                      {item.desc}
+                    </p>
+                  </div>
                 </div>
+                <ChevronRight className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-[#8C8C8C]'}`} />
+              </button>
+            );
+          })}
+
+          <div className="pt-2 border-t border-[#EAE4D3] mt-2">
+            <button
+              type="button"
+              onClick={() => setIsSignOutModalOpen(true)}
+              className="w-full flex items-center gap-3 p-3 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+            >
+              <div className="w-8 h-8 rounded-lg bg-rose-50 flex items-center justify-center shrink-0 text-rose-600">
+                <LogOut className="w-4 h-4" />
               </div>
-            ))}
+              <span>Sign Out of Partner Portal</span>
+            </button>
           </div>
         </div>
 
-        {/* 3. Operating Hours Table */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-2xs space-y-4">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="text-base font-bold text-slate-900">3. Operating & Kitchen Hours</h3>
-            <p className="text-xs text-slate-500">Configure weekly order acceptance windows</p>
-          </div>
+        {/* Right Column: Active Settings Editor Card */}
+        <div className="lg:col-span-2 bg-white rounded-2xl p-5 sm:p-6 border border-[#EAE4D3] shadow-xs">
+          {activeSection === 'overview' && (
+            <form onSubmit={handleSaveChanges} className="space-y-4">
+              <h3 className="text-sm font-black text-[#1A1A1A] font-heading border-b border-[#EAE4D3] pb-3">
+                Store Profile Information
+              </h3>
 
-          <div className="divide-y divide-slate-100">
-            {hours.map((h, idx) => (
-              <div key={h.day} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <span className="w-32 font-bold text-slate-900">{h.day}</span>
-
-                <div className="flex items-center gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-[#1A1A1A] mb-1">Display Restaurant Name</label>
                   <input
                     type="text"
-                    disabled={!h.isOpen}
-                    value={h.openTime}
-                    onChange={(e) => {
-                      const updated = [...hours];
-                      updated[idx].openTime = e.target.value;
-                      setHours(updated);
-                    }}
-                    className="w-24 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono text-center disabled:opacity-40"
-                  />
-                  <span className="text-slate-400">to</span>
-                  <input
-                    type="text"
-                    disabled={!h.isOpen}
-                    value={h.closeTime}
-                    onChange={(e) => {
-                      const updated = [...hours];
-                      updated[idx].closeTime = e.target.value;
-                      setHours(updated);
-                    }}
-                    className="w-24 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono text-center disabled:opacity-40"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#F8F5EC] border border-[#EAE4D3] rounded-xl text-xs font-medium text-[#1A1A1A] focus:bg-white focus:outline-none focus:border-[#D4AF37]"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#1A1A1A] mb-1">Legal Entity Name</label>
+                  <input
+                    type="text"
+                    value={form.legalName}
+                    onChange={(e) => setForm({ ...form, legalName: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#F8F5EC] border border-[#EAE4D3] rounded-xl text-xs font-medium text-[#1A1A1A] focus:bg-white focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+              </div>
 
+              <div>
+                <label className="block text-xs font-bold text-[#1A1A1A] mb-1">Full Restaurant Address</label>
+                <input
+                  type="text"
+                  value={form.address}
+                  onChange={(e) => setForm({ ...form, address: e.target.value })}
+                  className="w-full px-3 py-2 bg-[#F8F5EC] border border-[#EAE4D3] rounded-xl text-xs font-medium text-[#1A1A1A] focus:bg-white focus:outline-none focus:border-[#D4AF37]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-[#1A1A1A] mb-1">Owner Phone Number</label>
+                  <input
+                    type="text"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#F8F5EC] border border-[#EAE4D3] rounded-xl text-xs font-mono font-medium text-[#1A1A1A] focus:bg-white focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#1A1A1A] mb-1">Owner Email</label>
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#F8F5EC] border border-[#EAE4D3] rounded-xl text-xs font-medium text-[#1A1A1A] focus:bg-white focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="px-5 py-2.5 bg-[#D4AF37] hover:bg-[#B8860B] text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer mt-2"
+              >
+                Save Changes
+              </button>
+            </form>
+          )}
+
+          {activeSection === 'timings' && (
+            <div className="space-y-4">
+              <h3 className="text-sm font-black text-[#1A1A1A] font-heading border-b border-[#EAE4D3] pb-3">
+                Store Operating Timings
+              </h3>
+              <p className="text-xs text-[#5C5C5C]">
+                Configure when your kitchen is automatically marked open on the FEEDO Customer App.
+              </p>
+
+              <div className="grid grid-cols-2 gap-4 pt-2">
+                <div className="p-4 bg-[#F8F5EC] rounded-xl border border-[#EAE4D3] space-y-1">
+                  <span className="text-[10px] font-bold text-[#8C8C8C] uppercase">Opening Time</span>
+                  <p className="text-base font-black text-[#1A1A1A] font-heading">10:00 AM</p>
+                  <span className="text-[11px] text-emerald-600 font-bold">Breakfast / Lunch Slot</span>
+                </div>
+                <div className="p-4 bg-[#F8F5EC] rounded-xl border border-[#EAE4D3] space-y-1">
+                  <span className="text-[10px] font-bold text-[#8C8C8C] uppercase">Closing Time</span>
+                  <p className="text-base font-black text-[#1A1A1A] font-heading">11:30 PM</p>
+                  <span className="text-[11px] text-amber-700 font-bold">Late Night Dispatch</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => showToast('Store operating timings saved', 'success')}
+                className="px-5 py-2.5 bg-[#D4AF37] hover:bg-[#B8860B] text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer"
+              >
+                Update Timings
+              </button>
+            </div>
+          )}
+
+          {activeSection === 'prep' && (
+            <div className="space-y-4">
+              <h3 className="text-sm font-black text-[#1A1A1A] font-heading border-b border-[#EAE4D3] pb-3">
+                Kitchen Prep Time Defaults
+              </h3>
+              <p className="text-xs text-[#5C5C5C]">
+                Default target prep minutes assigned to new incoming orders when accepted.
+              </p>
+
+              <div className="grid grid-cols-3 gap-3 pt-2">
+                {[15, 20, 25].map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => {
+                      setForm({ ...form, defaultPrepMinutes: mins });
+                      showToast(`Default prep time set to ${mins} mins`, 'success');
+                    }}
+                    className={`p-4 rounded-xl border text-center transition-all cursor-pointer ${
+                      form.defaultPrepMinutes === mins
+                        ? 'bg-[#D4AF37] text-white border-[#D4AF37] shadow-xs'
+                        : 'bg-[#F8F5EC] text-[#1A1A1A] border-[#EAE4D3] hover:border-[#D4AF37]'
+                    }`}
+                  >
+                    <p className="text-xl font-black font-heading tabular-nums">{mins}</p>
+                    <p className="text-[10px] font-bold uppercase mt-0.5">Minutes</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeSection === 'bank' && (
+            <div className="space-y-4">
+              <h3 className="text-sm font-black text-[#1A1A1A] font-heading border-b border-[#EAE4D3] pb-3">
+                Payout & Bank Settlement Details
+              </h3>
+              <p className="text-xs text-[#5C5C5C]">
+                Daily sales earnings are directly settled via NEFT/IMPS to this verified commercial account.
+              </p>
+
+              <div className="p-4 bg-[#F8F5EC] rounded-xl border border-[#EAE4D3] space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#8C8C8C]">Bank Name</span>
+                  <span className="text-xs font-black text-[#1A1A1A]">{form.bankName}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#8C8C8C]">Account Holder</span>
+                  <span className="text-xs font-black text-[#1A1A1A]">{form.accountHolder}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#8C8C8C]">Account Number</span>
+                  <span className="text-xs font-mono font-bold text-[#1A1A1A]">{form.accountNumberMasked}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#8C8C8C]">IFSC Code</span>
+                  <span className="text-xs font-mono font-bold text-[#1A1A1A]">{form.ifscCode}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl border border-emerald-200">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Bank account is verified and linked to auto-settle daily at 2:00 AM.</span>
+              </div>
+            </div>
+          )}
+
+          {activeSection === 'notifications' && (
+            <div className="space-y-4">
+              <h3 className="text-sm font-black text-[#1A1A1A] font-heading border-b border-[#EAE4D3] pb-3">
+                Sound & Kitchen Notification Preferences
+              </h3>
+              <p className="text-xs text-[#5C5C5C]">
+                Manage audible alerts when new orders arrive or when riders arrive for pickup.
+              </p>
+
+              <div className="p-4 bg-[#F8F5EC] rounded-xl border border-[#EAE4D3] flex items-center justify-between gap-4">
+                <div>
+                  <h4 className="text-xs font-bold text-[#1A1A1A]">Order Alert Chime</h4>
+                  <p className="text-[11px] text-[#5C5C5C] mt-0.5">Continuous audible ring until kitchen accepts order.</p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    const updated = [...hours];
-                    updated[idx].isOpen = !updated[idx].isOpen;
-                    setHours(updated);
+                  onClick={async () => {
+                    if (!isAudioUnlocked) {
+                      await unlockAudio();
+                      showToast('Audio unlocked', 'success');
+                    } else {
+                      testOrderSound();
+                      showToast('Chime tested', 'info');
+                    }
                   }}
-                  className={`px-3 py-1 rounded-xl font-bold transition-colors ${
-                    h.isOpen
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-200 text-slate-600'
-                  }`}
+                  className="px-3.5 py-2 bg-[#D4AF37] hover:bg-[#B8860B] text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
                 >
-                  {h.isOpen ? 'Open' : 'Closed'}
+                  <Volume2 className="w-4 h-4" />
+                  <span>Test Chime</span>
                 </button>
               </div>
-            ))}
-          </div>
+            </div>
+          )}
         </div>
-
-        {/* 4. Location & Contact Socials */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Location */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-2xs space-y-4">
-            <h3 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-feedo-500" />
-              <span>Location & Coordinates</span>
-            </h3>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Full Physical Address
-              </label>
-              <textarea
-                rows={2}
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block text-slate-400 uppercase text-[10px] mb-1">Latitude</label>
-                <input
-                  type="text"
-                  value={form.lat}
-                  onChange={(e) => setForm({ ...form, lat: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-400 uppercase text-[10px] mb-1">Longitude</label>
-                <input
-                  type="text"
-                  value={form.lng}
-                  onChange={(e) => setForm({ ...form, lng: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Contact & Socials */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-2xs space-y-4">
-            <h3 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
-              <Phone className="w-4 h-4 text-feedo-500" />
-              <span>Contact & Social Presence</span>
-            </h3>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block text-slate-400 uppercase text-[10px] mb-1">Customer Phone</label>
-                <input
-                  type="text"
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-400 uppercase text-[10px] mb-1">Public Email</label>
-                <input
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center gap-2">
-                <Instagram className="w-4 h-4 text-rose-500" />
-                <input
-                  type="text"
-                  value={form.instagram}
-                  onChange={(e) => setForm({ ...form, instagram: e.target.value })}
-                  className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <Facebook className="w-4 h-4 text-blue-600" />
-                <input
-                  type="text"
-                  value={form.facebook}
-                  onChange={(e) => setForm({ ...form, facebook: e.target.value })}
-                  className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Save CTA */}
-        <div className="flex justify-end pt-4">
-          <button
-            type="submit"
-            className="px-8 py-3.5 bg-gradient-to-r from-feedo-500 to-feedo-600 hover:from-feedo-600 hover:to-feedo-700 text-white font-bold text-sm rounded-2xl shadow-lg shadow-feedo-500/25 transition-all cursor-pointer"
-          >
-            Save All Profile Changes
-          </button>
-        </div>
-      </form>
+      </div>
     </div>
   );
 };
+
+export default ProfileScreen;

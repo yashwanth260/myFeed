@@ -9,13 +9,11 @@ import {
   Edit2,
   Copy,
   Trash2,
-  Star,
   Clock,
   Sparkles,
   Utensils,
-  Heart,
+  Tag,
   SlidersHorizontal,
-  ArrowLeft,
 } from 'lucide-react';
 
 const CATEGORIES: MenuCategory[] = [
@@ -36,7 +34,6 @@ export const MenuScreen: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [itemToEdit, setItemToEdit] = useState<MenuItem | null>(null);
-  const [favorites, setFavorites] = useState<Set<string>>(new Set());
 
   const filteredItems = menuItems.filter((item) => {
     const matchesCategory = selectedCategory === 'ALL' || item.category === selectedCategory;
@@ -50,69 +47,73 @@ export const MenuScreen: React.FC = () => {
 
   const handleAddNew = () => { setItemToEdit(null); setIsModalOpen(true); };
   const handleEdit  = (item: MenuItem) => { setItemToEdit(item); setIsModalOpen(true); };
-  const toggleFav   = (id: string) => setFavorites(prev => {
-    const next = new Set(prev);
-    next.has(id) ? next.delete(id) : next.add(id);
-    return next;
-  });
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="space-y-6 animate-in fade-in pb-24 md:pb-8">
 
-      {/* ── Sticky Top Bar ───────────────────────────────────── */}
-      <div className="sticky top-0 z-20 bg-white border-b border-slate-100 px-4 pt-5 pb-3 space-y-3">
-        {/* Title row */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setScreen('dashboard')}
-              title="Back to Dashboard"
-              aria-label="Back to Dashboard"
-              className="p-1.5 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <div>
-              <h1 className="text-xl font-black text-slate-900 tracking-tight leading-tight">Restaurant Menu</h1>
-              <p className="text-[11px] text-slate-400 mt-0.5">{menuItems.length} items · {CATEGORIES.length} categories</p>
-            </div>
+      {/* ── 2-Tab Switch: Menu Items vs Offers & Coupons ─────────────────────── */}
+      <div className="flex items-center gap-2 p-1.5 bg-[#F8F5EC] border border-[#EAE4D3] rounded-2xl w-full sm:w-fit">
+        <button
+          type="button"
+          className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-[#D4AF37] text-white shadow-xs transition-all cursor-pointer"
+        >
+          <Utensils className="w-4 h-4" />
+          <span>Menu Items ({menuItems.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setScreen('offers')}
+          className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-[#5C5C5C] hover:text-[#1A1A1A] hover:bg-white/80 transition-all cursor-pointer"
+        >
+          <Tag className="w-4 h-4 text-[#8C8C8C]" />
+          <span>Offers & Coupons</span>
+        </button>
+      </div>
+
+      {/* ── Top Header & Actions ────────────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE4D3] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-[#B8860B] uppercase tracking-wider">Catalog & Inventory</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]" />
+            <span className="text-xs text-[#8C8C8C]">{filteredItems.length} items</span>
           </div>
-          <button
-            onClick={handleAddNew}
-            className="flex items-center gap-1.5 bg-[#FFC700] hover:bg-amber-400 text-slate-900 font-bold text-xs px-4 py-2.5 rounded-2xl shadow-md shadow-amber-200 transition-all active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Item</span>
-          </button>
+          <h1 className="text-xl sm:text-2xl font-black text-[#1A1A1A] font-heading mt-0.5">
+            Restaurant Menu Items
+          </h1>
         </div>
 
-        {/* Search bar */}
+        <button
+          onClick={handleAddNew}
+          className="flex items-center justify-center gap-2 bg-[#D4AF37] hover:bg-[#B8860B] text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add New Dish</span>
+        </button>
+      </div>
+
+      {/* ── Search & Filter Controls ────────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl p-4 border border-[#EAE4D3] shadow-xs space-y-3">
+        {/* Search Bar */}
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#8C8C8C] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search dishes (e.g. Biryani, Naan, Paneer)..."
+            placeholder="Search dishes (Biryani, Naan, Paneer, Kebabs)..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-12 py-2.5 bg-slate-100 rounded-2xl text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-amber-300 transition-all"
+            className="w-full pl-10 pr-4 py-2.5 bg-[#F8F5EC] border border-[#EAE4D3] rounded-xl text-xs font-semibold text-[#1A1A1A] placeholder-[#8C8C8C] focus:bg-white focus:outline-none focus:border-[#D4AF37] transition-all"
           />
-          <button
-            onClick={() => setDietaryFilter(dietaryFilter === 'VEG' ? 'ALL' : dietaryFilter === 'ALL' ? 'NON_VEG' : 'ALL')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-xl bg-[#FFC700] flex items-center justify-center shadow-sm"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-900" />
-          </button>
         </div>
 
-        {/* Category pills */}
-        <div className="flex gap-2 overflow-x-auto scrollbar-none pb-0.5">
+        {/* Category Filter Pills */}
+        <div className="flex gap-2 overflow-x-auto scrollbar-none pb-1">
           <button
             onClick={() => setSelectedCategory('ALL')}
-            className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+            className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
               selectedCategory === 'ALL'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                ? 'bg-[#D4AF37] text-white shadow-xs'
+                : 'bg-[#F8F5EC] text-[#5C5C5C] hover:text-[#1A1A1A] border border-[#EAE4D3]'
             }`}
           >
             All ({menuItems.length})
@@ -124,10 +125,10 @@ export const MenuScreen: React.FC = () => {
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
-                className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+                className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-[#FFC700] text-slate-900 shadow-sm'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    ? 'bg-[#D4AF37] text-white shadow-xs'
+                    : 'bg-[#F8F5EC] text-[#5C5C5C] hover:text-[#1A1A1A] border border-[#EAE4D3]'
                 }`}
               >
                 {cat} {count > 0 && <span className="opacity-70">({count})</span>}
@@ -136,58 +137,141 @@ export const MenuScreen: React.FC = () => {
           })}
         </div>
 
-        {/* Dietary filter tabs */}
+        {/* Dietary Filter */}
         <div className="flex gap-2">
           {(['ALL', 'VEG', 'NON_VEG'] as const).map((f) => (
             <button
               key={f}
               onClick={() => setDietaryFilter(f)}
-              className={`flex-1 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+              className={`flex-1 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                 dietaryFilter === f
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
+                  ? 'bg-[#1A1A1A] text-white border-[#1A1A1A]'
+                  : 'bg-[#F8F5EC] text-[#5C5C5C] border-[#EAE4D3] hover:border-[#D4AF37]'
               }`}
             >
-              {f === 'ALL' ? '🍽 All Items' : f === 'VEG' ? '🟢 Veg Only' : '🔴 Non-Veg'}
+              {f === 'ALL' ? '🍽 All Types' : f === 'VEG' ? '🟢 Pure Veg' : '🔴 Non-Veg'}
             </button>
           ))}
         </div>
       </div>
 
-      {/* ── Content ───────────────────────────────────────────── */}
-      <div className="p-4 pb-28">
-        {filteredItems.length === 0 ? (
-          <div className="bg-white rounded-3xl p-12 text-center border border-slate-100 mt-2">
-            <div className="w-16 h-16 bg-slate-100 rounded-3xl flex items-center justify-center mx-auto mb-4">
-              <Utensils className="w-8 h-8 text-slate-300" />
-            </div>
-            <h3 className="text-base font-bold text-slate-800 mb-1">No items found</h3>
-            <p className="text-xs text-slate-400">Try resetting filters or add a new dish.</p>
-            <button
-              onClick={handleAddNew}
-              className="mt-4 px-5 py-2.5 bg-[#FFC700] text-slate-900 text-xs font-bold rounded-2xl shadow hover:bg-amber-400 transition-colors"
+      {/* ── Menu Items Grid (Clean Horizontal/Responsive Cards) ─────────────── */}
+      {filteredItems.length === 0 ? (
+        <div className="bg-white rounded-2xl p-12 text-center border border-[#EAE4D3] shadow-xs space-y-3">
+          <Utensils className="w-12 h-12 text-[#8C8C8C]/40 mx-auto" />
+          <h3 className="text-base font-bold text-[#1A1A1A] font-heading">No menu items found</h3>
+          <p className="text-xs text-[#5C5C5C] max-w-sm mx-auto">
+            Try adjusting your search query or add a new dish to your menu.
+          </p>
+          <button
+            onClick={handleAddNew}
+            className="mt-2 px-4 py-2 bg-[#D4AF37] hover:bg-[#B8860B] text-white text-xs font-bold rounded-xl transition-all shadow-xs"
+          >
+            + Add New Dish
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredItems.map((item) => (
+            <div
+              key={item.id}
+              className={`bg-white rounded-2xl p-4 border transition-all shadow-xs flex flex-col justify-between space-y-3 ${
+                item.isAvailable ? 'border-[#EAE4D3] hover:border-[#D4AF37]' : 'border-slate-200 opacity-75'
+              }`}
             >
-              + Add First Item
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-            {filteredItems.map((item) => (
-              <FoodCard
-                key={item.id}
-                item={item}
-                isFav={favorites.has(item.id)}
-                onFav={() => toggleFav(item.id)}
-                onEdit={() => handleEdit(item)}
-                onDuplicate={() => duplicateMenuItem(item.id)}
-                onDelete={() => deleteMenuItem(item.id)}
-                onToggleStock={() => toggleItemAvailability(item.id)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+              {/* Item Card Body: Thumbnail + Details */}
+              <div className="flex gap-3 min-w-0">
+                <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-[#F8F5EC] shrink-0 border border-[#EAE4D3]">
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className={`w-full h-full object-cover transition-transform duration-300 ${
+                      !item.isAvailable ? 'grayscale' : 'hover:scale-105'
+                    }`}
+                  />
+                  <div className="absolute top-1.5 left-1.5">
+                    <VegIndicator isVeg={item.isVeg} size="sm" />
+                  </div>
+                  {item.isBestSeller && (
+                    <div className="absolute bottom-1.5 left-1.5 bg-[#D4AF37] text-white text-[8px] font-black px-1.5 py-0.5 rounded shadow-xs flex items-center gap-0.5">
+                      <Sparkles className="w-2.5 h-2.5" /> BEST
+                    </div>
+                  )}
+                </div>
 
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-bold text-[#B8860B] uppercase tracking-wider truncate">
+                      {item.category}
+                    </span>
+                    <span className="text-[10px] text-[#8C8C8C] flex items-center gap-0.5 shrink-0">
+                      <Clock className="w-3 h-3" /> {item.preparationTimeMinutes}m
+                    </span>
+                  </div>
+
+                  <h3 className="text-xs sm:text-sm font-bold text-[#1A1A1A] font-heading leading-snug line-clamp-2">
+                    {item.name}
+                  </h3>
+
+                  <div className="flex items-baseline gap-2 pt-0.5">
+                    <span className="text-sm font-black text-[#1A1A1A] tabular-nums font-mono">
+                      ₹{item.discountPrice || item.price}
+                    </span>
+                    {item.discountPrice && (
+                      <span className="text-[11px] text-[#8C8C8C] line-through tabular-nums font-mono">
+                        ₹{item.price}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Instant In Stock / Out of Stock Toggle */}
+              <div className="flex items-center justify-between pt-2 border-t border-[#EAE4D3] gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleItemAvailability(item.id)}
+                  className={`flex-1 py-1.5 px-2.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    item.isAvailable
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                      : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${item.isAvailable ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                  <span>{item.isAvailable ? 'In Stock' : 'Out of Stock'}</span>
+                </button>
+
+                {/* Edit, Copy, Delete Buttons */}
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => handleEdit(item)}
+                    title="Edit dish"
+                    className="p-1.5 text-[#5C5C5C] hover:text-[#B8860B] hover:bg-[#F8F5EC] rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => duplicateMenuItem(item.id)}
+                    title="Duplicate dish"
+                    className="p-1.5 text-[#5C5C5C] hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => deleteMenuItem(item.id)}
+                    title="Delete dish"
+                    className="p-1.5 text-[#8C8C8C] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Add / Edit Menu Item Modal */}
       <AddEditMenuItemModal
         isOpen={isModalOpen}
         itemToEdit={itemToEdit}
@@ -197,132 +281,4 @@ export const MenuScreen: React.FC = () => {
   );
 };
 
-// ── Food Card Component ──────────────────────────────────────────────────────
-interface FoodCardProps {
-  item: MenuItem;
-  isFav: boolean;
-  onFav: () => void;
-  onEdit: () => void;
-  onDuplicate: () => void;
-  onDelete: () => void;
-  onToggleStock: () => void;
-}
-
-const FoodCard: React.FC<FoodCardProps> = ({
-  item, isFav, onFav, onEdit, onDuplicate, onDelete, onToggleStock,
-}) => (
-  <div
-    className={`bg-white rounded-3xl overflow-hidden border transition-all card-lift ${
-      item.isAvailable ? 'border-slate-100' : 'border-slate-200 opacity-70'
-    }`}
-  >
-    {/* Image */}
-    <div className="relative h-36 w-full overflow-hidden bg-slate-100">
-      <img
-        src={item.imageUrl}
-        alt={item.name}
-        className={`w-full h-full object-cover transition-transform duration-300 ${
-          !item.isAvailable ? 'grayscale' : 'hover:scale-105'
-        }`}
-      />
-      {/* Top-left: veg badge */}
-      <div className="absolute top-2 left-2">
-        <VegIndicator isVeg={item.isVeg} size="sm" />
-      </div>
-      {/* Top-right: heart */}
-      <button
-        onClick={onFav}
-        className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center shadow-sm transition-all active:scale-90"
-      >
-        <Heart
-          className={`w-3.5 h-3.5 transition-colors ${
-            isFav ? 'fill-rose-500 text-rose-500' : 'text-slate-400'
-          }`}
-        />
-      </button>
-      {/* Bestseller ribbon */}
-      {item.isBestSeller && (
-        <div className="absolute bottom-2 left-2 flex items-center gap-0.5 bg-[#FFC700] text-slate-900 text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-          <Sparkles className="w-2.5 h-2.5" /> BESTSELLER
-        </div>
-      )}
-      {/* Prep time */}
-      <div className="absolute bottom-2 right-2 flex items-center gap-0.5 bg-black/60 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-lg backdrop-blur-sm">
-        <Clock className="w-2.5 h-2.5" /> {item.preparationTimeMinutes}m
-      </div>
-      {/* Out of stock overlay */}
-      {!item.isAvailable && (
-        <div className="absolute inset-0 bg-white/40 flex items-center justify-center">
-          <span className="bg-rose-600 text-white text-[10px] font-bold px-3 py-1 rounded-full shadow">
-            Out of Stock
-          </span>
-        </div>
-      )}
-    </div>
-
-    {/* Body */}
-    <div className="p-3 space-y-2">
-      {/* Name & Category */}
-      <div>
-        <h3 className="text-xs font-bold text-slate-900 leading-tight line-clamp-1">{item.name}</h3>
-        <span className="text-[10px] text-slate-400 font-medium">{item.category}</span>
-      </div>
-
-      {/* Rating + Distance row */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-0.5">
-          <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-          <span className="text-[10px] font-bold text-slate-700">{item.rating}</span>
-          <span className="text-[10px] text-slate-400">({item.votes})</span>
-        </div>
-        <span className="text-[10px] text-slate-400">{item.preparationTimeMinutes} min prep</span>
-      </div>
-
-      {/* Price row */}
-      <div className="flex items-baseline gap-1.5">
-        <span className="text-sm font-black text-slate-900">
-          ₹{item.discountPrice || item.price}
-        </span>
-        {item.discountPrice && (
-          <span className="text-[10px] text-slate-400 line-through font-mono">
-            ₹{item.price}
-          </span>
-        )}
-      </div>
-
-      {/* Stock toggle */}
-      <button
-        onClick={onToggleStock}
-        className={`w-full py-1.5 rounded-xl text-[10px] font-bold transition-all ${
-          item.isAvailable
-            ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-            : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-        }`}
-      >
-        {item.isAvailable ? '🟢 In Stock' : '🔴 Out of Stock'}
-      </button>
-
-      {/* Action row */}
-      <div className="flex items-center justify-between pt-0.5 border-t border-slate-50">
-        <button
-          onClick={onEdit}
-          className="flex items-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-amber-600 py-1 px-1.5 rounded-lg hover:bg-amber-50 transition-colors"
-        >
-          <Edit2 className="w-3 h-3" /> Edit
-        </button>
-        <button
-          onClick={onDuplicate}
-          className="flex items-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-indigo-600 py-1 px-1.5 rounded-lg hover:bg-indigo-50 transition-colors"
-        >
-          <Copy className="w-3 h-3" /> Copy
-        </button>
-        <button
-          onClick={onDelete}
-          className="flex items-center gap-1 text-[10px] font-semibold text-slate-400 hover:text-rose-600 py-1 px-1.5 rounded-lg hover:bg-rose-50 transition-colors"
-        >
-          <Trash2 className="w-3 h-3" /> Del
-        </button>
-      </div>
-    </div>
-  </div>
-);
+export default MenuScreen;

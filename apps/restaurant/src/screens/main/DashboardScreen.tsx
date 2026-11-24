@@ -2,24 +2,22 @@ import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   ShoppingBag,
-  CheckCircle,
-  XCircle,
-  Star,
   ChevronRight,
   Zap,
   Clock,
-  Package,
   TrendingUp,
-  CheckCircle2,
-  Flame,
   Search,
   SlidersHorizontal,
-  Heart,
-  Filter,
+  BellRing,
+  Volume2,
+  VolumeX,
+  ArrowRight,
+  UtensilsCrossed,
 } from 'lucide-react';
+import { StatusBadge } from '../../components/common/StatusBadge';
 import { OrderFilterModal, DashboardFilterOptions } from '../../components/dashboard/OrderFilterModal';
 
-const QUICK_CATEGORIES = ['All', 'New Orders', 'Preparing', 'Ready', 'Completed'];
+const QUICK_CATEGORIES = ['All Active', 'New Orders', 'Preparing', 'Ready for Pickup', 'Completed'];
 
 export const DashboardScreen: React.FC = () => {
   const {
@@ -28,9 +26,13 @@ export const DashboardScreen: React.FC = () => {
     orders,
     setSelectedOrder,
     setScreen,
+    isAudioUnlocked,
+    unlockAudio,
+    testOrderSound,
+    showToast,
   } = useApp();
 
-  const [activeCategory, setActiveCategory] = useState('All');
+  const [activeCategory, setActiveCategory] = useState('All Active');
   const [searchQuery, setSearchQuery] = useState('');
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [filterOptions, setFilterOptions] = useState<DashboardFilterOptions>({
@@ -46,387 +48,313 @@ export const DashboardScreen: React.FC = () => {
     filterOptions.dietary !== 'ALL' ||
     filterOptions.paymentMode !== 'ALL';
 
+  // Core order groups
+  const newOrders = useMemo(() =>
+    orders.filter((o) => ['CREATED', 'PAYMENT_CONFIRMED', 'PLACED'].includes(o.status)),
+    [orders]
+  );
+
+  const preparingOrders = useMemo(() =>
+    orders.filter((o) => ['RESTAURANT_ACCEPTED', 'PREPARING'].includes(o.status)),
+    [orders]
+  );
+
   const activeOrders = useMemo(() =>
     orders.filter((o) =>
       ['PLACED', 'PAYMENT_CONFIRMED', 'RESTAURANT_ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP'].includes(o.status)
-    ), [orders]);
+    ),
+    [orders]
+  );
 
   const deliveredOrders = useMemo(() => orders.filter((o) => o.status === 'DELIVERED'), [orders]);
-  const cancelledOrders = useMemo(() =>
-    orders.filter((o) => ['RESTAURANT_REJECTED', 'CUSTOMER_CANCELLED'].includes(o.status)), [orders]);
 
+  // Today's total revenue calculation
+  const totalRevenue = useMemo(() =>
+    orders.reduce((sum, o) => {
+      if (['RESTAURANT_REJECTED', 'CUSTOMER_CANCELLED', 'EXPIRED'].includes(o.status)) return sum;
+      return sum + (Number(o.total) || 0);
+    }, 0),
+    [orders]
+  );
+
+  // Filtered orders for Recent Activity Feed
   const filteredOrders = useMemo(() => {
     let list = orders;
 
-    // 1. Status filter (modal filter takes precedence if set, otherwise category pill)
     if (filterOptions.status !== 'ALL') {
-      if (filterOptions.status === 'NEW') list = list.filter(o => ['PLACED', 'PAYMENT_CONFIRMED'].includes(o.status));
-      else if (filterOptions.status === 'PREPARING') list = list.filter(o => o.status === 'PREPARING');
-      else if (filterOptions.status === 'READY') list = list.filter(o => o.status === 'READY_FOR_PICKUP');
-      else if (filterOptions.status === 'COMPLETED') list = list.filter(o => o.status === 'DELIVERED');
-      else if (filterOptions.status === 'CANCELLED') list = list.filter(o => ['RESTAURANT_REJECTED', 'CUSTOMER_CANCELLED'].includes(o.status));
+      if (filterOptions.status === 'NEW') list = list.filter((o) => ['PLACED', 'PAYMENT_CONFIRMED', 'CREATED'].includes(o.status));
+      else if (filterOptions.status === 'PREPARING') list = list.filter((o) => o.status === 'PREPARING');
+      else if (filterOptions.status === 'READY') list = list.filter((o) => o.status === 'READY_FOR_PICKUP');
+      else if (filterOptions.status === 'COMPLETED') list = deliveredOrders;
+      else if (filterOptions.status === 'CANCELLED') list = list.filter((o) => ['RESTAURANT_REJECTED', 'CUSTOMER_CANCELLED'].includes(o.status));
     } else {
-      if (activeCategory === 'All') list = activeOrders;
-      else if (activeCategory === 'New Orders') list = list.filter(o => ['PLACED', 'PAYMENT_CONFIRMED'].includes(o.status));
-      else if (activeCategory === 'Preparing') list = list.filter(o => o.status === 'PREPARING');
-      else if (activeCategory === 'Ready') list = list.filter(o => o.status === 'READY_FOR_PICKUP');
+      if (activeCategory === 'All Active') list = activeOrders.length > 0 ? activeOrders : orders;
+      else if (activeCategory === 'New Orders') list = newOrders;
+      else if (activeCategory === 'Preparing') list = preparingOrders;
+      else if (activeCategory === 'Ready for Pickup') list = list.filter((o) => o.status === 'READY_FOR_PICKUP');
       else if (activeCategory === 'Completed') list = deliveredOrders;
     }
 
-    // 2. Dietary filter
     if (filterOptions.dietary === 'VEG') {
-      list = list.filter(o => o.items.every(i => i.isVeg));
+      list = list.filter((o) => o.items.every((i) => i.isVeg));
     } else if (filterOptions.dietary === 'NON_VEG') {
-      list = list.filter(o => o.items.some(i => !i.isVeg));
+      list = list.filter((o) => o.items.some((i) => !i.isVeg));
     }
 
-    // 3. Payment mode filter
-    if (filterOptions.paymentMode === 'ONLINE') {
-      list = list.filter(o => o.paymentStatus !== 'COD' && o.paymentMethod !== 'Cash on Delivery');
-    } else if (filterOptions.paymentMode === 'COD') {
-      list = list.filter(o => o.paymentStatus === 'COD' || o.paymentMethod === 'Cash on Delivery');
-    }
-
-    // 4. Search query
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      list = list.filter(o =>
+      list = list.filter((o) =>
         o.id.toLowerCase().includes(q) ||
-        o.items.some(i => i.name.toLowerCase().includes(q)) ||
+        o.items.some((i) => i.name.toLowerCase().includes(q)) ||
         o.customer.name.toLowerCase().includes(q)
       );
     }
 
-    // 5. Sorting
-    if (filterOptions.sortBy === 'PRICE_HIGH') {
-      list = [...list].sort((a, b) => b.total - a.total);
-    } else if (filterOptions.sortBy === 'PRICE_LOW') {
-      list = [...list].sort((a, b) => a.total - b.total);
-    }
-
     return list;
-  }, [orders, activeOrders, deliveredOrders, activeCategory, searchQuery, filterOptions]);
+  }, [orders, activeOrders, newOrders, preparingOrders, deliveredOrders, activeCategory, searchQuery, filterOptions]);
 
   return (
-    <div className="min-h-screen bg-[#F8F8F8]">
+    <div className="space-y-6 animate-in fade-in pb-24 md:pb-8">
 
-      {/* ── Top Header ─────────────────────────────────────── */}
-      <div className="bg-white px-4 pt-5 pb-4 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Welcome back 👋</p>
-            <h1 className="text-lg font-black text-slate-900 leading-tight">
-              {restaurant.restaurantName || 'Lucky Family Restaurant'}
-            </h1>
-          </div>
+      {/* ── Top Bar: Restaurant Name + Status Toggle + Sound Mute ─────────── */}
+      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE4D3] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleOnlineStatus}
-              title={restaurant.isOnline ? 'Switch kitchen to Offline' : 'Switch kitchen to Online'}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer hover:shadow-xs active:scale-95 select-none ${
-                restaurant.isOnline
-                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                  : 'bg-rose-100 text-rose-800 hover:bg-rose-200'
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${restaurant.isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-              {restaurant.isOnline ? 'Online' : 'Offline'}
-            </button>
+            <span className="text-xs font-bold text-[#B8860B] uppercase tracking-wider">Kitchen Control Center</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]" />
+            <span className="text-xs text-[#8C8C8C]">Live Dispatch</span>
           </div>
+          <h1 className="text-xl sm:text-2xl font-black text-[#1A1A1A] font-heading mt-0.5">
+            {restaurant.restaurantName || 'Lucky Family Restaurant'}
+          </h1>
         </div>
 
-        {/* ── Search Bar ── */}
+        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
+          {/* Live Store Open / Closed Switch */}
+          <button
+            type="button"
+            onClick={toggleOnlineStatus}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-2xs active:scale-95 ${
+              restaurant.isOnline
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                : 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
+            }`}
+          >
+            <span className={`w-2.5 h-2.5 rounded-full ${restaurant.isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
+            <span>{restaurant.isOnline ? 'Store Open & Accepting' : 'Store Closed'}</span>
+          </button>
+
+          {/* Mute / Audio Toggle */}
+          <button
+            type="button"
+            onClick={async () => {
+              if (!isAudioUnlocked) {
+                await unlockAudio();
+                showToast('🔔 Kitchen alert sounds enabled!', 'success');
+              } else {
+                testOrderSound();
+                showToast('🔔 Played test alert chime', 'info');
+              }
+            }}
+            title={isAudioUnlocked ? 'Sound active (click to test)' : 'Sound muted (click to enable)'}
+            className="p-2 bg-[#F8F5EC] hover:bg-[#EAE4D3]/50 text-[#B8860B] border border-[#EAE4D3] rounded-xl transition-colors cursor-pointer"
+          >
+            {isAudioUnlocked ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-rose-500" />}
+          </button>
+        </div>
+      </div>
+
+      {/* ── Incoming Order Alert Banner (If New Orders Exist) ──────────────── */}
+      {newOrders.length > 0 && (
+        <div className="bg-gradient-to-r from-amber-50 via-[#FFFBF0] to-amber-50 border-2 border-[#D4AF37] rounded-2xl p-4 shadow-sm animate-pulse-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#D4AF37] text-white flex items-center justify-center shrink-0 shadow-sm">
+              <BellRing className="w-5 h-5 animate-bounce" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-extrabold uppercase px-2 py-0.5 rounded-md bg-[#D4AF37] text-white">Action Required</span>
+                <span className="text-xs font-bold text-amber-900">
+                  {newOrders.length} New Incoming Order{newOrders.length > 1 ? 's' : ''}
+                </span>
+              </div>
+              <p className="text-xs text-[#5C5C5C] truncate mt-0.5">
+                Orders waiting to be confirmed and sent to kitchen prep.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setScreen('orders')}
+            className="px-4 py-2 bg-[#D4AF37] hover:bg-[#B8860B] text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95 flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <span>Go to Orders Hub</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* ── KPI Summary Grid (2 cols mobile, 4 cols desktop) ────────────────── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {/* Card 1: Today's Orders */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE4D3] shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#8C8C8C] uppercase tracking-wider">Today's Orders</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/60 flex items-center justify-center text-[#B8860B]">
+              <ShoppingBag className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl sm:text-3xl font-black text-[#1A1A1A] font-heading tabular-nums">
+            {orders.length}
+          </p>
+          <p className="text-[11px] text-[#5C5C5C] font-medium">All incoming orders</p>
+        </div>
+
+        {/* Card 2: Today's Revenue */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE4D3] shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#8C8C8C] uppercase tracking-wider">Today's Revenue</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200/60 flex items-center justify-center text-emerald-600">
+              <TrendingUp className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl sm:text-3xl font-black text-emerald-700 font-heading tabular-nums">
+            ₹{totalRevenue.toLocaleString()}
+          </p>
+          <p className="text-[11px] text-[#5C5C5C] font-medium">Gross settled volume</p>
+        </div>
+
+        {/* Card 3: Active / Preparing */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE4D3] shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#8C8C8C] uppercase tracking-wider">Active Preparing</span>
+            <div className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200/60 flex items-center justify-center text-orange-600">
+              <Clock className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl sm:text-3xl font-black text-orange-700 font-heading tabular-nums">
+            {activeOrders.length}
+          </p>
+          <p className="text-[11px] text-[#5C5C5C] font-medium">In kitchen queue</p>
+        </div>
+
+        {/* Card 4: Avg Prep Time */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE4D3] shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#8C8C8C] uppercase tracking-wider">Avg Prep Time</span>
+            <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200/60 flex items-center justify-center text-blue-600">
+              <Zap className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl sm:text-3xl font-black text-blue-700 font-heading tabular-nums">
+            22 mins
+          </p>
+          <p className="text-[11px] text-[#5C5C5C] font-medium">Target: 20 mins</p>
+        </div>
+      </div>
+
+      {/* ── Search & Filter Bar ────────────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl p-4 border border-[#EAE4D3] shadow-xs space-y-3">
         <div className="flex items-center gap-2">
-          <div className="flex-1 flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5">
-            <Search className="w-4 h-4 text-slate-400 shrink-0" />
+          <div className="flex-1 flex items-center gap-2 bg-[#F8F5EC] border border-[#EAE4D3] rounded-xl px-3.5 py-2.5">
+            <Search className="w-4 h-4 text-[#8C8C8C] shrink-0" />
             <input
               type="text"
-              placeholder="Search orders here..."
+              placeholder="Search by Order ID, dish name, or customer..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="flex-1 bg-transparent text-xs text-slate-700 placeholder-slate-400 outline-none"
+              className="flex-1 bg-transparent text-xs text-[#1A1A1A] placeholder-[#8C8C8C] outline-none font-medium"
             />
           </div>
           <button
             type="button"
             onClick={() => setIsFilterModalOpen(true)}
-            title="Filter & sort order queue"
-            aria-label="Filter & sort order queue"
-            className="relative w-10 h-10 flex items-center justify-center bg-[#FFC700] hover:bg-[#e6b400] active:scale-95 rounded-2xl shadow-sm shadow-amber-200 shrink-0 transition-all cursor-pointer"
+            title="Filter orders"
+            className="relative w-10 h-10 flex items-center justify-center bg-[#D4AF37] hover:bg-[#B8860B] rounded-xl shadow-xs shrink-0 transition-all cursor-pointer"
           >
-            <SlidersHorizontal className="w-4 h-4 text-slate-900" />
+            <SlidersHorizontal className="w-4 h-4 text-white" />
             {hasActiveFilters && (
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-slate-900 border-2 border-white rounded-full" />
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-[#1A1A1A] border-2 border-white rounded-full" />
             )}
           </button>
         </div>
-      </div>
 
-      <div className="p-4 space-y-5 pb-28">
-
-        {/* ── Hero Banner: Kitchen / Promo ─────────────────── */}
-        <div className="relative bg-slate-900 rounded-3xl overflow-hidden h-40 shadow-xl shadow-slate-900/20">
-          <img
-            src="https://images.unsplash.com/photo-1567337710282-00832b415979?auto=format&fit=crop&w=800&q=80"
-            alt="Kitchen"
-            className="absolute inset-0 w-full h-full object-cover opacity-35"
-          />
-          {/* Discount badge */}
-          <div className="absolute top-4 left-4 z-20">
-            <div className="bg-[#FFC700] rounded-2xl px-3 py-1.5 shadow-lg">
-              <p className="text-[9px] font-bold text-slate-900 uppercase tracking-wide">Delicious Savings</p>
-              <div className="flex items-baseline gap-0.5">
-                <span className="text-2xl font-black text-slate-900">
-                  {activeOrders.length > 0 ? activeOrders.length : '0'}
-                </span>
-                <span className="text-[10px] font-bold text-slate-700 ml-1">
-                  {activeOrders.length > 0 ? 'Active' : 'Orders'}
-                </span>
-              </div>
-            </div>
-          </div>
-          <div className="relative z-10 p-4 h-full flex flex-col justify-end">
-            <h2 className="text-white font-black text-base leading-tight">
-              {activeOrders.length > 0
-                ? `${activeOrders.length} Active Order${activeOrders.length > 1 ? 's' : ''}`
-                : 'Kitchen Ready'}
-            </h2>
-            <div className="flex items-center justify-between mt-2">
-              <p className="text-slate-300 text-[11px]">
-                {activeOrders.length > 0
-                  ? 'Tap to manage live kitchen queue'
-                  : restaurant.isOnline ? 'Accepting new orders' : 'Restaurant is currently offline'}
-              </p>
-              <button
-                onClick={() => setScreen('orders')}
-                className="flex items-center gap-1.5 bg-[#FFC700] text-slate-900 text-xs font-bold px-3.5 py-2 rounded-xl shadow-lg transition-all active:scale-95"
-              >
-                <Zap className="w-3.5 h-3.5" /> View All
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Category Filter Pills ────────────────────────── */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-black text-slate-900">Order Queue</h2>
-            <button onClick={() => setScreen('orders')} className="text-xs font-bold text-amber-600 hover:underline flex items-center gap-0.5">
-              See All <ChevronRight className="w-3.5 h-3.5" />
+        {/* Quick Category Filter Pills */}
+        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+          {QUICK_CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setActiveCategory(cat)}
+              className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                activeCategory === cat
+                  ? 'bg-[#D4AF37] text-white shadow-xs'
+                  : 'bg-[#F8F5EC] text-[#5C5C5C] hover:text-[#1A1A1A] border border-[#EAE4D3]'
+              }`}
+            >
+              {cat}
             </button>
-          </div>
-          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-            {QUICK_CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setActiveCategory(cat)}
-                className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all ${
-                  activeCategory === cat
-                    ? 'bg-[#FFC700] text-slate-900 shadow-sm shadow-amber-200'
-                    : 'bg-white text-slate-500 border border-slate-200 hover:border-amber-300'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* ── Quick Stats Row ──────────────────────────────── */}
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: 'Active',    value: activeOrders.length,    icon: Clock,       color: 'text-amber-600',   bg: 'bg-amber-50',   border: 'border-amber-100'   },
-            { label: 'Completed', value: deliveredOrders.length, icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-100' },
-            { label: 'Cancelled', value: cancelledOrders.length, icon: XCircle,     color: 'text-rose-600',    bg: 'bg-rose-50',    border: 'border-rose-100'    },
-          ].map(({ label, value, icon: Icon, color, bg, border }) => (
-            <div key={label} className={`bg-white rounded-2xl p-3.5 border ${border} shadow-sm text-center`}>
-              <div className={`w-9 h-9 ${bg} rounded-xl flex items-center justify-center mx-auto mb-2`}>
-                <Icon className={`w-4 h-4 ${color}`} />
-              </div>
-              <p className="text-xl font-black text-slate-900">{value}</p>
-              <p className="text-[9px] text-slate-400 font-semibold mt-0.5">{label}</p>
-            </div>
           ))}
         </div>
+      </div>
 
-        {/* ── Live Order Cards (filtered) ──────────────────── */}
-        <div className="space-y-3">
-          {filteredOrders.length > 0 ? (
-            filteredOrders.slice(0, 4).map((order) => (
+      {/* ── Recent Activity Feed (Clean Single-Row List Items) ───────────────── */}
+      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE4D3] shadow-xs space-y-4">
+        <div className="flex items-center justify-between border-b border-[#EAE4D3] pb-3">
+          <div>
+            <h2 className="text-base font-black text-[#1A1A1A] font-heading">Recent Kitchen Activity</h2>
+            <p className="text-xs text-[#8C8C8C] mt-0.5">Live order feed and dispatch updates</p>
+          </div>
+          <button
+            onClick={() => setScreen('orders')}
+            className="text-xs font-bold text-[#B8860B] hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            <span>View All Orders</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {filteredOrders.length === 0 ? (
+          <div className="py-12 text-center">
+            <UtensilsCrossed className="w-10 h-10 mx-auto mb-2 text-[#8C8C8C]/50" />
+            <p className="text-xs font-bold text-[#5C5C5C]">No orders in this view</p>
+            <p className="text-[11px] text-[#8C8C8C] mt-0.5">The kitchen queue is clear</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-[#EAE4D3]">
+            {filteredOrders.slice(0, 6).map((order) => (
               <div
                 key={order.id}
                 onClick={() => setSelectedOrder(order)}
-                className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex items-center gap-3 hover:border-amber-200 hover:shadow-md transition-all cursor-pointer active:scale-[0.99]"
+                className="py-3.5 flex items-center justify-between gap-3 hover:bg-[#F8F5EC]/60 px-2 rounded-xl transition-colors cursor-pointer group"
               >
-                <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0 overflow-hidden">
-                  <Package className="w-6 h-6 text-amber-500" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <p className="text-xs font-black text-slate-900 font-mono">#{order.id.slice(0, 8)}</p>
-                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
-                      order.status === 'PREPARING'         ? 'bg-orange-100 text-orange-700' :
-                      order.status === 'READY_FOR_PICKUP'  ? 'bg-blue-100 text-blue-700'    :
-                      order.status === 'DELIVERED'         ? 'bg-emerald-100 text-emerald-700' :
-                      'bg-slate-100 text-slate-600'
-                    }`}>
-                      {order.status.replace(/_/g, ' ')}
+                {/* Left: Order ID + Customer + Items */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-xs sm:text-sm font-bold font-heading text-[#1A1A1A] group-hover:text-[#B8860B]">
+                      #{order.id}
+                    </span>
+                    <span className="text-[10px] text-[#8C8C8C] tabular-nums font-mono">
+                      {order.createdAt}
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-400 truncate">
-                    {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
+                  <p className="text-xs font-semibold text-[#5C5C5C] truncate">
+                    {order.customer.name} · <span className="font-normal text-[#8C8C8C]">{order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
                   </p>
-                  <div className="flex items-center gap-2 mt-1.5">
-                    <span className="text-[10px] text-slate-400 flex items-center gap-0.5">
-                      <Clock className="w-3 h-3" /> {order.items.length} item{order.items.length > 1 ? 's' : ''}
-                    </span>
-                    <span className="text-[10px] text-slate-300">·</span>
-                    <span className="text-[10px] font-bold text-slate-600">₹{order.total}</span>
-                  </div>
                 </div>
-                <div className="shrink-0">
-                  <div className="w-8 h-8 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center">
-                    <Heart className="w-4 h-4 text-slate-300" />
-                  </div>
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className="bg-white rounded-2xl py-10 text-center border border-slate-100 shadow-sm">
-              <ShoppingBag className="w-10 h-10 mx-auto mb-2 text-slate-200" />
-              <p className="text-xs text-slate-400">No orders in this category</p>
-              <p className="text-[10px] text-slate-300 mt-0.5">Kitchen queue is clear</p>
-            </div>
-          )}
-        </div>
 
-        {/* ── Quick Performance Summary ────────────────────── */}
-        <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-black text-slate-900">Quick Performance</h2>
-            <button onClick={() => setScreen('analytics')} className="text-xs font-bold text-amber-600 hover:underline flex items-center gap-0.5">
-              Analytics <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { label: 'Total Orders',    value: orders.length,  sub: 'All time', icon: ShoppingBag, color: 'text-blue-600',    bg: 'bg-blue-50'    },
-              { label: 'Completion Rate', value: orders.length > 0 ? `${Math.round((deliveredOrders.length / orders.length) * 100)}%` : '0%', sub: 'Delivered', icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-              { label: 'Avg Order Value', value: orders.length > 0 ? `₹${Math.round(orders.reduce((s, o) => s + (Number(o.total) || 0), 0) / orders.length)}` : '₹0', sub: 'Per checkout', icon: CheckCircle2, color: 'text-amber-600', bg: 'bg-amber-50' },
-              { label: 'Rating',          value: `★ ${restaurant.rating}`, sub: 'Customer rating', icon: Star, color: 'text-amber-500', bg: 'bg-amber-50' },
-            ].map(({ label, value, sub, icon: Icon, color, bg }) => (
-              <div key={label} className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 flex items-center gap-3">
-                <div className={`w-9 h-9 ${bg} rounded-xl flex items-center justify-center shrink-0`}>
-                  <Icon className={`w-4 h-4 ${color}`} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-black text-slate-900">{value}</p>
-                  <p className="text-[10px] text-slate-500 font-medium">{label}</p>
-                  <p className="text-[9px] text-slate-300">{sub}</p>
+                {/* Right: Price + Status Badge */}
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="font-bold text-xs sm:text-sm text-[#1A1A1A] tabular-nums font-mono">
+                    ₹{order.total}
+                  </span>
+                  <StatusBadge status={order.status} size="sm" />
                 </div>
               </div>
             ))}
           </div>
-        </div>
-
-        {/* ── Recent Reviews ───────────────────────────────── */}
-        <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-black text-slate-900">Recent Reviews</h2>
-            <button onClick={() => setScreen('reviews')} className="text-xs font-bold text-amber-600 hover:underline">See All</button>
-          </div>
-          <div className="flex items-center gap-1 mb-3">
-            {[1,2,3,4,5].map((s) => <Star key={s} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />)}
-            <span className="text-xs font-black text-slate-900 ml-1">{restaurant.rating}</span>
-            <span className="text-[10px] text-slate-400 ml-1">Overall rating</span>
-          </div>
-          <div className="space-y-3">
-            <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100">
-              <div className="flex items-center gap-1 mb-1.5">
-                {[1,2,3,4,5].map((s) => <Star key={s} className="w-3 h-3 fill-amber-400 text-amber-400" />)}
-                <span className="text-[10px] text-slate-400 ml-auto">2h ago</span>
-              </div>
-              <p className="text-xs text-slate-700 italic leading-relaxed">
-                "Authentic dum aroma and succulent meat portions. Packaging was completely spill-proof."
-              </p>
-              <p className="text-[10px] font-bold text-slate-800 mt-1.5">— Kavita Sundaram</p>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Active Promotions ────────────────────────────── */}
-        <div className="bg-slate-900 rounded-3xl p-5 relative overflow-hidden shadow-xl shadow-slate-900/20">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-[#FFC700]/20 rounded-full -mr-12 -mt-12" />
-          <div className="absolute bottom-0 left-0 w-20 h-20 bg-[#FFC700]/10 rounded-full -ml-8 -mb-8" />
-          <div className="relative z-10">
-            <div className="flex items-center gap-2 mb-4">
-              <Flame className="w-4 h-4 text-orange-400" />
-              <h2 className="text-sm font-black text-white">Active Promotions</h2>
-              <button onClick={() => setScreen('offers')} className="ml-auto text-[10px] text-amber-300 hover:underline font-bold">
-                Manage →
-              </button>
-            </div>
-            <div className="bg-white/10 rounded-2xl p-4 mb-3 border border-white/10 backdrop-blur-sm">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-bold text-white">Weekend Feast Campaign</p>
-                  <p className="text-[10px] text-slate-300 mt-0.5">
-                    20% off · Code: <span className="text-[#FFC700] font-mono font-bold">FEAST20</span>
-                  </p>
-                </div>
-                <div className="bg-[#FFC700] rounded-xl px-2.5 py-1 ml-3 shrink-0">
-                  <p className="text-[10px] font-black text-slate-900">30%</p>
-                  <p className="text-[8px] text-slate-700 font-bold">OFF</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 mt-3">
-                <span className="text-[9px] font-bold bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full">ACTIVE</span>
-                <span className="text-[9px] text-slate-400">Ends Sunday midnight</span>
-              </div>
-            </div>
-            <button
-              onClick={() => setScreen('offers')}
-              className="w-full py-2.5 bg-[#FFC700] text-slate-900 font-bold text-xs rounded-2xl hover:bg-amber-400 transition-colors shadow-lg shadow-amber-500/20"
-            >
-              + Create New Promotion
-            </button>
-          </div>
-        </div>
-
-        {/* ── Quick Nav Shortcuts ──────────────────────────── */}
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: 'Earnings', screen: 'earnings'  as const, icon: '💰', desc: 'Sales & settlements', color: 'hover:bg-amber-50 hover:border-amber-200'  },
-            { label: 'Support',  screen: 'support'   as const, icon: '🎧', desc: 'Help & tickets',     color: 'hover:bg-blue-50 hover:border-blue-200'    },
-            { label: 'Analytics',screen: 'analytics' as const, icon: '📊', desc: 'Business insights',  color: 'hover:bg-emerald-50 hover:border-emerald-200' },
-          ].map(({ label, screen, icon, desc, color }) => (
-            <button
-              key={label}
-              onClick={() => setScreen(screen)}
-              className={`bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm ${color} transition-all text-center active:scale-95`}
-            >
-              <p className="text-2xl mb-1.5">{icon}</p>
-              <p className="text-[10px] font-bold text-slate-800">{label}</p>
-              <p className="text-[9px] text-slate-400">{desc}</p>
-            </button>
-          ))}
-        </div>
-
-        {/* ── FEEDO Promise Footer Banner ─────────────────── */}
-        <div className="pt-2">
-          <div className="w-full rounded-3xl overflow-hidden shadow-md">
-            <img
-              src="/feedo-footer.svg?v=2"
-              alt="FEEDO Promise - Deliver Smarter • Earn Clearly"
-              className="w-full h-auto block"
-            />
-          </div>
-        </div>
-
+        )}
       </div>
 
-      {/* ── Filter & Sort Modal ──────────────────────────── */}
+      {/* Filter Modal */}
       <OrderFilterModal
         isOpen={isFilterModalOpen}
         onClose={() => setIsFilterModalOpen(false)}
@@ -445,4 +373,5 @@ export const DashboardScreen: React.FC = () => {
     </div>
   );
 };
+
 export default DashboardScreen;

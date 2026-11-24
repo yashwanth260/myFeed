@@ -7,24 +7,40 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Satoshi', 'Plus Jakarta Sans', 'sans-serif'],
-        heading: ['General Sans', 'sans-serif'],
+        sans: ['Inter', 'Plus Jakarta Sans', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        heading: ['Poppins', 'Plus Jakarta Sans', 'sans-serif'],
       },
       transitionTimingFunction: {
         DEFAULT: 'cubic-bezier(0.4, 0, 0.2, 1)',
       },
       colors: {
+        gold: {
+          light: '#F5D77A',
+          DEFAULT: '#D4AF37',
+          deep: '#B8860B',
+        },
+        surface: {
+          page: '#FFFBF0',
+          card: '#FFFFFF',
+          inner: '#F8F5EC',
+        },
+        feedoText: {
+          primary: '#1A1A1A',
+          secondary: '#5C5C5C',
+          muted: '#8C8C8C',
+        },
+        feedoBorder: '#EAE4D3',
         feedo: {
           50:  '#fffbeb',
           100: '#fef3c7',
           200: '#fde68a',
           300: '#fcd34d',
           400: '#fbbf24',
-          500: '#FFC700', // Primary FEEDO Yellow
-          600: '#d97706',
-          700: '#b45309',
-          800: '#92400e',
-          900: '#78350f',
+          500: '#D4AF37', // Feedo Primary Gold
+          600: '#B8860B', // Feedo Deep Gold
+          700: '#92400e',
+          800: '#78350f',
+          900: '#451a03',
         },
         brand: {
           green:   '#10b981',

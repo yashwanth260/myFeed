@@ -53,9 +53,9 @@ export const MobileBottomNav: React.FC = () => {
 
   return (
     <>
-      {/* ── Bottom Bar ─────────────────────────────────────────── */}
-      <div className="sticky bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-100 shadow-[0_-4px_24px_rgba(0,0,0,0.08)] shrink-0">
-        <div className="flex items-center justify-around px-2 pt-2 pb-safe pb-3">
+      {/* ── Fixed Mobile Bottom Bar (Hidden on >= 768px) ─────────────────────────── */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EAE4D3] shadow-[0_-4px_20px_rgba(0,0,0,0.06)] h-16 shrink-0">
+        <div className="flex items-center justify-around px-2 h-full">
 
           {primaryTabs.map((tab) => {
             const Icon   = tab.icon;
@@ -66,33 +66,33 @@ export const MobileBottomNav: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => { setMoreOpen(false); setScreen(tab.id); }}
-                className="flex flex-col items-center gap-0.5 min-w-[52px] relative group"
+                className="flex flex-col items-center justify-center gap-0.5 min-w-[56px] h-full relative group cursor-pointer"
               >
-                {/* Active pill indicator */}
+                {/* Active gold pill indicator */}
                 {isActive && (
-                  <span className="absolute -top-2 left-1/2 -translate-x-1/2 w-8 h-1 rounded-full bg-[#FFC700]" />
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-1 rounded-full bg-[#D4AF37]" />
                 )}
                 <div
-                  className={`relative w-11 h-11 flex items-center justify-center rounded-2xl transition-all ${
+                  className={`relative w-9 h-9 flex items-center justify-center rounded-xl transition-all ${
                     isActive
-                      ? 'bg-[#FFC700] shadow-md shadow-amber-200 scale-105'
-                      : 'bg-transparent group-hover:bg-slate-50'
+                      ? 'bg-[#F8F5EC] text-[#B8860B] scale-105'
+                      : 'bg-transparent text-[#8C8C8C] group-hover:bg-[#F8F5EC]'
                   }`}
                 >
                   <Icon
                     className={`w-5 h-5 transition-colors ${
-                      isActive ? 'text-slate-900 stroke-[2.5]' : 'text-slate-400 stroke-2'
+                      isActive ? 'text-[#B8860B] stroke-[2.5]' : 'text-[#8C8C8C] stroke-2'
                     }`}
                   />
                   {showBadge && (
-                    <span className="absolute -top-0.5 -right-0.5 w-4 h-4 flex items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white shadow-sm">
+                    <span className="absolute -top-0.5 -right-0.5 w-4 h-4 flex items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white shadow-2xs">
                       {activeOrdersCount}
                     </span>
                   )}
                 </div>
                 <span
-                  className={`text-[9px] font-bold transition-colors ${
-                    isActive ? 'text-amber-600' : 'text-slate-400'
+                  className={`text-[10px] font-bold transition-colors ${
+                    isActive ? 'text-[#B8860B]' : 'text-[#8C8C8C]'
                   }`}
                 >
                   {tab.label}
