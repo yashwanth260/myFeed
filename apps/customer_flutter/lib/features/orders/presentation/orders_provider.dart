@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import '../../../core/constants/api_config.dart';
 import '../domain/order_model.dart';
 import '../../cart/domain/cart_item_model.dart';
 import '../../restaurant/domain/restaurant_model.dart';
@@ -72,6 +75,36 @@ class OrdersNotifier extends StateNotifier<OrdersState> {
         avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&q=80',
       ),
     );
+
+    // Synchronize to Unified NestJS Backend (Port 4000)
+    try {
+      final payload = {
+        'orderId': newOrder.id,
+        'orderNumber': orderNum,
+        'restaurantId': restaurant.id,
+        'restaurantName': restaurant.name,
+        'customerId': 'usr-cust-01',
+        'customerName': 'Deepika V',
+        'customerPhone': '+91 98765 43210',
+        'deliveryAddress': address,
+        'totalAmountPaise': (totalAmount * 100).round(),
+        'subtotalPaise': (subtotal * 100).round(),
+        'paymentMethod': 'UPI',
+        'items': items.map((i) => {
+          'id': i.item.id,
+          'name': i.item.name,
+          'quantity': i.quantity,
+          'pricePaise': (i.item.price * 100).round(),
+          'isVeg': i.item.dietaryType == DietaryType.veg,
+        }).toList(),
+      };
+
+      http.post(
+        Uri.parse('${ApiConfig.baseUrl}/orders'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(payload),
+      ).catchError((_) => http.Response('{}', 500));
+    } catch (_) {}
 
     state = state.copyWith(activeOrder: newOrder);
     return newOrder;

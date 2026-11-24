@@ -337,12 +337,14 @@ export class OrderLifecycleGateway
       this.server.to(room).emit(event, payload);
     }
 
-    // 2. Publish to Redis so all other scaled instances broadcast to their connected sockets
-    await this.redisPubSub.publish(REDIS_ORDER_EVENTS_CHANNEL, {
-      room,
-      event,
-      payload,
-    });
+    // 2. Publish to Redis non-blocking
+    try {
+      this.redisPubSub.publish(REDIS_ORDER_EVENTS_CHANNEL, {
+        room,
+        event,
+        payload,
+      }).catch(() => {});
+    } catch (_) {}
   }
 
   /**

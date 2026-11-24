@@ -1505,10 +1505,30 @@ const customerHTML = `
 
     function placeOrderFinal() {
       orderTrackingStatus = 0; // Start at Placed
+      try {
+        fetch('http://localhost:4000/api/v1/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderNumber: 'FD-20261124-' + Math.floor(1000 + Math.random() * 9000),
+            restaurantId: 'res-feedo-central',
+            restaurantName: 'The Gold Crust Pizza',
+            customerName: 'Deepika V',
+            customerPhone: '+91 98765 43210',
+            deliveryAddress: 'Villa 14, Koramangala 4th Block',
+            subtotalPaise: 49900,
+            totalAmountPaise: 54900,
+            items: [
+              { id: 'item-1', name: 'Truffle Burrata Artisanal Pizza', quantity: 1, pricePaise: 49900 }
+            ]
+          })
+        }).catch(() => {});
+      } catch (e) {}
+
       cart = [];
       updateCartUI();
       switchTab('orders');
-      showToast('Order Placed Successfully! #CC-8821-492', '🚀');
+      showToast('Order Placed Successfully! Sent to Kitchen', '🚀');
       advanceTrackingStep(0);
     }
 

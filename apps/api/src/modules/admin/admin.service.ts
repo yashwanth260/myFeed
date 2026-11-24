@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { UpdateRestaurantStatusDto, CreateCouponDto, UpdateCouponDto, RefundOrderDto } from './admin.dto';
 import { OrderStatus, PaymentStatus } from '@prisma/client';
+import { sharedLiveOrders } from '../orders/shared-order-store';
 
 export interface MockRestaurant {
   id: string;
@@ -271,51 +272,6 @@ export class AdminService {
     return mock;
   }
 
-  async registerRestaurant(dto: { name: string; address?: string; city?: string; phone?: string; cuisineTypes?: string[] }) {
-    const id = `res-${Date.now()}`;
-    const newRes: MockRestaurant = {
-      id,
-      name: dto.name,
-      address: dto.address || 'Koramangala 4th Block',
-      city: dto.city || 'Bangalore',
-      phone: dto.phone || '+919876543299',
-      rating: 5.0,
-      isApproved: false,
-      isActive: true,
-      createdAt: new Date(),
-      _count: { menuItems: 0, orders: 0 },
-    };
-    this.mockRestaurants.unshift(newRes);
-
-    if (this.prisma.isDbAvailable) {
-      try {
-        await this.prisma.restaurant.create({
-          data: {
-            id,
-            name: dto.name,
-            slug: dto.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now().toString().slice(-4),
-            address: dto.address || 'Koramangala 4th Block',
-            city: dto.city || 'Bangalore',
-            state: 'Karnataka',
-            postalCode: '560034',
-            isApproved: false,
-            isActive: true,
-            latitude: 12.9352,
-            longitude: 77.6245,
-            minOrderAmountPaise: 19900,
-            baseDeliveryFeePaise: 4000,
-            estimatedPrepTimeMinutes: 25,
-            cuisineTypes: dto.cuisineTypes || ['Multi-Cuisine'],
-          },
-        });
-      } catch (err: any) {
-        console.warn('Prisma create restaurant skipped:', err.message);
-      }
-    }
-
-    return newRes;
-  }
-
   async getCoupons() {
     if (!this.prisma.isDbAvailable) return this.mockCoupons;
     try {
@@ -433,7 +389,40 @@ export class AdminService {
   }
 
   async getOrders() {
-    if (!this.prisma.isDbAvailable) return this.mockOrders;
+    if (!this.prisma.isDbAvailable) {
+      return sharedLiveOrders.map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        totalAmountPaise: o.finalTotalPaise,
+        finalTotalPaise: o.finalTotalPaise,
+        orderStatus: o.orderStatus,
+        paymentStatus: o.paymentStatus,
+        createdAt: o.createdAt,
+        user: {
+          fullName: o.customer?.name || 'Deepika V',
+          email: 'customer@feedo.dev',
+          phone: o.customer?.phone || '+91 98765 43210',
+        },
+        restaurant: {
+          name: o.restaurant?.name || 'Feedo Restaurant',
+          city: 'Bangalore',
+        },
+        items: (o.items || []).map((i) => ({
+          id: i.id,
+          name: i.name,
+          quantity: i.quantity,
+          pricePaise: i.pricePaise,
+        })),
+        deliveryAssignment: o.deliveryAssignment
+          ? {
+              driver: {
+                fullName: o.deliveryAssignment.driverName || 'Arun Kumar',
+                phone: o.deliveryAssignment.driverPhone || '+91 98765 88991',
+              },
+            }
+          : null,
+      }));
+    }
     try {
       const records = await this.prisma.order.findMany({
         include: {

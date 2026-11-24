@@ -12,6 +12,8 @@ export const redisConnectionOptions: RedisOptions = {
   ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
   maxRetriesPerRequest: null, // Required by BullMQ
   enableReadyCheck: false,
+  enableOfflineQueue: false,
+  connectTimeout: 2000,
   retryStrategy(times: number) {
     const delay = Math.min(times * 100, 3000);
     return delay;

@@ -11,6 +11,7 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrderStatus, PaymentStatus, Role } from '@prisma/client';
 import { WsOrderEvent } from '../websockets/events/order-events.schema';
+import { sharedLiveOrders, SharedLiveOrder } from './shared-order-store';
 import { randomBytes } from 'crypto';
 
 @Injectable()
@@ -22,22 +23,50 @@ export class OrdersService {
     private readonly auditService: AuditService,
   ) {}
 
-  async createOrder(customerId: string, dto: CreateOrderDto) {
+  async createOrder(customerId: string, dto: any) {
     if (!this.prisma.isDbAvailable) {
-      const mockId = `ord-${Date.now()}`;
-      const orderNum = `FD-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
-      const mockCreated = {
+      const mockId = (dto as any).orderId || `ord-${Date.now()}`;
+      const orderNum = (dto as any).orderNumber || `FD-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const items = ((dto as any).items || []).map((i: any, idx: number) => ({
+        id: i.id || `item-${idx}`,
+        name: i.name || 'Artisanal Dish',
+        quantity: i.quantity || 1,
+        unitPricePaise: i.pricePaise || 25000,
+        pricePaise: i.pricePaise || 25000,
+      }));
+      const subtotalPaise = (dto as any).subtotalPaise || (items.length * 25000) || 49900;
+      const finalTotalPaise = (dto as any).totalAmountPaise || (dto as any).finalTotalPaise || (subtotalPaise + 5000);
+
+      const mockCreated: SharedLiveOrder = {
         id: mockId,
         orderNumber: orderNum,
-        restaurantId: dto.restaurantId,
+        restaurantId: dto.restaurantId || 'res-feedo-central',
         userId: customerId,
         orderStatus: OrderStatus.CONFIRMED,
         paymentStatus: PaymentStatus.COMPLETED,
-        subtotalPaise: 49900,
-        finalTotalPaise: 54900,
+        subtotalPaise,
+        finalTotalPaise,
         createdAt: new Date(),
-        items: dto.items.map((i, idx) => ({ id: `item-${idx}`, name: 'Order Item', quantity: i.quantity, pricePaise: 25000 })),
+        updatedAt: new Date(),
+        customer: {
+          name: (dto as any).customerName || 'Deepika V',
+          phone: (dto as any).customerPhone || '+91 98765 43210',
+          address: (dto as any).deliveryAddress || 'Villa 14, Koramangala 4th Block',
+        },
+        restaurant: {
+          id: dto.restaurantId || 'res-feedo-central',
+          name: (dto as any).restaurantName || 'The Gold Crust Pizza',
+          logoUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=300',
+          address: '42 MG Road, Indiranagar',
+          phone: '+91 98765 43210',
+        },
+        items: items.length > 0 ? items : [
+          { id: 'item-1', name: 'Truffle Burrata Artisanal Pizza', quantity: 2, unitPricePaise: 54900, pricePaise: 54900 },
+        ],
+        deliveryAssignment: null,
       };
+
+      sharedLiveOrders.unshift(mockCreated);
       await this.wsGateway.broadcastToRoom(`restaurant:${dto.restaurantId}`, WsOrderEvent.ORDER_PLACED, mockCreated);
       return mockCreated;
     }
@@ -61,7 +90,7 @@ export class OrdersService {
     }
 
     // 3. Fetch menu items and compute server-verified prices (Paise)
-    const menuItemIds = dto.items.map((i) => i.menuItemId);
+    const menuItemIds = dto.items.map((i: any) => i.menuItemId);
     const dbMenuItems = await this.prisma.menuItem.findMany({
       where: {
         id: { in: menuItemIds },
@@ -298,49 +327,11 @@ export class OrdersService {
   }
 
   private getMockOrders(filter: any) {
-    // Default sample orders matching restaurant and customer interfaces
-    return [
-      {
-        id: 'ord-rest-01',
-        orderNumber: 'FD-20261122-8821',
-        restaurantId: filter.restaurantId || 'res-feedo-central',
-        orderStatus: OrderStatus.PREPARING,
-        paymentStatus: PaymentStatus.COMPLETED,
-        subtotalPaise: 119900,
-        finalTotalPaise: 129900,
-        createdAt: new Date(),
-        items: [
-          { id: 'item-1', name: 'Truffle Burrata Artisanal Pizza', quantity: 2, unitPricePaise: 54900 },
-          { id: 'item-2', name: 'Artisan Garlic Knots', quantity: 1, unitPricePaise: 10100 },
-        ],
-        restaurant: {
-          id: filter.restaurantId || 'res-feedo-central',
-          name: 'The Gold Crust Pizza',
-          logoUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=300',
-          address: '42 MG Road, Indiranagar',
-        },
-      },
-      {
-        id: 'ord-rest-02',
-        orderNumber: 'FD-20261122-9410',
-        restaurantId: filter.restaurantId || 'res-feedo-central',
-        orderStatus: OrderStatus.CONFIRMED,
-        paymentStatus: PaymentStatus.COMPLETED,
-        subtotalPaise: 75000,
-        finalTotalPaise: 82000,
-        createdAt: new Date(),
-        items: [
-          { id: 'item-3', name: 'Hyderabadi Dum Gosht Biryani', quantity: 1, unitPricePaise: 55000 },
-          { id: 'item-4', name: 'Gulab Jamun with Rabri', quantity: 2, unitPricePaise: 10000 },
-        ],
-        restaurant: {
-          id: filter.restaurantId || 'res-feedo-central',
-          name: 'Royal Biryani Palace',
-          logoUrl: 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?w=300',
-          address: '100 Feet Road, Indiranagar',
-        },
-      },
-    ];
+    if (filter.restaurantId && filter.restaurantId !== 'all') {
+      const filtered = sharedLiveOrders.filter((o) => o.restaurantId === filter.restaurantId);
+      if (filtered.length > 0) return filtered;
+    }
+    return sharedLiveOrders;
   }
 
   async getOrderById(orderId: string, userId: string, userRole: string) {
@@ -388,6 +379,12 @@ export class OrdersService {
 
   async updateOrderStatus(orderId: string, userId: string, dto: UpdateOrderStatusDto) {
     if (!this.prisma.isDbAvailable) {
+      const match = sharedLiveOrders.find((o) => o.id === orderId || o.orderNumber === orderId);
+      if (match) {
+        match.orderStatus = dto.status;
+        match.updatedAt = new Date();
+      }
+
       const eventName =
         dto.status === OrderStatus.DELIVERED
           ? WsOrderEvent.ORDER_DELIVERED
@@ -400,7 +397,7 @@ export class OrdersService {
         status: dto.status,
         updatedAt: new Date().toISOString(),
       });
-      return { id: orderId, orderStatus: dto.status, updatedAt: new Date() };
+      return match || { id: orderId, orderStatus: dto.status, updatedAt: new Date() };
     }
 
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });

@@ -13,8 +13,9 @@ import {
   AdvanceDeliveryStepDto,
   RecordLocationDto,
 } from './dto/delivery.dto';
-import { OrderStatus, AssignmentStatus, Role } from '@prisma/client';
+import { OrderStatus, AssignmentStatus, Role, PaymentStatus } from '@prisma/client';
 import { WsOrderEvent } from '../websockets/events/order-events.schema';
+import { sharedLiveOrders } from '../orders/shared-order-store';
 
 @Injectable()
 export class DeliveryService {
@@ -113,6 +114,44 @@ export class DeliveryService {
   }
 
   private getMockOffers() {
+    const eligible = sharedLiveOrders.filter(
+      (o) =>
+        (o.orderStatus === OrderStatus.CONFIRMED ||
+          o.orderStatus === OrderStatus.PREPARING ||
+          o.orderStatus === OrderStatus.READY_FOR_PICKUP) &&
+        !o.deliveryAssignment?.driverId,
+    );
+
+    if (eligible.length > 0) {
+      return eligible.map((order) => ({
+        id: order.id,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: order.orderStatus,
+        payoutPaise: 6500,
+        payoutInr: 65.0,
+        estimatedDistanceKm: 3.8,
+        estimatedDurationMin: 18,
+        restaurant: {
+          name: order.restaurant?.name || 'Feedo Partner Kitchen',
+          address: order.restaurant?.address || '42 MG Road, Indiranagar',
+          lat: 12.9716,
+          lng: 77.5946,
+          phone: order.restaurant?.phone || '+91 98765 43210',
+        },
+        customer: {
+          name: order.customer?.name || 'Customer',
+          address: order.customer?.address || 'Indiranagar, Bengaluru',
+          lat: 12.9352,
+          lng: 77.6245,
+          phone: order.customer?.phone || '+91 98765 43210',
+        },
+        itemsCount: order.items?.reduce((sum, item) => sum + item.quantity, 0) || 1,
+        itemsSummary: (order.items || []).map((i) => `${i.quantity}x ${i.name}`).join(', ') || '1x Order Dish',
+        placedAt: order.createdAt.toISOString(),
+      }));
+    }
+
     return [
       {
         id: 'ord-live-01',
@@ -139,36 +178,24 @@ export class DeliveryService {
         itemsSummary: '2x Truffle Burrata Pizza, 1x Tiramisu Cup',
         placedAt: new Date().toISOString(),
       },
-      {
-        id: 'ord-live-02',
-        orderId: 'ord-live-02',
-        orderNumber: 'FD-20261122-C412',
-        status: OrderStatus.CONFIRMED,
-        payoutPaise: 8200,
-        payoutInr: 82.0,
-        estimatedDistanceKm: 5.2,
-        estimatedDurationMin: 24,
-        restaurant: {
-          name: 'Royal Biryani Palace',
-          address: '100 Feet Road, HAL 2nd Stage',
-          lat: 12.9654,
-          lng: 77.6432,
-          phone: '+91 98765 43211',
-        },
-        customer: {
-          address: 'Apt 402, Whitefield Main Road',
-          lat: 12.9698,
-          lng: 77.7499,
-        },
-        itemsCount: 2,
-        itemsSummary: '1x Dum Gosht Biryani, 1x Mirchi Ka Salan',
-        placedAt: new Date().toISOString(),
-      },
     ];
   }
 
   async acceptOffer(orderId: string, driverId: string = 'usr-delivery-01') {
     if (!this.prisma.isDbAvailable) {
+      const match = sharedLiveOrders.find((o) => o.id === orderId || o.orderNumber === orderId);
+      if (match) {
+        match.deliveryAssignment = {
+          driverId,
+          driverName: 'Arun Kumar (Express Rider)',
+          driverPhone: '+91 98765 88991',
+          vehiclePlate: 'KA 05 AB 1234',
+          status: 'ACCEPTED',
+        };
+        match.orderStatus = OrderStatus.READY_FOR_PICKUP;
+        match.updatedAt = new Date();
+      }
+
       const mockAssignmentId = `asgn-${Date.now()}`;
       await this.wsGateway.broadcastToRoom(`order:${orderId}`, WsOrderEvent.COURIER_ASSIGNED, {
         orderId,
@@ -256,6 +283,17 @@ export class DeliveryService {
     driverId: string = 'usr-delivery-01',
   ) {
     if (!this.prisma.isDbAvailable) {
+      const match = sharedLiveOrders.find((o) => o.id === orderId || o.orderNumber === orderId);
+      if (match) {
+        if (step === 'PICKUP') match.orderStatus = OrderStatus.PICKED_UP;
+        else if (step === 'START_DELIVERY') match.orderStatus = OrderStatus.OUT_FOR_DELIVERY;
+        else if (step === 'COMPLETE_DELIVERY') {
+          match.orderStatus = OrderStatus.DELIVERED;
+          match.paymentStatus = PaymentStatus.COMPLETED;
+        }
+        match.updatedAt = new Date();
+      }
+
       const eventName =
         step === 'PICKUP'
           ? WsOrderEvent.COURIER_PICKED_UP

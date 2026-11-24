@@ -87,10 +87,7 @@
             <h2 class="font-heading font-bold text-lg gold-text">Restaurant Approval & Operations</h2>
             <p class="text-xs text-yellow-100/50">Manage merchant lifecycle, approval badges, and operational status</p>
           </div>
-          <div class="flex items-center space-x-2">
-            <button onclick="toggleRegisterModal(true)" class="text-xs gold-gradient text-black font-semibold px-3 py-1.5 rounded-lg shadow hover:opacity-95 transition">+ Register New Restaurant</button>
-            <button onclick="loadRestaurants()" class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition">Refresh List</button>
-          </div>
+          <button onclick="loadRestaurants()" class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition">Refresh List</button>
         </div>
         <div id="restaurantsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- Dynamically Populated -->
@@ -155,47 +152,6 @@
         </div>
       </section>
     </main>
-  </div>
-
-  <!-- REGISTER RESTAURANT MODAL -->
-  <div id="registerModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 hidden">
-    <div class="card-surface w-full max-w-md p-6 rounded-2xl shadow-2xl space-y-4">
-      <div class="flex justify-between items-center">
-        <h3 class="font-heading font-bold text-sm gold-text">Register New Restaurant for Approval</h3>
-        <button onclick="toggleRegisterModal(false)" class="text-yellow-100/60 hover:text-white">&times;</button>
-      </div>
-      <form id="createRestaurantForm" class="space-y-3 text-xs">
-        <div>
-          <label class="block text-yellow-200/70 mb-1">Restaurant Name</label>
-          <input type="text" id="regName" placeholder="e.g. Spice Route Biryani House" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-xs">
-        </div>
-        <div>
-          <label class="block text-yellow-200/70 mb-1">Street Address</label>
-          <input type="text" id="regAddress" placeholder="e.g. 74, 100ft Road, Indiranagar" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-xs">
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-yellow-200/70 mb-1">City</label>
-            <input type="text" id="regCity" value="Bangalore" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-xs">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Owner Contact Phone</label>
-            <input type="text" id="regPhone" value="+919876543210" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-xs">
-          </div>
-        </div>
-        <div>
-          <label class="block text-yellow-200/70 mb-1">Cuisines / Specialties</label>
-          <input type="text" id="regCuisines" placeholder="Biryani, South Indian, Tandoor" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-xs">
-        </div>
-        <div class="p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-[11px] text-yellow-200/80">
-          ℹ️ When registered, the restaurant status is immediately marked <strong>Pending Review</strong> until you click <strong>Approve Restaurant</strong>.
-        </div>
-        <div class="flex justify-end space-x-2 pt-2">
-          <button type="button" onclick="toggleRegisterModal(false)" class="px-3 py-1.5 rounded-lg border border-yellow-700/30 text-yellow-100/60">Cancel</button>
-          <button type="submit" class="gold-gradient text-black font-semibold px-4 py-1.5 rounded-lg shadow">Submit Registration</button>
-        </div>
-      </form>
-    </div>
   </div>
 
   <!-- CREATE COUPON MODAL -->
@@ -413,33 +369,6 @@
         alert(err.message);
       }
     }
-
-    function toggleRegisterModal(show) {
-      document.getElementById('registerModal').classList.toggle('hidden', !show);
-    }
-
-    document.getElementById('createRestaurantForm')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const payload = {
-        name: document.getElementById('regName').value,
-        address: document.getElementById('regAddress').value,
-        city: document.getElementById('regCity').value,
-        phone: document.getElementById('regPhone').value,
-        cuisineTypes: document.getElementById('regCuisines').value ? document.getElementById('regCuisines').value.split(',').map(s => s.trim()) : ['Multi-Cuisine'],
-      };
-      try {
-        await api('/admin/restaurants/register', {
-          method: 'POST',
-          body: JSON.stringify(payload)
-        });
-        showToast('Restaurant registered! Status: Pending Review');
-        toggleRegisterModal(false);
-        e.target.reset();
-        loadRestaurants();
-      } catch (err) {
-        alert(err.message);
-      }
-    });
 
     function toggleCouponModal(show) {
       document.getElementById('couponModal').classList.toggle('hidden', !show);

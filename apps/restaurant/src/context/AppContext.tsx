@@ -33,6 +33,7 @@ import {
   validateRequiredDocuments,
 } from '../services';
 import { getSupabaseClient, isSupabaseConfigured } from '../utils/supabase';
+import { restaurantApiBridge } from '../services/apiBridge';
 import { generateUniquePickupCode } from '../utils/orderUtils';
 
 
@@ -420,6 +421,97 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       refreshData();
     }
   }, [isDemo, refreshData]);
+
+  // --- REAL-TIME LIVE SYNC WITH UNIFIED BACKEND (PORT 4000) ---
+  useEffect(() => {
+    let isCancelled = false;
+
+    const pollBackendOrders = async () => {
+      try {
+        const backendOrders = await restaurantApiBridge.fetchOrders(restaurant.id || 'res-feedo-central');
+        if (isCancelled || !Array.isArray(backendOrders) || backendOrders.length === 0) return;
+
+        setOrders(prev => {
+          const updated = [...prev];
+          let hasNewOrders = false;
+
+          for (const bo of backendOrders) {
+            const existingIdx = updated.findIndex(o => o.id === bo.id || o.id === bo.orderNumber);
+            if (existingIdx >= 0) {
+              const cur = updated[existingIdx];
+              const newStatus = (bo.orderStatus as OrderStatus) || cur.status;
+              const riderData = bo.deliveryAssignment?.driverName ? {
+                id: bo.deliveryAssignment.driverId || 'rider-01',
+                name: bo.deliveryAssignment.driverName,
+                phoneMasked: bo.deliveryAssignment.driverPhone || '+91 98*** **890',
+                vehicleNumber: bo.deliveryAssignment.vehiclePlate || 'KA 05 AB 1234',
+                vehicleModel: 'Hero Splendor',
+                rating: 4.8,
+                distanceKm: 1.2,
+                etaMinutes: 6,
+                photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80',
+              } : cur.rider;
+
+              updated[existingIdx] = {
+                ...cur,
+                status: newStatus,
+                rider: riderData,
+                deliveryState: bo.deliveryAssignment?.driverName ? 'RIDER_ASSIGNED' : cur.deliveryState,
+              };
+            } else {
+              hasNewOrders = true;
+              const newCard: Order = {
+                id: bo.id || bo.orderNumber,
+                customer: {
+                  name: bo.customer?.name || 'Customer',
+                  phoneMasked: bo.customer?.phone || '+91 98*** **234',
+                  address: bo.customer?.address || 'Indiranagar 100ft Road',
+                  area: 'Indiranagar',
+                  distanceKm: 2.1,
+                  orderCount: 1,
+                },
+                items: (bo.items || []).map((it: any) => ({
+                  id: it.id,
+                  name: it.name,
+                  category: 'Main Course',
+                  price: (it.pricePaise || 25000) / 100,
+                  quantity: it.quantity || 1,
+                  isVeg: true,
+                })),
+                subtotal: (bo.subtotalPaise || 49900) / 100,
+                deliveryFee: 40,
+                platformFee: 10,
+                taxes: 25,
+                discount: 0,
+                total: (bo.finalTotalPaise || bo.subtotalPaise || 54900) / 100,
+                paymentStatus: 'PAID',
+                paymentMethod: 'UPI',
+                status: (bo.orderStatus as OrderStatus) || 'CONFIRMED',
+                pickupCode: '7284',
+                createdAt: new Date(bo.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                prepMinutes: 20,
+                prepTargetMinutes: 25,
+              };
+              updated.unshift(newCard);
+            }
+          }
+
+          if (hasNewOrders) {
+            soundEffects.playNewOrderTone();
+          }
+
+          return updated;
+        });
+      } catch (err) {}
+    };
+
+    pollBackendOrders();
+    const interval = setInterval(pollBackendOrders, 3000);
+    return () => {
+      isCancelled = true;
+      clearInterval(interval);
+    };
+  }, [restaurant.id]);
 
 
   // --- REALTIME SUBSCRIPTION VIA SERVICE LAYER ---
