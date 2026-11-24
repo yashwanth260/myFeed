@@ -12,6 +12,7 @@ import 'widgets/promo_carousel.dart';
 import 'widgets/location_selector_sheet.dart';
 import 'widgets/service_hub_banner.dart';
 import '../../../shared/widgets/feedo_logo.dart';
+import '../../../core/localization/language_provider.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -25,6 +26,8 @@ class HomeScreen extends ConsumerWidget {
     final favorites = ref.watch(favoritesProvider);
     final cart = ref.watch(cartProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final strings = ref.watch(appStringsProvider);
+    final currentLang = ref.watch(languageProvider);
 
     return Scaffold(
       backgroundColor: isDark ? FeedoColors.bgDark : FeedoColors.bgLight,
@@ -61,7 +64,7 @@ class HomeScreen extends ConsumerWidget {
                                       Row(
                                         children: [
                                           Text(
-                                            'Deliver to',
+                                            strings.deliverTo,
                                             style: TextStyle(
                                               fontFamily: 'Inter',
                                               fontSize: 11,
@@ -84,6 +87,42 @@ class HomeScreen extends ConsumerWidget {
                                         ),
                                       ),
                                     ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // 1-Tap Language Toggle [ 🌐 EN | ಕ ]
+                        GestureDetector(
+                          onTap: () => ref.read(languageProvider.notifier).toggleLanguage(),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                            margin: const EdgeInsets.only(right: 8),
+                            decoration: BoxDecoration(
+                              color: isDark ? FeedoColors.surfaceDark : Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: FeedoColors.primaryGold, width: 1.2),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: FeedoColors.primaryGold.withOpacity(0.15),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text('🌐 ', style: TextStyle(fontSize: 11)),
+                                Text(
+                                  currentLang == AppLanguage.kannada ? 'ಕನ್ನಡ' : 'EN',
+                                  style: const TextStyle(
+                                    fontFamily: 'Poppins',
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11,
+                                    color: FeedoColors.deepGold,
                                   ),
                                 ),
                               ],
@@ -115,7 +154,7 @@ class HomeScreen extends ConsumerWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Text(
-                      'Hello, ${user?.name ?? 'Alex'} 👋',
+                      '${strings.greeting}, ${user?.name ?? 'Alex'} 👋',
                       style: TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 20,
@@ -153,13 +192,17 @@ class HomeScreen extends ConsumerWidget {
                           children: [
                             const Icon(Icons.search_rounded, color: FeedoColors.deepGold, size: 20),
                             const SizedBox(width: 10),
-                            Text(
-                              'Search "Hyderabadi Biryani", "Pizza"...',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: isDark ? Colors.grey[500] : Colors.grey[400],
+                            Expanded(
+                              child: Text(
+                                strings.searchPlaceholder,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark ? Colors.grey[500] : Colors.grey[400],
+                                ),
                               ),
                             ),
                             const Spacer(),
@@ -233,15 +276,15 @@ class HomeScreen extends ConsumerWidget {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          _buildSectionChip(context, ref, HomeSection.all, '✨ All Kitchens', currentSection),
+                          _buildSectionChip(context, ref, HomeSection.all, strings.isKn ? '✨ ಎಲ್ಲಾ ಹೋಟೆಲ್‌ಗಳು' : '✨ All Kitchens', currentSection),
                           const SizedBox(width: 8),
-                          _buildSectionChip(context, ref, HomeSection.popular, '🔥 Popular near you', currentSection),
+                          _buildSectionChip(context, ref, HomeSection.popular, strings.isKn ? '🔥 ಜನಪ್ರಿಯ' : '🔥 Popular near you', currentSection),
                           const SizedBox(width: 8),
-                          _buildSectionChip(context, ref, HomeSection.topRated, '⭐ Top rated', currentSection),
+                          _buildSectionChip(context, ref, HomeSection.topRated, strings.isKn ? '⭐ ಟಾಪ್ ರೇಟೆಡ್' : '⭐ Top rated', currentSection),
                           const SizedBox(width: 8),
-                          _buildSectionChip(context, ref, HomeSection.fastDelivery, '⚡ Fast delivery', currentSection),
+                          _buildSectionChip(context, ref, HomeSection.fastDelivery, strings.isKn ? '⚡ ವೇಗದ ಡೆಲಿವರಿ' : '⚡ Fast delivery', currentSection),
                           const SizedBox(width: 8),
-                          _buildSectionChip(context, ref, HomeSection.newOnFeedo, '🌱 New on Feedo', currentSection),
+                          _buildSectionChip(context, ref, HomeSection.newOnFeedo, strings.isKn ? '🌱 ಹೊಸತು' : '🌱 New on Feedo', currentSection),
                         ],
                       ),
                     ),
@@ -256,7 +299,7 @@ class HomeScreen extends ConsumerWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          _getSectionTitle(currentSection, restaurants.length),
+                          _getSectionTitle(currentSection, restaurants.length, strings),
                           style: TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 16,
@@ -381,18 +424,18 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  String _getSectionTitle(HomeSection section, int count) {
+  String _getSectionTitle(HomeSection section, int count, AppStrings strings) {
     switch (section) {
       case HomeSection.popular:
-        return '🔥 Popular Near You ($count)';
+        return '🔥 ${strings.popularNearYou} ($count)';
       case HomeSection.topRated:
-        return '⭐ Top Rated Kitchens ($count)';
+        return '⭐ ${strings.topRated} ($count)';
       case HomeSection.fastDelivery:
-        return '⚡ Fast Delivery (≤20m) ($count)';
+        return '⚡ ${strings.fastDelivery} ($count)';
       case HomeSection.newOnFeedo:
-        return '🌱 New on Feedo ($count)';
+        return '🌱 ${strings.newOnFeedo} ($count)';
       case HomeSection.all:
-        return 'Gold Standard Kitchens ($count)';
+        return '${strings.isKn ? "ಎಲ್ಲಾ ಹೋಟೆಲ್‌ಗಳು" : "Gold Standard Kitchens"} ($count)';
     }
   }
 

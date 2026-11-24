@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/feedo_colors.dart';
 import '../../../core/theme/theme_provider.dart';
+import '../../../core/localization/language_provider.dart';
 import '../../../shared/widgets/gold_app_bar.dart';
 import '../../../shared/widgets/feedo_card.dart';
 import '../../../shared/widgets/feedo_button.dart';
@@ -16,6 +17,7 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).value;
     final isDark = ref.watch(themeModeProvider);
+    final strings = ref.watch(appStringsProvider);
 
     return Scaffold(
       backgroundColor: isDark ? FeedoColors.bgDark : FeedoColors.bgLight,
@@ -185,9 +187,9 @@ class ProfileScreen extends ConsumerWidget {
                   const Divider(height: 1),
                   _ProfileTile(
                     icon: Icons.language_rounded,
-                    title: 'App Language',
-                    subtitle: 'English (US) • Regional support ready',
-                    onTap: () => _showLanguageDialog(context),
+                    title: strings.appLanguage,
+                    subtitle: strings.currentLangDesc,
+                    onTap: () => _showLanguageDialog(context, ref),
                   ),
                 ],
               ),
@@ -355,7 +357,8 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  void _showLanguageDialog(BuildContext context) {
+  void _showLanguageDialog(BuildContext context, WidgetRef ref) {
+    final currentLang = ref.read(languageProvider);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -363,41 +366,36 @@ class ProfileScreen extends ConsumerWidget {
           children: [
             Icon(Icons.language_rounded, color: FeedoColors.deepGold),
             SizedBox(width: 8),
-            Text('Select Language'),
+            Text('Select Language / ಭಾಷೆ ಆಯ್ಕೆ'),
           ],
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            RadioListTile<String>(
-              value: 'en',
-              groupValue: 'en',
+            RadioListTile<AppLanguage>(
+              value: AppLanguage.english,
+              groupValue: currentLang,
               title: const Text('English (Default)'),
+              subtitle: const Text('Browse all services in English'),
               activeColor: FeedoColors.primaryGold,
-              onChanged: (_) => Navigator.pop(ctx),
-            ),
-            RadioListTile<String>(
-              value: 'kn',
-              groupValue: 'en',
-              title: const Text('ಕನ್ನಡ (Kannada)'),
-              activeColor: FeedoColors.primaryGold,
-              onChanged: (_) {
+              onChanged: (val) {
+                if (val != null) {
+                  ref.read(languageProvider.notifier).setLanguage(val);
+                }
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Kannada language pack will be loaded in next update.')),
-                );
               },
             ),
-            RadioListTile<String>(
-              value: 'hi',
-              groupValue: 'en',
-              title: const Text('हिन्दी (Hindi)'),
+            RadioListTile<AppLanguage>(
+              value: AppLanguage.kannada,
+              groupValue: currentLang,
+              title: const Text('ಕನ್ನಡ (Kannada)'),
+              subtitle: const Text('ಎಲ್ಲಾ ಸೇವೆಗಳು ಕನ್ನಡದಲ್ಲಿ'),
               activeColor: FeedoColors.primaryGold,
-              onChanged: (_) {
+              onChanged: (val) {
+                if (val != null) {
+                  ref.read(languageProvider.notifier).setLanguage(val);
+                }
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Hindi language pack will be loaded in next update.')),
-                );
               },
             ),
           ],

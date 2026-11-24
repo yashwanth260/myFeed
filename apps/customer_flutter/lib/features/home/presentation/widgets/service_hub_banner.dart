@@ -2,274 +2,314 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/feedo_colors.dart';
+import '../../../../core/localization/language_provider.dart';
 import '../home_provider.dart';
 
 class ServiceHubBanner extends ConsumerWidget {
   const ServiceHubBanner({super.key});
 
-  static final List<Map<String, dynamic>> services = [
-    {
-      'id': 'cat_restaurants',
-      'title': 'Restaurants & Food',
-      'kannada': 'ಹೋಟೆಲ್ & ಫುಡ್',
-      'icon': Icons.restaurant_rounded,
-      'image': 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=300&q=80',
-      'isTop': true,
-      'isParcel': false,
-      'filter': 'Restaurants',
-    },
-    {
-      'id': 'cat_grocery',
-      'title': 'Grocery',
-      'kannada': 'ಕಿರಾಣಿ ಸಾಮಾನುಗಳು',
-      'icon': Icons.shopping_cart_rounded,
-      'image': 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=300&q=80',
-      'isTop': false,
-      'isParcel': false,
-      'filter': 'Grocery',
-    },
-    {
-      'id': 'cat_fruits_veggies',
-      'title': 'Fruits & Vegetables',
-      'kannada': 'ಹಣ್ಣು & ತರಕಾರಿ',
-      'icon': Icons.eco_rounded,
-      'image': 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?w=300&q=80',
-      'isTop': false,
-      'isParcel': false,
-      'filter': 'Healthy',
-    },
-    {
-      'id': 'cat_meat_chicken',
-      'title': 'Meat & Chicken',
-      'kannada': 'ಮಾಂಸ & ಚಿಕನ್',
-      'icon': Icons.kebab_dining_rounded,
-      'image': 'https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?w=300&q=80',
-      'isTop': false,
-      'isParcel': false,
-      'filter': 'Fresh Meat',
-    },
-    {
-      'id': 'cat_dairy_milk',
-      'title': 'Dairy & Milk',
-      'kannada': 'ಹಾಲು & ಹಾಲಿನ ಉತ್ಪನ್ನಗಳು',
-      'icon': Icons.local_drink_rounded,
-      'image': 'https://images.unsplash.com/photo-1550583724-b2692b85b150?w=300&q=80',
-      'isTop': false,
-      'isParcel': false,
-      'filter': 'Dairy',
-    },
-    {
-      'id': 'cat_bakery_sweets',
-      'title': 'Bakery & Sweets',
-      'kannada': 'ಬೇಕರಿ & ಸಿಹಿತಿಂಡಿಗಳು',
-      'icon': Icons.cake_rounded,
-      'image': 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=300&q=80',
-      'isTop': false,
-      'isParcel': false,
-      'filter': 'Desserts',
-    },
-    {
-      'id': 'cat_flowers',
-      'title': 'Flowers',
-      'kannada': 'ಹೂವುಗಳು',
-      'icon': Icons.local_florist_rounded,
-      'image': 'https://images.unsplash.com/photo-1561181286-d3fee7d55364?w=300&q=80',
-      'isTop': false,
-      'isParcel': false,
-      'filter': 'Flowers',
-    },
-    {
-      'id': 'cat_parcel',
-      'title': 'Parcel (City Limits)',
-      'kannada': 'ಪಾರ್ಸಲ್ (ಸಿಟಿ ಲಿಮಿಟ್ಸ್)',
-      'icon': Icons.inventory_2_rounded,
-      'image': 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=300&q=80',
-      'isTop': false,
-      'isParcel': true,
-      'filter': null,
-    },
-  ];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final selectedCategory = ref.watch(selectedCategoryProvider);
+    final strings = ref.watch(appStringsProvider);
+
+    final List<Map<String, dynamic>> services = [
+      {
+        'id': 'restaurants',
+        'title': strings.srvRestaurants,
+        'subtitle': strings.srvRestaurantsSub,
+        'icon': Icons.restaurant_rounded,
+        'gradient': const [Color(0xFFF5D77A), Color(0xFFD4AF37)],
+        'iconColor': const Color(0xFF4A3400),
+        'filter': 'Restaurants',
+        'isParcel': false,
+      },
+      {
+        'id': 'grocery',
+        'title': strings.srvGrocery,
+        'subtitle': strings.srvGrocerySub,
+        'icon': Icons.shopping_basket_rounded,
+        'gradient': const [Color(0xFFA7F3D0), Color(0xFF10B981)],
+        'iconColor': const Color(0xFF064E3B),
+        'filter': 'Grocery',
+        'isParcel': false,
+      },
+      {
+        'id': 'fruits_veggies',
+        'title': strings.srvFruitsVeggies,
+        'subtitle': strings.srvFruitsVeggiesSub,
+        'icon': Icons.eco_rounded,
+        'gradient': const [Color(0xFFD9F99D), Color(0xFF84CC16)],
+        'iconColor': const Color(0xFF365314),
+        'filter': 'Healthy',
+        'isParcel': false,
+      },
+      {
+        'id': 'meat_chicken',
+        'title': strings.srvMeatChicken,
+        'subtitle': strings.srvMeatChickenSub,
+        'icon': Icons.set_meal_rounded,
+        'gradient': const [Color(0xFFFECDD3), Color(0xFFF43F5E)],
+        'iconColor': const Color(0xFF881337),
+        'filter': 'Fresh Meat',
+        'isParcel': false,
+      },
+      {
+        'id': 'dairy_milk',
+        'title': strings.srvDairyMilk,
+        'subtitle': strings.srvDairyMilkSub,
+        'icon': Icons.water_drop_rounded,
+        'gradient': const [Color(0xFFBAE6FD), Color(0xFF0284C7)],
+        'iconColor': const Color(0xFF0C4A6E),
+        'filter': 'Dairy',
+        'isParcel': false,
+      },
+      {
+        'id': 'bakery_sweets',
+        'title': strings.srvBakerySweets,
+        'subtitle': strings.srvBakerySweetsSub,
+        'icon': Icons.cake_rounded,
+        'gradient': const [Color(0xFFFBCFE8), Color(0xFFEC4899)],
+        'iconColor': const Color(0xFF701A75),
+        'filter': 'Desserts',
+        'isParcel': false,
+      },
+      {
+        'id': 'flowers',
+        'title': strings.srvFlowers,
+        'subtitle': strings.srvFlowersSub,
+        'icon': Icons.local_florist_rounded,
+        'gradient': const [Color(0xFFE9D5FF), Color(0xFF8B5CF6)],
+        'iconColor': const Color(0xFF4C1D95),
+        'filter': 'Flowers',
+        'isParcel': false,
+      },
+      {
+        'id': 'parcel',
+        'title': strings.srvParcel,
+        'subtitle': strings.srvParcelSub,
+        'icon': Icons.local_shipping_rounded,
+        'gradient': const [Color(0xFFFDE68A), Color(0xFFB8860B)],
+        'iconColor': const Color(0xFF451A03),
+        'filter': null,
+        'isParcel': true,
+      },
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Section Header Row
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'All Services • ನಮ್ಮ ಸೇವೆಗಳು',
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? FeedoColors.textPrimaryDark : FeedoColors.textPrimaryLight,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.servicesTitle,
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                        color: isDark ? FeedoColors.textPrimaryDark : FeedoColors.textPrimaryLight,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Order food, groceries, fresh dairy or send a parcel',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 11,
-                      color: isDark ? FeedoColors.textMutedDark : FeedoColors.textMutedLight,
+                    const SizedBox(height: 2),
+                    Text(
+                      strings.servicesSubtitle,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 11,
+                        color: isDark ? FeedoColors.textMutedDark : FeedoColors.textMutedLight,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               if (selectedCategory != null)
-                TextButton(
-                  onPressed: () => ref.read(selectedCategoryProvider.notifier).state = null,
-                  child: const Text('Show All', style: TextStyle(color: FeedoColors.deepGold, fontSize: 12, fontWeight: FontWeight.bold)),
+                GestureDetector(
+                  onTap: () => ref.read(selectedCategoryProvider.notifier).state = null,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: FeedoColors.lightGold.withOpacity(0.25),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: FeedoColors.primaryGold, width: 1),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          strings.showAll,
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            color: FeedoColors.deepGold,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.close_rounded, size: 13, color: FeedoColors.deepGold),
+                      ],
+                    ),
+                  ),
                 ),
             ],
           ),
         ),
-        ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: services.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (context, index) {
-            final item = services[index];
-            final isTop = item['isTop'] == true;
-            final isParcel = item['isParcel'] == true;
-            final isSelected = selectedCategory == item['filter'];
 
-            return GestureDetector(
-              onTap: () {
-                if (isParcel) {
-                  context.push('/parcel');
-                } else {
-                  final filter = item['filter'] as String;
-                  ref.read(selectedCategoryProvider.notifier).state = isSelected ? null : filter;
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                height: 64,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? FeedoColors.lightGold.withOpacity(0.3)
-                      : (isDark ? FeedoColors.cardDark : Colors.white),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isTop
-                        ? const Color(0xFFE8B931)
-                        : (isSelected
-                            ? FeedoColors.primaryGold
-                            : (isDark ? FeedoColors.borderDark : const Color(0xFFE5E7EB))),
-                    width: isTop || isSelected ? 2.0 : 1.0,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isTop
-                          ? FeedoColors.primaryGold.withOpacity(0.18)
-                          : Colors.black.withOpacity(0.04),
-                      blurRadius: isTop ? 10 : 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+        // Decent & Unique 2-Column Responsive Service Tiles Grid
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 720;
+            final crossAxisCount = isWide ? 4 : 2;
+            final childAspectRatio = isWide ? 2.5 : 2.05;
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: GridView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: services.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: crossAxisCount,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: childAspectRatio,
                 ),
-                child: Row(
-                  children: [
-                    // Icon Badge (Warm Green/Gold circle)
-                    Container(
-                      width: 42,
-                      height: 42,
+                itemBuilder: (context, index) {
+                  final item = services[index];
+                  final isParcel = item['isParcel'] == true;
+                  final isSelected = !isParcel && selectedCategory == item['filter'];
+                  final List<Color> gradient = item['gradient'] as List<Color>;
+                  final Color iconColor = item['iconColor'] as Color;
+
+                  return GestureDetector(
+                    onTap: () {
+                      if (isParcel) {
+                        context.push('/parcel');
+                      } else {
+                        final filter = item['filter'] as String;
+                        ref.read(selectedCategoryProvider.notifier).state = isSelected ? null : filter;
+                      }
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       decoration: BoxDecoration(
-                        color: isTop ? const Color(0xFFC05621) : const Color(0xFF2E7D32),
-                        borderRadius: BorderRadius.circular(12),
+                        color: isSelected
+                            ? FeedoColors.lightGold.withOpacity(isDark ? 0.25 : 0.3)
+                            : (isDark ? FeedoColors.cardDark : Colors.white),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isSelected
+                              ? FeedoColors.primaryGold
+                              : (isDark
+                                  ? FeedoColors.borderDark
+                                  : const Color(0xFFF0EBE0)),
+                          width: isSelected ? 1.8 : 1.0,
+                        ),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.12),
-                            blurRadius: 4,
+                            color: isSelected
+                                ? FeedoColors.primaryGold.withOpacity(0.25)
+                                : Colors.black.withOpacity(isDark ? 0.2 : 0.03),
+                            blurRadius: isSelected ? 8 : 4,
                             offset: const Offset(0, 2),
                           ),
                         ],
                       ),
-                      child: Icon(
-                        item['icon'] as IconData,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-
-                    // Titles (English + Kannada)
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
                         children: [
-                          Text(
-                            item['title'] as String,
-                            style: TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? FeedoColors.textPrimaryDark : const Color(0xFF1F2937),
+                          // Vector Badge with Soft Radiant Gradient
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: gradient,
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: gradient.last.withOpacity(0.3),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Center(
+                              child: Icon(
+                                item['icon'] as IconData,
+                                size: 20,
+                                color: iconColor,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 1),
-                          Text(
-                            item['kannada'] as String,
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: isDark ? FeedoColors.textMutedDark : const Color(0xFF4B5563),
+                          const SizedBox(width: 9),
+
+                          // Title and Subtitle in Selected Language
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  item['title'] as String,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'Poppins',
+                                    fontSize: 12,
+                                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                    color: isSelected
+                                        ? FeedoColors.deepGold
+                                        : (isDark
+                                            ? FeedoColors.textPrimaryDark
+                                            : FeedoColors.textPrimaryLight),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  item['subtitle'] as String,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? FeedoColors.textSecondaryDark
+                                        : FeedoColors.textSecondaryLight,
+                                  ),
+                                ),
+                              ],
                             ),
+                          ),
+
+                          // Active/Navigate Indicator
+                          Icon(
+                            isSelected ? Icons.check_circle_rounded : Icons.chevron_right_rounded,
+                            size: 16,
+                            color: isSelected
+                                ? FeedoColors.deepGold
+                                : (isDark ? Colors.white30 : Colors.black26),
                           ),
                         ],
                       ),
                     ),
-
-                    // Right Thumbnail Image
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.network(
-                        item['image'] as String,
-                        width: 54,
-                        height: 46,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          width: 54,
-                          height: 46,
-                          color: FeedoColors.lightGold.withOpacity(0.2),
-                          child: const Icon(Icons.fastfood, size: 20, color: FeedoColors.deepGold),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-
-                    // Chevron Button
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: isTop ? const Color(0xFFC05621) : const Color(0xFF2E7D32),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.chevron_right_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
             );
           },
