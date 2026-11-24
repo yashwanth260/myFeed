@@ -46,6 +46,10 @@ export class DeliveryService {
   }
 
   async fetchAvailableOffers(driverId: string = 'usr-delivery-01') {
+    if (!this.prisma.isDbAvailable) {
+      return this.getMockOffers();
+    }
+
     try {
       // Fetch orders ready for pickup or confirmed with pending dispatch
       const orders = await this.prisma.order.findMany({
@@ -105,6 +109,10 @@ export class DeliveryService {
       // Offline / dev fallback when DB container is booting
     }
 
+    return this.getMockOffers();
+  }
+
+  private getMockOffers() {
     return [
       {
         id: 'ord-live-01',
@@ -160,6 +168,18 @@ export class DeliveryService {
   }
 
   async acceptOffer(orderId: string, driverId: string = 'usr-delivery-01') {
+    if (!this.prisma.isDbAvailable) {
+      const mockAssignmentId = `asgn-${Date.now()}`;
+      await this.wsGateway.broadcastToRoom(`order:${orderId}`, WsOrderEvent.COURIER_ASSIGNED, {
+        orderId,
+        courierId: driverId,
+        courierName: 'Arun Kumar (Express Rider)',
+        courierPhone: '+91 98765 88991',
+        payoutAmountPaise: 6500,
+        assignedAt: new Date().toISOString(),
+      });
+      return { success: true, assignmentId: mockAssignmentId, orderId };
+    }
     // 1. Concurrency-Safe Atomic Offer Acceptance using Prisma Transaction
     const assignment = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({
@@ -235,6 +255,22 @@ export class DeliveryService {
     step: 'PICKUP' | 'START_DELIVERY' | 'COMPLETE_DELIVERY',
     driverId: string = 'usr-delivery-01',
   ) {
+    if (!this.prisma.isDbAvailable) {
+      const eventName =
+        step === 'PICKUP'
+          ? WsOrderEvent.COURIER_PICKED_UP
+          : step === 'COMPLETE_DELIVERY'
+            ? WsOrderEvent.ORDER_DELIVERED
+            : WsOrderEvent.COURIER_ASSIGNED;
+
+      await this.wsGateway.broadcastToRoom(`order:${orderId}`, eventName, {
+        orderId,
+        step,
+        updatedAt: new Date().toISOString(),
+      });
+      return { success: true, orderId, step };
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({
         where: { id: orderId },

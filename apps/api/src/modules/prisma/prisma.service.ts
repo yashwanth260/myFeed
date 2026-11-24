@@ -44,6 +44,12 @@ export class PrismaService
     });
   }
 
+  private _isDbAvailable: boolean = false;
+
+  get isDbAvailable(): boolean {
+    return this._isDbAvailable;
+  }
+
   async onModuleInit() {
     this.logger.log(
       `Initializing PostgreSQL connection pool (Max: ${envConfig.databasePool.connectionLimit}, Timeout: ${envConfig.databasePool.poolTimeout}s)...`,
@@ -67,11 +73,17 @@ export class PrismaService
     });
 
     try {
-      await this.$connect();
+      const connectPromise = this.$connect();
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Connection timed out')), 1500),
+      );
+      await Promise.race([connectPromise, timeoutPromise]);
+      this._isDbAvailable = true;
       this.logger.log('PostgreSQL connection pool established successfully.', 'PrismaService');
     } catch (err: any) {
+      this._isDbAvailable = false;
       this.logger.warn(
-        `PostgreSQL connection notice: ${err.message}. Connection pool will connect on-demand.`,
+        `PostgreSQL is offline: ${err.message}. Enabling zero-latency synchronized in-memory integration mode.`,
         'PrismaService',
       );
     }

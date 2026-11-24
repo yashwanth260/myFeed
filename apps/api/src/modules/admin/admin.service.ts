@@ -211,6 +211,7 @@ export class AdminService {
   ) {}
 
   async getRestaurants() {
+    if (!this.prisma.isDbAvailable) return this.mockRestaurants;
     try {
       const records = await this.prisma.restaurant.findMany({
         include: {
@@ -271,6 +272,7 @@ export class AdminService {
   }
 
   async getCoupons() {
+    if (!this.prisma.isDbAvailable) return this.mockCoupons;
     try {
       const records = await this.prisma.coupon.findMany({
         include: {
@@ -386,6 +388,7 @@ export class AdminService {
   }
 
   async getOrders() {
+    if (!this.prisma.isDbAvailable) return this.mockOrders;
     try {
       const records = await this.prisma.order.findMany({
         include: {
