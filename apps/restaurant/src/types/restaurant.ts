@@ -5,6 +5,52 @@ export type RestaurantRegStatus =
   | 'APPROVED' 
   | 'ACTIVE';
 
+export type BusinessCategory = 'FOOD' | 'GROCERIES' | 'MEAT';
+
+export interface PartnerPanelMeta {
+  category: BusinessCategory;
+  badgeLabel: string;
+  shortLabel: string;
+  registrationTitle: string;
+  storeLabel: string;
+  menuNavLabel: string;
+  badgeClass: string;
+}
+
+export function getPartnerPanelMeta(category?: string): PartnerPanelMeta {
+  if (category === 'GROCERIES') {
+    return {
+      category: 'GROCERIES',
+      badgeLabel: 'Feedo Mart Partner',
+      shortLabel: 'Feedo Mart',
+      registrationTitle: 'Feedo Mart Registration',
+      storeLabel: 'Mart / Store',
+      menuNavLabel: 'Mart Inventory',
+      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    };
+  }
+  if (category === 'MEAT') {
+    return {
+      category: 'MEAT',
+      badgeLabel: 'Feedo Meat Partner',
+      shortLabel: 'Feedo Meat',
+      registrationTitle: 'Feedo Meat Registration',
+      storeLabel: 'Meat Shop',
+      menuNavLabel: 'Meat Catalog',
+      badgeClass: 'bg-rose-100 text-rose-800 border-rose-300',
+    };
+  }
+  return {
+    category: 'FOOD',
+    badgeLabel: 'Restaurant Partner',
+    shortLabel: 'Partner',
+    registrationTitle: 'Restaurant Registration',
+    storeLabel: 'Restaurant',
+    menuNavLabel: 'Restaurant Menu',
+    badgeClass: 'bg-amber-100 text-amber-800 border-amber-300',
+  };
+}
+
 export type RestaurantType = 
   | 'Restaurant' 
   | 'Cafe' 
@@ -53,6 +99,7 @@ export interface RestaurantDetails {
   altPhone?: string;
   
   restaurantName: string;
+  businessCategory?: BusinessCategory;
   restaurantType: RestaurantType;
   cuisines: string[];
   address: string;

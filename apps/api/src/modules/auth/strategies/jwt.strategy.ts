@@ -9,6 +9,8 @@ export interface JwtPayload {
   sub: string;
   email: string;
   role: string;
+  adminType?: 'VIEW_ADMIN' | 'EDIT_ADMIN';
+  teamRole?: 'MASTER_ADMIN' | 'MANAGING_TEAM' | 'DOCUMENT_TEAM';
 }
 
 @Injectable()
@@ -36,7 +38,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       });
 
       if (user && user.accountStatus === 'ACTIVE') {
-        return user;
+        return {
+          ...user,
+          adminType: payload.adminType,
+          teamRole: payload.teamRole,
+        };
       }
     } catch {
       // Prisma offline or connection issue
@@ -54,6 +60,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         phone: demoUser.phone,
         role: demoUser.role,
         accountStatus: demoUser.accountStatus,
+        adminType: payload.adminType || (demoUser.role === 'ADMIN' ? 'EDIT_ADMIN' : undefined),
+        teamRole: payload.teamRole || (demoUser.role === 'ADMIN' ? 'MASTER_ADMIN' : undefined),
       };
     }
 
@@ -65,6 +73,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         phone: '+919999900000',
         role: payload.role,
         accountStatus: 'ACTIVE',
+        adminType: payload.adminType,
+        teamRole: payload.teamRole,
       };
     }
 

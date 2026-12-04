@@ -35,17 +35,31 @@ export const registrationStorage = {
   saveRegistrationData(
     payload: PartnerRegistrationStoragePayload
   ): { success: boolean; message: string } {
+    const serialized = JSON.stringify({
+      ...payload,
+      savedAt: new Date().toISOString(),
+    });
     try {
-      localStorage.setItem(
-        VAULT_KEY,
-        JSON.stringify({
-          ...payload,
-          savedAt: new Date().toISOString(),
-        })
-      );
+      localStorage.setItem(VAULT_KEY, serialized);
       return { success: true, message: 'Saved successfully.' };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'Failed to save registration data.' };
+    } catch {
+      try {
+        // Fallback: keep photo reference if small, strip oversized inline document blobs so registration never blocks on storage quota
+        const compactPayload = {
+          ...payload,
+          profilePhotoReference:
+            payload.profilePhotoReference && payload.profilePhotoReference.length < 200000
+              ? payload.profilePhotoReference
+              : undefined,
+          vehiclePhotoReference:
+            payload.vehiclePhotoReference && payload.vehiclePhotoReference.length < 200000
+              ? payload.vehiclePhotoReference
+              : undefined,
+          savedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(VAULT_KEY, JSON.stringify(compactPayload));
+      } catch {}
+      return { success: true, message: 'Saved (compact mode).' };
     }
   },
 

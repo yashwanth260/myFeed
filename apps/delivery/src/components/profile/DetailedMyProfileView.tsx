@@ -13,9 +13,13 @@ import {
   MapPin,
   CheckCircle2,
   Lock,
+  Edit3,
+  Navigation,
+  RefreshCw,
 } from 'lucide-react';
 import { PartnerProfile } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { deliveryApiBridge } from '../../services/apiBridge';
 import { BankDetailsModal } from './BankDetailsModal';
 import { LanguageSelectModal } from './LanguageSelectModal';
 
@@ -28,6 +32,117 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
   const [showBankModal, setShowBankModal] = useState<boolean>(false);
   const [languageModalType, setLanguageModalType] = useState<'app' | 'preferred' | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState<boolean>(false);
+
+  // Location Editing State
+  const [isEditingLocation, setIsEditingLocation] = useState<boolean>(false);
+  const [editCity, setEditCity] = useState<string>(partner.city || 'Bengaluru');
+  const [editZone, setEditZone] = useState<string>(partner.currentZone || 'Indiranagar Zone');
+  const [editAddress, setEditAddress] = useState<string>(partner.address || '');
+  const [editCoords, setEditCoords] = useState<{ lat: number; lng: number } | null>(
+    typeof partner.latitude === 'number' && typeof partner.longitude === 'number'
+      ? { lat: partner.latitude, lng: partner.longitude }
+      : null
+  );
+  const [isDetectingGps, setIsDetectingGps] = useState<boolean>(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [locationSavedMsg, setLocationSavedMsg] = useState<string | null>(null);
+
+  const openLocationEditor = () => {
+    setEditCity(partner.city || 'Bengaluru');
+    setEditZone(partner.currentZone || 'Indiranagar Zone');
+    setEditAddress(partner.address || '');
+    setEditCoords(
+      typeof partner.latitude === 'number' && typeof partner.longitude === 'number'
+        ? { lat: partner.latitude, lng: partner.longitude }
+        : null
+    );
+    setLocationError(null);
+    setLocationSavedMsg(null);
+    setIsEditingLocation(true);
+  };
+
+  const handleDetectCurrentLocation = () => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setLocationError('GPS is not supported in this browser. Please enter your city and zone manually.');
+      return;
+    }
+    setIsDetectingGps(true);
+    setLocationError(null);
+
+    const onSuccess = async (pos: GeolocationPosition) => {
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      setEditCoords({ lat, lng });
+
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const addr = data?.address || {};
+          const detectedCity = addr.city || addr.town || addr.state_district || addr.county || editCity;
+          const detectedArea =
+            addr.suburb || addr.neighbourhood || addr.quarter || addr.village || addr.road || '';
+          if (detectedCity) setEditCity(detectedCity);
+          if (detectedArea) setEditZone(detectedArea.includes('Zone') ? detectedArea : `${detectedArea} Zone`);
+          if (data?.display_name) setEditAddress(data.display_name);
+        }
+      } catch {
+        // Coordinates captured even if reverse geocoding is offline
+      } finally {
+        setIsDetectingGps(false);
+      }
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      onSuccess,
+      () => {
+        // Fallback without high accuracy
+        navigator.geolocation.getCurrentPosition(
+          onSuccess,
+          () => {
+            setIsDetectingGps(false);
+            setLocationError('Unable to detect GPS location. Please allow location permission or type your city & zone.');
+          },
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
+    );
+  };
+
+  const handleSaveLocation = async () => {
+    const cleanCity = editCity.trim();
+    const cleanZone = editZone.trim();
+    if (!cleanCity || !cleanZone) {
+      setLocationError('Please enter both City and Delivery Zone.');
+      return;
+    }
+
+    const updates: Partial<PartnerProfile> = {
+      city: cleanCity,
+      currentZone: cleanZone,
+      address: editAddress.trim() || undefined,
+      ...(editCoords ? { latitude: editCoords.lat, longitude: editCoords.lng } : {}),
+    };
+
+    updatePartnerProfile(updates);
+    try {
+      window.localStorage.setItem('feedo_delivery_saved_location', JSON.stringify(updates));
+    } catch {}
+
+    if (editCoords) {
+      deliveryApiBridge
+        .recordLocation(null, { lat: editCoords.lat, lng: editCoords.lng }, partner.id)
+        .catch(() => {});
+    }
+
+    setIsEditingLocation(false);
+    setLocationError(null);
+    setLocationSavedMsg('Location updated!');
+    setTimeout(() => setLocationSavedMsg(null), 3500);
+  };
 
   const fallbackAvatar =
     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80';
@@ -88,9 +203,28 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
 
       {/* Section B — Personal & Work Details */}
       <div className="rounded-3xl bg-white border border-slate-100 p-5 shadow-sm space-y-3.5">
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
-          Personal & Work Details
-        </h3>
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+            Personal & Work Details
+          </h3>
+          {!isEditingLocation && (
+            <button
+              type="button"
+              onClick={openLocationEditor}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold cursor-pointer transition-colors"
+            >
+              <Edit3 size={12} />
+              <span>Edit Location</span>
+            </button>
+          )}
+        </div>
+
+        {locationSavedMsg && (
+          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold flex items-center gap-2">
+            <CheckCircle2 size={14} />
+            <span>{locationSavedMsg}</span>
+          </div>
+        )}
 
         <div className="space-y-2 text-xs">
           {/* Mobile Number */}
@@ -120,23 +254,122 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
             <span className="font-bold text-slate-900">{partner.orderCategory || 'Food & Hyperlocal'}</span>
           </div>
 
-          {/* City */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between shadow-xs">
-            <div className="flex items-center gap-2.5 text-slate-600">
-              <MapPin size={15} className="text-rose-500" />
-              <span>City</span>
-            </div>
-            <span className="font-bold text-slate-900">{partner.city || 'Bengaluru'}</span>
-          </div>
+          {isEditingLocation ? (
+            <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                  <MapPin size={14} className="text-amber-600" />
+                  Edit Delivery Location
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDetectCurrentLocation}
+                  disabled={isDetectingGps}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-amber-300 text-amber-900 font-bold text-[11px] cursor-pointer disabled:opacity-60 shadow-xs"
+                >
+                  {isDetectingGps ? (
+                    <RefreshCw size={12} className="animate-spin text-amber-600" />
+                  ) : (
+                    <Navigation size={12} className="text-amber-600" />
+                  )}
+                  <span>{isDetectingGps ? 'Detecting GPS...' : 'Detect GPS Location'}</span>
+                </button>
+              </div>
 
-          {/* Zone */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between shadow-xs">
-            <div className="flex items-center gap-2.5 text-slate-600">
-              <MapPin size={15} className="text-emerald-600" />
-              <span>Zone</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">City *</label>
+                  <input
+                    type="text"
+                    value={editCity}
+                    onChange={(e) => setEditCity(e.target.value)}
+                    placeholder="e.g. Chikkaballapur / Bengaluru"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 font-semibold text-xs focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Delivery Zone / Hub *</label>
+                  <input
+                    type="text"
+                    value={editZone}
+                    onChange={(e) => setEditZone(e.target.value)}
+                    placeholder="e.g. Devanahalli Zone"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 font-semibold text-xs focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Area / Address (Optional)</label>
+                <input
+                  type="text"
+                  value={editAddress}
+                  onChange={(e) => setEditAddress(e.target.value)}
+                  placeholder="Street, locality, landmark"
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 text-xs focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              {editCoords && (
+                <div className="text-[10px] font-mono text-slate-500">
+                  GPS: {editCoords.lat.toFixed(5)}, {editCoords.lng.toFixed(5)}
+                </div>
+              )}
+
+              {locationError && (
+                <div className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                  {locationError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsEditingLocation(false)}
+                  className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveLocation}
+                  className="px-4 py-2 rounded-xl bg-[#FACC15] hover:bg-[#EAB308] text-slate-950 font-black text-xs shadow-sm cursor-pointer"
+                >
+                  Save Location
+                </button>
+              </div>
             </div>
-            <span className="font-bold text-slate-900">{partner.currentZone || 'Indiranagar Zone'}</span>
-          </div>
+          ) : (
+            <>
+              {/* City */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between shadow-xs">
+                <div className="flex items-center gap-2.5 text-slate-600">
+                  <MapPin size={15} className="text-rose-500" />
+                  <span>City</span>
+                </div>
+                <span className="font-bold text-slate-900">{partner.city || 'Bengaluru'}</span>
+              </div>
+
+              {/* Zone */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between shadow-xs">
+                <div className="flex items-center gap-2.5 text-slate-600">
+                  <MapPin size={15} className="text-emerald-600" />
+                  <span>Zone</span>
+                </div>
+                <span className="font-bold text-slate-900">{partner.currentZone || 'Indiranagar Zone'}</span>
+              </div>
+
+              {partner.address && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-start justify-between gap-3 shadow-xs">
+                  <div className="flex items-center gap-2.5 text-slate-600 shrink-0">
+                    <MapPin size={15} className="text-amber-600" />
+                    <span>Area</span>
+                  </div>
+                  <span className="font-medium text-slate-800 text-right line-clamp-2">{partner.address}</span>
+                </div>
+              )}
+            </>
+          )}
         </div>
       </div>
 

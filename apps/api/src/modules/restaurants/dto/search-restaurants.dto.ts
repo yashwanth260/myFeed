@@ -11,6 +11,14 @@ export class SearchRestaurantsDto {
   city?: string;
 
   @IsOptional()
+  @IsString()
+  businessCategory?: string;
+
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(-90)
@@ -34,4 +42,17 @@ export class SearchRestaurantsDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   isVegOnly?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  page?: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(500)
+  limit?: number = 200;
 }

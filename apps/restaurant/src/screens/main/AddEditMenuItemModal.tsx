@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { MenuItem, MenuCategory } from '../../types/menu';
 import { VegIndicator } from '../../components/common/VegIndicator';
@@ -15,28 +15,48 @@ export const AddEditMenuItemModal: React.FC<AddEditMenuItemModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { addMenuItem, updateMenuItem, showToast } = useApp();
+  const { addMenuItem, updateMenuItem, showToast, restaurant } = useApp();
+  const bizCat = restaurant.businessCategory || 'FOOD';
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const categories: MenuCategory[] = [
-    'Biryani',
-    'Starters',
-    'Main Course',
-    'Rice',
-    'Breads',
-    'Desserts',
-    'Beverages',
-  ];
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Please choose an image smaller than 5 MB', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (dataUrl) {
+        setForm((prev) => ({ ...prev, imageUrl: dataUrl }));
+        showToast('Item photo uploaded!', 'success');
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const categories: MenuCategory[] =
+    bizCat === 'GROCERIES'
+      ? ['Dairy Products', 'Vegetables', 'Fruits', 'Groceries', 'Snacks', 'Beverages', 'Household Essentials', 'Daily Needs']
+      : bizCat === 'MEAT'
+        ? ['Chicken', 'Mutton', 'Exotic', 'Eggs & Marinated', 'Boneless Cuts']
+        : ['Biryani', 'Starters', 'Main Course', 'Rice', 'Breads', 'Desserts', 'Beverages'];
+
+  const defaultCategory = categories[0];
 
   const [form, setForm] = useState({
     name: '',
     description: '',
-    category: 'Biryani' as MenuCategory,
+    category: defaultCategory as MenuCategory,
     price: 180,
     discountPrice: 0,
     imageUrl: '',
-    isVeg: false,
+    isVeg: bizCat === 'GROCERIES',
     isAvailable: true,
-    preparationTimeMinutes: 15,
+    preparationTimeMinutes: bizCat === 'FOOD' ? 15 : 8,
     isBestSeller: false,
   });
 
@@ -58,17 +78,22 @@ export const AddEditMenuItemModal: React.FC<AddEditMenuItemModalProps> = ({
       setForm({
         name: '',
         description: '',
-        category: 'Biryani',
+        category: defaultCategory,
         price: 180,
         discountPrice: 0,
-        imageUrl: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=500&q=80',
-        isVeg: false,
+        imageUrl:
+          bizCat === 'GROCERIES'
+            ? 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=500&q=80'
+            : bizCat === 'MEAT'
+              ? 'https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=500&q=80'
+              : 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=500&q=80',
+        isVeg: bizCat === 'GROCERIES',
         isAvailable: true,
-        preparationTimeMinutes: 15,
+        preparationTimeMinutes: bizCat === 'FOOD' ? 15 : 8,
         isBestSeller: false,
       });
     }
-  }, [itemToEdit, isOpen]);
+  }, [itemToEdit, isOpen, bizCat]);
 
   if (!isOpen) return null;
 
@@ -100,10 +125,24 @@ export const AddEditMenuItemModal: React.FC<AddEditMenuItemModalProps> = ({
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 sticky top-0 z-10">
           <div>
             <h2 className="text-lg font-black text-slate-900">
-              {itemToEdit ? 'Edit Menu Item' : 'Add New Menu Item'}
+              {itemToEdit
+                ? bizCat === 'GROCERIES'
+                  ? 'Edit Mart Product'
+                  : bizCat === 'MEAT'
+                    ? 'Edit Meat Cut'
+                    : 'Edit Menu Item'
+                : bizCat === 'GROCERIES'
+                  ? 'Add New Mart Product'
+                  : bizCat === 'MEAT'
+                    ? 'Add New Meat Cut'
+                    : 'Add New Menu Item'}
             </h2>
             <p className="text-xs text-slate-500">
-              Set food prices, veg/non-veg tags, and prep times
+              {bizCat === 'GROCERIES'
+                ? 'Set grocery prices, categories, and packing times'
+                : bizCat === 'MEAT'
+                  ? 'Set fresh meat cut prices, categories, and pack times'
+                  : 'Set food prices, veg/non-veg tags, and prep times'}
             </p>
           </div>
           <button
@@ -116,17 +155,23 @@ export const AddEditMenuItemModal: React.FC<AddEditMenuItemModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
-          {/* Food Name */}
+          {/* Item Name */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Dish / Item Name *
+              {bizCat === 'GROCERIES' ? 'Product Name *' : bizCat === 'MEAT' ? 'Meat Cut / Item Name *' : 'Dish / Item Name *'}
             </label>
             <input
               type="text"
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="e.g. Chicken Dum Biryani"
+              placeholder={
+                bizCat === 'GROCERIES'
+                  ? 'e.g. Amul Taaza Fresh Milk 1L'
+                  : bizCat === 'MEAT'
+                    ? 'e.g. Fresh Chicken Curry Cut (500g)'
+                    : 'e.g. Chicken Dum Biryani'
+              }
               className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:border-feedo-500 focus:outline-hidden"
             />
           </div>
@@ -134,19 +179,29 @@ export const AddEditMenuItemModal: React.FC<AddEditMenuItemModalProps> = ({
           {/* Description */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Short Culinary Description
+              {bizCat === 'GROCERIES'
+                ? 'Product Description / Pack Info'
+                : bizCat === 'MEAT'
+                  ? 'Cut & Hygiene Description'
+                  : 'Short Culinary Description'}
             </label>
             <textarea
               rows={2}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="Fragrant basmati rice layered with juicy marinated chicken..."
+              placeholder={
+                bizCat === 'GROCERIES'
+                  ? 'Farm-fresh Grade A product, hygienically packed...'
+                  : bizCat === 'MEAT'
+                    ? 'Tender skinless bone-in cut, antibiotic-free, temperature controlled...'
+                    : 'Fragrant basmati rice layered with juicy marinated chicken...'
+              }
               className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:border-feedo-500 focus:outline-hidden"
             />
           </div>
 
-          {/* Category & Veg/Non-Veg */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Category & Veg/Non-Veg (Dietary indicator only for Food) */}
+          <div className={`grid grid-cols-1 ${bizCat === 'FOOD' ? 'sm:grid-cols-2' : ''} gap-4`}>
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                 Category *
@@ -164,45 +219,47 @@ export const AddEditMenuItemModal: React.FC<AddEditMenuItemModalProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Dietary Indicator *
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setForm({ ...form, isVeg: true })}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
-                    form.isVeg
-                      ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-2xs'
-                      : 'border-slate-200 bg-slate-50 text-slate-600'
-                  }`}
-                >
-                  <VegIndicator isVeg={true} size="sm" />
-                  <span>Pure Veg</span>
-                </button>
+            {bizCat === 'FOOD' && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Dietary Indicator *
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, isVeg: true })}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                      form.isVeg
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-2xs'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    <VegIndicator isVeg={true} size="sm" />
+                    <span>Pure Veg</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setForm({ ...form, isVeg: false })}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
-                    !form.isVeg
-                      ? 'border-rose-500 bg-rose-50 text-rose-800 shadow-2xs'
-                      : 'border-slate-200 bg-slate-50 text-slate-600'
-                  }`}
-                >
-                  <VegIndicator isVeg={false} size="sm" />
-                  <span>Non-Veg</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, isVeg: false })}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                      !form.isVeg
+                        ? 'border-rose-500 bg-rose-50 text-rose-800 shadow-2xs'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    <VegIndicator isVeg={false} size="sm" />
+                    <span>Non-Veg</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Pricing */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Menu Price (₹) *
+                {bizCat === 'FOOD' ? 'Menu Price (₹) *' : 'Selling Price (₹) *'}
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-xs">₹</span>
@@ -239,7 +296,7 @@ export const AddEditMenuItemModal: React.FC<AddEditMenuItemModalProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Prep Time (Minutes)
+                {bizCat === 'FOOD' ? 'Prep Time (Minutes)' : 'Pack Time (Minutes)'}
               </label>
               <input
                 type="number"
@@ -269,18 +326,42 @@ export const AddEditMenuItemModal: React.FC<AddEditMenuItemModalProps> = ({
             </div>
           </div>
 
-          {/* Image URL */}
+          {/* Image Upload / URL */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Food Image URL
+              {bizCat === 'GROCERIES' ? 'Product Photo / Image URL' : bizCat === 'MEAT' ? 'Meat Photo / Image URL' : 'Food Photo / Image URL'}
             </label>
             <input
-              type="url"
-              value={form.imageUrl}
-              onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-              placeholder="https://images.unsplash.com/..."
-              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 font-mono focus:bg-white focus:border-feedo-500 focus:outline-hidden"
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoUpload}
+              className="hidden"
             />
+            <div className="flex items-center gap-2.5">
+              {form.imageUrl && (
+                <img
+                  src={form.imageUrl}
+                  alt="Preview"
+                  className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-100"
+                />
+              )}
+              <input
+                type="text"
+                value={form.imageUrl.startsWith('data:') ? 'Uploaded photo attached' : form.imageUrl}
+                onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                placeholder="Paste image URL or upload photo →"
+                className="flex-1 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 font-mono focus:bg-white focus:border-feedo-500 focus:outline-hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Upload</span>
+              </button>
+            </div>
           </div>
 
           {/* Bestseller checkbox */}

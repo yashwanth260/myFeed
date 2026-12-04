@@ -1,0 +1,163 @@
+{
+  "accounts": [
+    {
+      "id": "adm-master-01",
+      "fullName": "Master Developer Admin",
+      "email": "admin@feedo.dev",
+      "passwordHash": "1c133baa7d35f4edd7bffae40f848f26:5080a5d26fcddf1771725026291ba3df76dbd3e9b6dd194183822120edf2bf5078e338c2ff1e2e33543cbced781414e71775003166e9e7e3b3139d6a6fd3341f",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "permissions": [
+        "*"
+      ],
+      "isActive": true,
+      "isMasterProtected": true,
+      "createdAt": "2026-12-03T17:25:03.479Z",
+      "lastLoginAt": "2026-12-04T08:33:33.983Z"
+    },
+    {
+      "id": "adm-view-managing-01",
+      "fullName": "Managing Team (View Only)",
+      "email": "managing@feedo.dev",
+      "passwordHash": "1d05b49d2b98c8dc955f14bcbd0de1a9:28ab2d48d7b467805e7e6da79becd0ad5a4110d22709b32ff353d03f42d6efe3f46f3424c82eb7d7b530e61810626faa672b412021fe50b5f304e78d2fa34fed",
+      "teamRole": "MANAGING_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "permissions": [
+        "view:overview",
+        "view:orders",
+        "view:restaurants",
+        "view:delivery_partners",
+        "view:customers",
+        "view:finance",
+        "view:reports"
+      ],
+      "isActive": true,
+      "isMasterProtected": false,
+      "createdAt": "2026-12-04T05:22:03.914Z",
+      "lastLoginAt": "2026-12-04T05:23:18.463Z"
+    },
+    {
+      "id": "adm-view-docs-01",
+      "fullName": "Document Team (View Only)",
+      "email": "docs@feedo.dev",
+      "passwordHash": "24d687414cd4664aea77691068a17bf8:bcce9be9a0def53f7007f25f9001b316d9849a9788d40daac774641f76be6dcd6c7036cf4e3b192aae046ed80fdc1f57e4f77b54a9e8c412f7dc1c8609e96e57",
+      "teamRole": "DOCUMENT_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "permissions": [
+        "view:restaurants",
+        "view:documents",
+        "view:delivery_partners"
+      ],
+      "isActive": true,
+      "isMasterProtected": false,
+      "createdAt": "2026-12-04T05:22:03.958Z"
+    }
+  ],
+  "loginHistory": [
+    {
+      "id": "log-1796373213983-gp8r",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-04T08:33:33.983Z"
+    },
+    {
+      "id": "log-1796372901006-6aot",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-04T08:28:21.006Z"
+    },
+    {
+      "id": "log-1796361798463-srlu",
+      "accountId": "adm-view-managing-01",
+      "email": "managing@feedo.dev",
+      "teamRole": "MANAGING_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-04T05:23:18.464Z"
+    },
+    {
+      "id": "log-1796361348980-ow3b",
+      "accountId": "unknown",
+      "email": "dfsjhdb@jnkj",
+      "teamRole": "MANAGING_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "status": "DENIED",
+      "note": "Account not found",
+      "timestamp": "2026-12-04T05:15:48.980Z"
+    },
+    {
+      "id": "log-1796361038764-bact",
+      "accountId": "unknown",
+      "email": "team@feedo.com",
+      "teamRole": "MANAGING_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "status": "DENIED",
+      "note": "Account not found",
+      "timestamp": "2026-12-04T05:10:38.765Z"
+    },
+    {
+      "id": "log-1796361033935-bsa4",
+      "accountId": "unknown",
+      "email": "team@feedo.com",
+      "teamRole": "MANAGING_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "status": "DENIED",
+      "note": "Account not found",
+      "timestamp": "2026-12-04T05:10:33.935Z"
+    },
+    {
+      "id": "log-1796360908391-kbea",
+      "accountId": "unknown",
+      "email": "team@feedo.com",
+      "teamRole": "MANAGING_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "status": "DENIED",
+      "note": "Account not found",
+      "timestamp": "2026-12-04T05:08:28.391Z"
+    },
+    {
+      "id": "log-1796360907281-a5nz",
+      "accountId": "unknown",
+      "email": "team@feedo.com",
+      "teamRole": "MANAGING_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "status": "DENIED",
+      "note": "Account not found",
+      "timestamp": "2026-12-04T05:08:27.281Z"
+    },
+    {
+      "id": "log-1796360904271-naoy",
+      "accountId": "unknown",
+      "email": "team@feedo.com",
+      "teamRole": "MANAGING_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "status": "DENIED",
+      "note": "Account not found",
+      "timestamp": "2026-12-04T05:08:24.271Z"
+    },
+    {
+      "id": "log-1796318704905-7twn",
+      "accountId": "adm-team-1796318704811",
+      "email": "managing.e2e.1796318703533@freedom.dev",
+      "teamRole": "MANAGING_TEAM",
+      "adminType": "VIEW_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-03T17:25:04.905Z"
+    },
+    {
+      "id": "log-1796318703527-8gxe",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-03T17:25:03.527Z"
+    }
+  ]
+}

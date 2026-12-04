@@ -17,6 +17,7 @@ import {
   Sparkles,
   ArrowRight,
   CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import { FeedoDispatchAgentModal } from '../../components/chat/FeedoDispatchAgentModal';
 
@@ -28,6 +29,8 @@ export const OrdersScreen: React.FC = () => {
     orders,
     setSelectedOrder,
     testOrderSound,
+    acceptOrder,
+    requestRejectOrder,
     startPreparingOrder,
     markFoodReady,
     isPrototypeMode,
@@ -70,10 +73,10 @@ export const OrdersScreen: React.FC = () => {
       let matchesTab = true;
       switch (activeTab) {
         case 'NEW':
-          matchesTab = ['CREATED', 'PAYMENT_CONFIRMED', 'PLACED'].includes(order.status);
+          matchesTab = ['PENDING', 'CREATED', 'PAYMENT_CONFIRMED', 'PLACED'].includes(order.status);
           break;
         case 'PREPARING':
-          matchesTab = ['RESTAURANT_ACCEPTED', 'PREPARING'].includes(order.status);
+          matchesTab = ['CONFIRMED', 'RESTAURANT_ACCEPTED', 'PREPARING'].includes(order.status);
           break;
         case 'READY':
           matchesTab = ['READY_FOR_PICKUP', 'RIDER_ASSIGNED', 'RIDER_ARRIVED', 'PICKUP_VERIFIED'].includes(order.status);
@@ -85,7 +88,7 @@ export const OrdersScreen: React.FC = () => {
           matchesTab = order.status === 'DELIVERED';
           break;
         case 'CANCELLED':
-          matchesTab = ['RESTAURANT_REJECTED', 'CUSTOMER_CANCELLED', 'EXPIRED'].includes(order.status);
+          matchesTab = ['REJECTED', 'RESTAURANT_REJECTED', 'CUSTOMER_CANCELLED', 'EXPIRED'].includes(order.status);
           break;
         default:
           matchesTab = true;
@@ -103,9 +106,9 @@ export const OrdersScreen: React.FC = () => {
   const getTabCount = (tab: TabType): number => {
     switch (tab) {
       case 'NEW':
-        return dateFilteredOrders.filter((o) => ['CREATED', 'PAYMENT_CONFIRMED', 'PLACED'].includes(o.status)).length;
+        return dateFilteredOrders.filter((o) => ['PENDING', 'CREATED', 'PAYMENT_CONFIRMED', 'PLACED'].includes(o.status)).length;
       case 'PREPARING':
-        return dateFilteredOrders.filter((o) => ['RESTAURANT_ACCEPTED', 'PREPARING'].includes(o.status)).length;
+        return dateFilteredOrders.filter((o) => ['CONFIRMED', 'RESTAURANT_ACCEPTED', 'PREPARING'].includes(o.status)).length;
       case 'READY':
         return dateFilteredOrders.filter((o) => ['READY_FOR_PICKUP', 'RIDER_ASSIGNED', 'RIDER_ARRIVED', 'PICKUP_VERIFIED'].includes(o.status)).length;
       case 'PICKED_UP':
@@ -228,14 +231,6 @@ export const OrdersScreen: React.FC = () => {
               ? `No matching orders found for "${searchQuery}".`
               : 'Kitchen queue is clear for the selected status filter.'}
           </p>
-          {isPrototypeMode && (
-            <button
-              onClick={simulateNewIncomingOrder}
-              className="mt-2 px-4 py-2 bg-[#D4AF37] hover:bg-[#B8860B] text-white text-xs font-bold rounded-xl transition-all shadow-xs"
-            >
-              + Simulate New Incoming Order
-            </button>
-          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
@@ -383,31 +378,41 @@ export const OrdersScreen: React.FC = () => {
                       <span className="hidden xs:inline">Details</span>
                     </button>
 
-                    {/* New Order: Accept (Gold) */}
-                    {['CREATED', 'PAYMENT_CONFIRMED', 'PLACED'].includes(order.status) && (
-                      <button
-                        type="button"
-                        onClick={() => startPreparingOrder(order.id)}
-                        className="flex-1 h-11 py-2 px-3 bg-[#D4AF37] hover:bg-[#B8860B] text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1"
-                      >
-                        <Sparkles className="w-4 h-4" />
-                        <span>Accept & Start Prep</span>
-                      </button>
+                    {/* New Order: Reject & Confirm (Swiggy/Zomato style) */}
+                    {['PENDING', 'CREATED', 'PAYMENT_CONFIRMED', 'PLACED'].includes(order.status) && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => requestRejectOrder(order.id)}
+                          className="h-11 py-2 px-3 bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1 shrink-0"
+                        >
+                          <XCircle className="w-4 h-4" />
+                          <span>Reject</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => acceptOrder(order.id)}
+                          className="flex-1 h-11 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Confirm</span>
+                        </button>
+                      </>
                     )}
 
-                    {/* Restaurant Accepted: Start Cooking */}
-                    {order.status === 'RESTAURANT_ACCEPTED' && (
+                    {/* Confirmed: Start Preparing */}
+                    {['CONFIRMED', 'RESTAURANT_ACCEPTED'].includes(order.status) && (
                       <button
                         type="button"
                         onClick={() => startPreparingOrder(order.id)}
                         className="flex-1 h-11 py-2 px-3 bg-[#D4AF37] hover:bg-[#B8860B] text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1"
                       >
                         <Utensils className="w-4 h-4" />
-                        <span>Start Cooking</span>
+                        <span>Start Preparing</span>
                       </button>
                     )}
 
-                    {/* Preparing: Mark Food Ready (Emerald) */}
+                    {/* Preparing: Order Prepared / Ready for Pickup */}
                     {order.status === 'PREPARING' && (
                       <button
                         type="button"
@@ -415,7 +420,7 @@ export const OrdersScreen: React.FC = () => {
                         className="flex-1 h-11 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Mark Food Ready</span>
+                        <span>Order Prepared</span>
                       </button>
                     )}
 

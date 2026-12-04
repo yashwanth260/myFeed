@@ -1,16 +1,16 @@
 export const COLORS = {
-  primary: '#FFC727', // Golden amber/yellow accent from design
-  primaryDark: '#1E1E1E', // Charcoal dark hero & active pill
-  primaryYellow: '#FFC727',
+  primary: '#D4AF37', // Feedo Primary Gold
+  primaryDark: '#0A0A0D', // Feedo Obsidian Black
+  primaryYellow: '#F5D061', // Feedo Light Gold
   accentCoral: '#FF5E7E', // Strikethrough & discount coral
   secondary: '#2ED573', // Fresh accent
-  background: '#F8FAFC', // Warm clean background
-  card: '#FFFFFF',
-  text: '#1E1E1E',
-  textMuted: '#64748B',
-  textLight: '#94A3B8',
-  border: '#F1F5F9',
-  pillBorder: '#E2E8F0',
+  background: '#0A0A0D', // Dark luxury canvas
+  card: '#181820', // Dark card surface
+  text: '#F8F9FA', // Primary light text
+  textMuted: '#8E8EA0', // Muted slate text
+  textLight: '#B8B8C8',
+  border: '#2A2A38', // Subtle dark border
+  pillBorder: '#2A2A38',
   error: '#EF4444',
   success: '#10B981',
   warning: '#F59E0B',

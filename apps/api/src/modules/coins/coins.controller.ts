@@ -1,0 +1,34 @@
+import { Controller, Get, Post, Body, Query, UseGuards } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { CoinsService } from './coins.service';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+
+@Controller()
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class CoinsController {
+  constructor(private readonly coinsService: CoinsService) {}
+
+  @Get('coins/wallet')
+  @Roles(Role.CUSTOMER, Role.ADMIN)
+  async getMyWallet(@CurrentUser() user: AuthenticatedUser) {
+    return this.coinsService.getWallet(user.id);
+  }
+
+  @Get('admin/coins')
+  @Roles(Role.ADMIN)
+  async adminGetCoins(@Query('search') search?: string) {
+    return this.coinsService.adminListCustomers(search);
+  }
+
+  @Post('admin/coins/adjust')
+  @Roles(Role.ADMIN)
+  async adminAdjustCoins(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Body() body: any,
+  ) {
+    return this.coinsService.adminAdjustCoins(admin.id, body.userId, body.amount, body.reason);
+  }
+}

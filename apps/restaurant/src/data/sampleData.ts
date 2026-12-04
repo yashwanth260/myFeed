@@ -78,7 +78,7 @@ export const initialRestaurantDetails: RestaurantDetails = {
   isOnline: true,
   autoAcceptOrders: true,
   newOrderSound: true,
-  regStatus: 'APPROVED', // Default approved so demo opens ready, but can be switched with Demo Controller!
+  regStatus: 'DRAFT',
   commissionRate: 18,
   isSuspended: false,
   openingHours: [

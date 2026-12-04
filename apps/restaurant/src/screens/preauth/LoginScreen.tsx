@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { authService } from '../../services/authService';
 import { legalService } from '../../services/legalService';
 import { Phone, ArrowRight, ShieldCheck, Store, UtensilsCrossed, AlertCircle } from 'lucide-react';
+import { BusinessCategory, getPartnerPanelMeta } from '../../types/restaurant';
 
 export const LoginScreen: React.FC = () => {
   const { setScreen, restaurant, updateRestaurant, showToast, isDemoMode } = useApp();
@@ -70,15 +71,39 @@ export const LoginScreen: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-[11px] font-bold text-amber-700 bg-amber-100 border border-amber-300 px-3 py-0.5 rounded-full uppercase tracking-wider">
-              Restaurant Partner
+          <div className="flex items-center gap-2 mb-3">
+            <span className={`text-[11px] font-bold border px-3 py-0.5 rounded-full uppercase tracking-wider ${getPartnerPanelMeta(restaurant.businessCategory).badgeClass}`}>
+              {getPartnerPanelMeta(restaurant.businessCategory).badgeLabel}
             </span>
             <span className="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">
               Mobile Login
             </span>
           </div>
-          <p className="text-xs text-slate-500">Sign in to your restaurant management portal</p>
+
+          <div className="grid grid-cols-3 gap-1.5 w-full bg-slate-100 p-1 rounded-2xl border border-slate-200 mb-3">
+            {([
+              { id: 'FOOD', label: 'Restaurant' },
+              { id: 'GROCERIES', label: 'Feedo Mart' },
+              { id: 'MEAT', label: 'Feedo Meat' },
+            ] as { id: BusinessCategory; label: string }[]).map((opt) => {
+              const active = (restaurant.businessCategory || 'FOOD') === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => updateRestaurant({ businessCategory: opt.id })}
+                  className={`py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                    active ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-slate-500">
+            Sign in to your {getPartnerPanelMeta(restaurant.businessCategory).storeLabel.toLowerCase()} management portal
+          </p>
         </div>
 
         {/* Form */}
@@ -137,7 +162,17 @@ export const LoginScreen: React.FC = () => {
         <div className="text-center space-y-3">
           <button
             type="button"
-            onClick={() => setScreen('register')}
+            onClick={() => {
+              try {
+                window.localStorage.removeItem('feedo_restaurant_details');
+                window.localStorage.removeItem('feedo_restaurant_token');
+                window.localStorage.removeItem('feedo_rest_reg_step');
+                window.localStorage.removeItem('feedo_rest_reg_draft');
+                window.localStorage.setItem('feedo_rest_auth_view', 'register');
+                window.sessionStorage.setItem('feedo_new_registration', 'true');
+              } catch {}
+              setScreen('register');
+            }}
             className="w-full py-3 px-4 rounded-2xl border border-feedo-200 bg-feedo-50/50 hover:bg-feedo-50 text-feedo-700 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <Store className="w-4 h-4" />

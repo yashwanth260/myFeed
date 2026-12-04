@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { PartnerProfile, AccountStatus } from '../types';
 import { mockPartnerProfile } from '../data/mockProfile';
 import { adminStorage, PartnerUsageRecord } from '../services/adminStorage';
+import { deliveryApiBridge } from '../services/apiBridge';
 import {
   initRecaptchaVerifier,
   sendPhoneOtp,
@@ -77,6 +78,29 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     adminStorage.savePartners(registeredPartners);
   }, [registeredPartners]);
 
+  // Poll backend for Admin approval when partner is UNDER_REVIEW or REGISTERED
+  useEffect(() => {
+    if (partner.accountStatus !== 'UNDER_REVIEW' && partner.accountStatus !== 'REGISTERED') return;
+    const lookupKey = partner.applicationId || partner.id;
+    if (!lookupKey) return;
+
+    const checkLiveApproval = async () => {
+      const remote = await deliveryApiBridge.checkPartnerStatus(lookupKey);
+      if (remote?.status === 'APPROVED') {
+        setPartner((prev) => ({ ...prev, accountStatus: 'APPROVED' }));
+        setRegisteredPartners((prev) =>
+          prev.map((p) => (p.id === partner.id || p.applicationId === partner.applicationId ? { ...p, accountStatus: 'APPROVED' } : p))
+        );
+      } else if (remote?.status === 'REJECTED' || remote?.status === 'SUSPENDED') {
+        setPartner((prev) => ({ ...prev, accountStatus: remote.status }));
+      }
+    };
+
+    checkLiveApproval();
+    const interval = setInterval(checkLiveApproval, 5000);
+    return () => clearInterval(interval);
+  }, [partner.accountStatus, partner.id, partner.applicationId]);
+
   // Handle Firebase user authentication state changes & session restoration on reload
   useEffect(() => {
     const unsubscribe = safeOnAuthStateChanged(async (fbUser) => {
@@ -148,7 +172,42 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     setIsAuthenticated(true);
     localStorage.setItem('feedo_partner_auth', 'true');
+    try {
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+      fetch(`${apiBase}/auth/otp/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: partner.phone, otp, role: 'DELIVERY_PARTNER', fullName: partner.name }),
+      })
+        .then((r) => r.json())
+        .then((json) => {
+          const jwt = json?.data?.accessToken || json?.accessToken;
+          if (jwt) localStorage.setItem('feedo_delivery_token', jwt);
+        })
+        .catch(() => {});
+    } catch {}
     recordUsage(partner.id, partner.name, 'LOGIN', 'OTP verified successfully. Dashboard unlocked.', partner.currentZone);
+    try {
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+      fetch(`${apiBase}/auth/activity`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: partner.id,
+          fullName: partner.name,
+          email: partner.email,
+          phone: partner.phone,
+          role: 'DELIVERY',
+          loginMethod: 'OTP',
+          action: 'DELIVERY_PARTNER_LOGIN',
+          targetType: 'DELIVERY',
+          targetId: partner.id,
+          details: { zone: partner.currentZone },
+        }),
+      }).catch(() => {});
+    } catch {}
     return { success: true, status: 'APPROVED' };
   };
 

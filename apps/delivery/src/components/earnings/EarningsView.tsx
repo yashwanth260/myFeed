@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { deliveryApiBridge } from '../../services/apiBridge';
 import {
   totalEarningsSummary,
   nextAutomaticPayout,
@@ -27,8 +29,26 @@ import {
 import { PayoutStatus } from '../../types';
 
 export const EarningsView: React.FC = () => {
+  const { partner } = useAuth();
+  const partnerId = (partner as any)?.applicationId || partner?.id || 'FD-P-10294';
   const [selectedHistoryItem, setSelectedHistoryItem] = useState<string | null>(null);
   const [timeFilter, setTimeFilter] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'TOTAL'>('WEEK');
+  const [slotsData, setSlotsData] = useState<any | null>(null);
+  const [liveEarnings, setLiveEarnings] = useState<any | null>(null);
+  const [slotNotice, setSlotNotice] = useState<string>('');
+
+  const loadLiveData = useCallback(async () => {
+    const [s, e] = await Promise.all([
+      deliveryApiBridge.fetchSlots(partnerId),
+      deliveryApiBridge.fetchEarningsAndIncentives(partnerId),
+    ]);
+    if (s) setSlotsData(s);
+    if (e) setLiveEarnings(e);
+  }, [partnerId]);
+
+  useEffect(() => {
+    loadLiveData();
+  }, [loadLiveData]);
 
   const getStatusBadge = (status: PayoutStatus) => {
     switch (status) {

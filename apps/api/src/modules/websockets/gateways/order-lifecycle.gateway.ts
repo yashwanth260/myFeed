@@ -108,6 +108,7 @@ export class OrderLifecycleGateway
         client.join(`customer:${user.id}`);
       } else if (user.role === Role.DELIVERY_PARTNER) {
         client.join(`courier:${user.id}`);
+        client.join('couriers:all');
       } else if (
         (user.role === Role.RESTAURANT_OWNER || user.role === Role.RESTAURANT_STAFF) &&
         user.restaurantMemberships.length > 0

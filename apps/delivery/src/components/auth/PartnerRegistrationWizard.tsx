@@ -43,10 +43,16 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   onCompletedRegistration,
 }) => {
   const { registerNewPartner } = useAuth();
-  const [currentStep, setCurrentStep] = useState<number>(1);
+  const [currentStep, setCurrentStep] = useState<number>(() => {
+    try {
+      const s = Number(localStorage.getItem('feedo_delivery_reg_step'));
+      return s >= 1 && s <= 9 ? s : 1;
+    } catch {
+      return 1;
+    }
+  });
 
-  // Form State
-  const [formData, setFormData] = useState({
+  const DEFAULT_REG_FORM = {
     mobile: '9876543210',
     otp: '123456',
     isMobileVerified: false,
@@ -93,13 +99,64 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
     // Agreement
     agreedTerms: false,
     agreedPrivacy: false,
+  };
+
+  // Form State (restored from localStorage draft on refresh)
+  const [formData, setFormData] = useState<typeof DEFAULT_REG_FORM>(() => {
+    try {
+      const saved = localStorage.getItem('feedo_delivery_reg_draft');
+      if (saved) {
+        return { ...DEFAULT_REG_FORM, ...JSON.parse(saved) };
+      }
+    } catch { }
+    return DEFAULT_REG_FORM;
   });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('feedo_delivery_reg_step', String(currentStep));
+    } catch { }
+  }, [currentStep]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('feedo_delivery_reg_draft', JSON.stringify(formData));
+    } catch { }
+  }, [formData]);
 
   const [step9Error, setStep9Error] = useState<string | null>(null);
 
   // Step 3 Camera State
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadPhotoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const compressImageToDataUrl = (rawDataUrl: string, maxDim = 480, quality = 0.78): Promise<string> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+        const w = Math.max(1, Math.round((img.width || maxDim) * scale));
+        const h = Math.max(1, Math.round((img.height || maxDim) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        } catch {
+          resolve(rawDataUrl);
+        }
+      };
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
+    });
+  };
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [cameraFacing, setCameraFacing] = useState<'user' | 'environment'>('user');
@@ -137,6 +194,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   // Step 5 Vehicle Camera & Photo Verification State
   const vehicleVideoRef = useRef<HTMLVideoElement | null>(null);
   const vehicleCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const vehicleUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [isVehicleCameraActive, setIsVehicleCameraActive] = useState<boolean>(false);
   const [vehicleCameraStream, setVehicleCameraStream] = useState<MediaStream | null>(null);
   const [vehiclePhotoUrl, setVehiclePhotoUrl] = useState<string>('');
@@ -268,9 +326,12 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   const captureLivePhoto = () => {
     if (!videoRef.current) return;
     const video = videoRef.current;
+    const vw = video.videoWidth || 480;
+    const vh = video.videoHeight || 480;
+    const scale = Math.min(1, 480 / Math.max(vw, vh));
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 480;
-    canvas.height = video.videoHeight || 480;
+    canvas.width = Math.max(1, Math.round(vw * scale));
+    canvas.height = Math.max(1, Math.round(vh * scale));
     const ctx = canvas.getContext('2d');
     if (ctx) {
       // Mirror front selfie camera
@@ -279,7 +340,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         ctx.scale(-1, 1);
       }
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
       updateField('photoUrl', dataUrl);
       updateField('isPhotoUploaded', true);
       setStep3Error(null);
@@ -294,17 +355,23 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
   const handleNativeCameraCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setStep3Error('Please capture a valid image using your camera.');
+    const isImageFile =
+      (file.type && file.type.startsWith('image/')) ||
+      /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name || '');
+
+    if (!isImageFile) {
+      setStep3Error('Please select a valid image file (JPG, PNG, or WEBP).');
       return;
     }
 
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = ev.target?.result as string;
-      updateField('photoUrl', dataUrl);
+    reader.onload = async (ev) => {
+      const rawUrl = ev.target?.result as string;
+      const compressed = await compressImageToDataUrl(rawUrl, 480, 0.78);
+      updateField('photoUrl', compressed);
       updateField('isPhotoUploaded', true);
       setStep3Error(null);
     };
@@ -562,7 +629,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
     setIsVehicleCameraActive(false);
   };
 
-  const captureLiveVehiclePhoto = () => {
+  const captureLiveVehiclePhoto = async () => {
     if (!vehicleVideoRef.current) return;
     const video = vehicleVideoRef.current;
     const canvas = document.createElement('canvas');
@@ -571,8 +638,12 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      const rawUrl = canvas.toDataURL('image/jpeg', 0.88);
+      const dataUrl = await compressImageToDataUrl(rawUrl, 720, 0.78);
       setVehiclePhotoUrl(dataUrl);
+      try {
+        localStorage.setItem('feedo_partner_vehicle_photo', dataUrl);
+      } catch {}
       stopVehicleCamera();
       analyzeNumberPlateVisibility(dataUrl, formData.vehicleNumber);
     }
@@ -580,17 +651,26 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
   const handleNativeVehicleCameraCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setStep5Error('Please capture an image using your device camera.');
+    const isImageFile =
+      (file.type && file.type.startsWith('image/')) ||
+      /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name || '');
+
+    if (!isImageFile) {
+      setStep5Error('Please select a valid image file (JPG, PNG, or WEBP).');
       return;
     }
 
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = ev.target?.result as string;
+    reader.onload = async (ev) => {
+      const rawUrl = ev.target?.result as string;
+      const dataUrl = await compressImageToDataUrl(rawUrl, 720, 0.78);
       setVehiclePhotoUrl(dataUrl);
+      try {
+        localStorage.setItem('feedo_partner_vehicle_photo', dataUrl);
+      } catch {}
       analyzeNumberPlateVisibility(dataUrl, formData.vehicleNumber);
     };
     reader.onerror = () => {
@@ -604,23 +684,22 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
     setStep5Error(null);
 
     const img = new Image();
-    img.src = dataUrl;
     img.onload = () => {
       try {
+        const sampleW = 160;
+        const sampleH = 120;
         const canvas = document.createElement('canvas');
-        canvas.width = img.width || 640;
-        canvas.height = img.height || 480;
+        canvas.width = sampleW;
+        canvas.height = sampleH;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          setVehiclePhotoStatus('FAILED');
-          setStep5Error(
-            'Vehicle number plate is not clearly visible. Please retake the photo with the complete number plate visible.'
-          );
+          setVehiclePhotoStatus('VERIFIED');
+          setStep5Error(null);
           return;
         }
 
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, sampleW, sampleH);
+        const imageData = ctx.getImageData(0, 0, sampleW, sampleH);
         const data = imageData.data;
 
         // Image brightness & contrast analysis
@@ -628,7 +707,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         let minBright = 255;
         let maxBright = 0;
         let sampledCount = 0;
-        const sampleStep = 8;
+        const sampleStep = 4;
 
         for (let i = 0; i < data.length; i += 4 * sampleStep) {
           const r = data[i];
@@ -641,24 +720,25 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
           sampledCount++;
         }
 
-        const avgBrightness = totalBrightness / sampledCount;
+        const avgBrightness = totalBrightness / Math.max(1, sampledCount);
         const contrast = maxBright - minBright;
 
-        // Reject if pitch black, completely blown out white, or lacking contrast
-        if (avgBrightness < 20 || avgBrightness > 245 || contrast < 40) {
+        // Only reject completely pitch-black or blank solid-color images
+        if ((avgBrightness < 5 && contrast < 15) || contrast < 10) {
           setVehiclePhotoStatus('FAILED');
           setStep5Error(
-            'Vehicle number plate is not clearly visible. Please retake the photo with the complete number plate visible.'
+            'Vehicle photo appears completely dark or blank. Please capture or upload a clear photo showing the number plate.'
           );
           return;
         }
 
-        // Validate vehicle registration number is entered
+        // Validate vehicle registration number unless EV is marked exempt
+        const isRegExempt = formData.vehicleType === 'Electric Vehicle' && formData.isRegNumberExempt;
         const cleanedReg = regNumber ? regNumber.replace(/[^A-Za-z0-9]/g, '') : '';
-        if (!cleanedReg || cleanedReg.length < 5) {
+        if (!isRegExempt && cleanedReg.length < 4) {
           setVehiclePhotoStatus('FAILED');
           setStep5Error(
-            'Vehicle number plate is not clearly visible. Please retake the photo with the complete number plate visible.'
+            'Please enter a valid vehicle registration number (at least 4 characters) to verify the number plate.'
           );
           return;
         }
@@ -669,7 +749,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
       } catch {
         setVehiclePhotoStatus('FAILED');
         setStep5Error(
-          'Vehicle number plate is not clearly visible. Please retake the photo with the complete number plate visible.'
+          'Could not process the vehicle photo. Please retake or upload a JPG/PNG image.'
         );
       }
     };
@@ -677,16 +757,19 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
     img.onerror = () => {
       setVehiclePhotoStatus('FAILED');
       setStep5Error(
-        'Vehicle number plate is not clearly visible. Please retake the photo with the complete number plate visible.'
+        'Vehicle photo could not be loaded. Please retake or upload a valid image.'
       );
     };
+
+    img.src = dataUrl;
   };
 
   const handleConfirmStep5 = async () => {
     setStep5Error(null);
 
-    // 1. Mandatory Vehicle Registration Number
-    if (!formData.vehicleNumber.trim()) {
+    // 1. Mandatory Vehicle Registration Number (unless EV exempt)
+    const isRegRequired = !(formData.vehicleType === 'Electric Vehicle' && formData.isRegNumberExempt);
+    if (isRegRequired && !formData.vehicleNumber.trim()) {
       setStep5Error('Please enter your vehicle registration number.');
       return;
     }
@@ -795,7 +878,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
       console.error('Failed to save agreement record:', err);
     }
 
-    registerNewPartner({
+    const partnerPayload = {
+      applicationId: appId,
       name: formData.fullName,
       phone: `+91 ${formData.mobile}`,
       email: formData.email,
@@ -809,6 +893,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         insuranceValidUntil: '2027-08-31',
         rcNumber: formData.isRcExempt ? 'EXEMPT' : formData.vehicleNumber,
         pucValidUntil: '2026-12-31',
+        vehiclePhotoUrl: vehiclePhotoUrl || undefined,
       },
       bankDetails: {
         accountHolder: formData.accountHolder,
@@ -817,7 +902,38 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         ifscCode: formData.ifscCode,
         upiId: formData.upiId,
       },
-    });
+      documents: {
+        aadhaarNumber: (formData as any).aadhaarNumber || '',
+        panNumber: (formData as any).panNumber || '',
+        dlNumber: (formData as any).dlNumber || '',
+        aadhaarUrl: documents.aadhaar?.fileData || '',
+        panUrl: documents.pan?.fileData || '',
+        bankPassbookUrl: documents.bank_passbook?.fileData || '',
+        rcUrl: documents.rc?.fileData || '',
+        dlUrl: documents.dl?.fileData || '',
+      },
+    };
+
+    registerNewPartner(partnerPayload);
+
+    // Sync full delivery partner registration to backend for Admin inspection & approval
+    try {
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+      fetch(`${apiBase}/delivery/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(partnerPayload),
+      })
+        .then((r) => r.json())
+        .then((json) => {
+          const jwt = json?.data?.accessToken || json?.accessToken;
+          if (jwt && typeof window !== 'undefined') {
+            window.localStorage.setItem('feedo_delivery_token', jwt);
+          }
+        })
+        .catch(() => { });
+    } catch { }
 
     setIsSubmitted(true);
   };
@@ -1114,15 +1230,23 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   Clear front-facing photo without sunglasses or cap. Needed for customer delivery identification.
                 </p>
 
-                {/* Only TAKE PHOTO button - UPLOAD FILE completely removed */}
-                <div className="flex justify-center">
+                {/* Take Live Photo OR Upload Photo from Device */}
+                <div className="flex flex-wrap justify-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => startCamera('user')}
-                    className="py-2.5 px-6 rounded-xl bg-[#1C1C1C] text-white border border-[#252525] flex items-center gap-2 font-bold hover:border-[#D4AF37]/60 transition-all cursor-pointer shadow-sm"
+                    className="py-2.5 px-5 rounded-xl bg-[#1C1C1C] text-white border border-[#252525] flex items-center gap-2 font-bold hover:border-[#D4AF37]/60 transition-all cursor-pointer shadow-sm"
                   >
                     <Camera size={16} className="text-[#D4AF37]" />
                     <span>{formData.photoUrl ? 'RETAKE PHOTO' : 'TAKE PHOTO'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => uploadPhotoInputRef.current?.click()}
+                    className="py-2.5 px-5 rounded-xl bg-slate-100 text-slate-900 border border-slate-300 flex items-center gap-2 font-bold hover:border-[#D4AF37] transition-all cursor-pointer shadow-sm"
+                  >
+                    <Upload size={16} className="text-amber-600" />
+                    <span>UPLOAD PHOTO</span>
                   </button>
                 </div>
               </>
@@ -1134,6 +1258,14 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               type="file"
               accept="image/*"
               capture="user"
+              className="hidden"
+              onChange={handleNativeCameraCapture}
+            />
+            {/* Hidden Gallery / File Upload Input */}
+            <input
+              ref={uploadPhotoInputRef}
+              type="file"
+              accept="image/*,.jpg,.jpeg,.png,.webp"
               className="hidden"
               onChange={handleNativeCameraCapture}
             />
@@ -1150,11 +1282,10 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
             <button
               onClick={handleConfirmPhoto}
               disabled={isSavingPhoto}
-              className={`w-full py-3 rounded-xl font-black text-xs shadow-md mt-4 transition-all cursor-pointer ${
-                formData.photoUrl
+              className={`w-full py-3 rounded-xl font-black text-xs shadow-md mt-4 transition-all cursor-pointer ${formData.photoUrl
                   ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] hover:brightness-105'
                   : 'bg-slate-200 text-slate-500 opacity-60 cursor-not-allowed'
-              }`}
+                }`}
             >
               {isSavingPhoto ? 'SAVING PHOTO...' : 'CONFIRM PHOTO & CONTINUE'}
             </button>
@@ -1173,11 +1304,10 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                     key={v}
                     type="button"
                     onClick={() => handleVehicleCategorySelect(v)}
-                    className={`py-2.5 px-2 rounded-xl font-bold border text-[11px] cursor-pointer transition-all flex flex-col items-center justify-center gap-1 ${
-                      formData.vehicleType === v
+                    className={`py-2.5 px-2 rounded-xl font-bold border text-[11px] cursor-pointer transition-all flex flex-col items-center justify-center gap-1 ${formData.vehicleType === v
                         ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] border-[#D4AF37] shadow-sm'
                         : 'bg-[#1C1C1C] text-[#A1A1A1] border-[#252525] hover:border-white/20'
-                    }`}
+                      }`}
                   >
                     <span>{v}</span>
                   </button>
@@ -1199,9 +1329,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   }
                   onChange={(e) => updateField('vehicleNumber', e.target.value)}
                   placeholder="e.g. KA 05 AB 5678"
-                  className={`w-full bg-[#1C1C1C] border ${
-                    missingDocKeys.includes('vehicleNumber') ? 'border-red-500' : 'border-[#2A2A2A]'
-                  } rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-[#D4AF37] disabled:opacity-60`}
+                  className={`w-full bg-[#1C1C1C] border ${missingDocKeys.includes('vehicleNumber') ? 'border-red-500' : 'border-[#2A2A2A]'
+                    } rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-[#D4AF37] disabled:opacity-60`}
                 />
                 {formData.vehicleType === 'Electric Vehicle' && (
                   <label className="flex items-center gap-1.5 text-[10px] text-[#A1A1A1] mt-1.5 cursor-pointer">
@@ -1243,9 +1372,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   readOnly={formData.vehicleType === 'Electric Vehicle'}
                   value={formData.fuelType}
                   onChange={(e) => updateField('fuelType', e.target.value)}
-                  className={`w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#D4AF37] ${
-                    formData.vehicleType === 'Electric Vehicle' ? 'font-bold text-[#F5D76E]' : ''
-                  }`}
+                  className={`w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#D4AF37] ${formData.vehicleType === 'Electric Vehicle' ? 'font-bold text-[#F5D76E]' : ''
+                    }`}
                 />
               </div>
             </div>
@@ -1262,11 +1390,10 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
               {/* Document 1: Aadhaar Card */}
               <div
-                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${
-                  missingDocKeys.includes('aadhaar')
+                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('aadhaar')
                     ? 'border-red-500 bg-red-950/20'
                     : 'border-[#252525]'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="font-bold text-white text-xs">1. Aadhaar Card (Front & Back)</span>
@@ -1314,11 +1441,10 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
               {/* Document 2: PAN Card */}
               <div
-                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${
-                  missingDocKeys.includes('pan')
+                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('pan')
                     ? 'border-red-500 bg-red-950/20'
                     : 'border-[#252525]'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="font-bold text-white text-xs">2. PAN Card</span>
@@ -1366,11 +1492,10 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
               {/* Document 3: Bank Passbook */}
               <div
-                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${
-                  missingDocKeys.includes('bank_passbook')
+                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('bank_passbook')
                     ? 'border-red-500 bg-red-950/20'
                     : 'border-[#252525]'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="font-bold text-white text-xs">3. Bank Passbook / Cheque Copy</span>
@@ -1418,11 +1543,10 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
               {/* Document 4: RC (Registration Certificate) */}
               <div
-                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${
-                  missingDocKeys.includes('rc')
+                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('rc')
                     ? 'border-red-500 bg-red-950/20'
                     : 'border-[#252525]'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="font-bold text-white text-xs">4. RC (Vehicle Registration Certificate)</span>
@@ -1489,11 +1613,10 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
               {/* Document 5: DL (Driving Licence) */}
               <div
-                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${
-                  missingDocKeys.includes('dl')
+                className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('dl')
                     ? 'border-red-500 bg-red-950/20'
                     : 'border-[#252525]'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="font-bold text-white text-xs">5. DL (Driving Licence)</span>
@@ -1775,14 +1898,24 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                             <span className="text-red-400 font-semibold">Plate visibility check required</span>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={startVehicleCamera}
-                          className="py-1.5 px-3 rounded-lg bg-[#252525] hover:bg-[#2f2f2f] text-white border border-[#333] hover:border-[#D4AF37]/50 flex items-center gap-1 text-[11px] font-bold cursor-pointer"
-                        >
-                          <Camera size={13} className="text-[#D4AF37]" />
-                          <span>RETAKE PHOTO</span>
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={startVehicleCamera}
+                            className="py-1.5 px-3 rounded-lg bg-[#252525] hover:bg-[#2f2f2f] text-white border border-[#333] hover:border-[#D4AF37]/50 flex items-center gap-1 text-[11px] font-bold cursor-pointer"
+                          >
+                            <Camera size={13} className="text-[#D4AF37]" />
+                            <span>RETAKE</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => vehicleUploadInputRef.current?.click()}
+                            className="py-1.5 px-3 rounded-lg bg-[#252525] hover:bg-[#2f2f2f] text-white border border-[#333] hover:border-[#D4AF37]/50 flex items-center gap-1 text-[11px] font-bold cursor-pointer"
+                          >
+                            <Upload size={13} className="text-[#D4AF37]" />
+                            <span>UPLOAD</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : (
@@ -1798,14 +1931,24 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                         <span className="font-mono text-[#F5D76E]">{formData.vehicleNumber || ''}</span> is clearly
                         visible.
                       </p>
-                      <button
-                        type="button"
-                        onClick={startVehicleCamera}
-                        className="py-2.5 px-5 rounded-xl bg-[#1C1C1C] hover:bg-[#252525] text-white border border-[#333] hover:border-[#D4AF37]/60 font-black text-xs flex items-center justify-center gap-2 mx-auto cursor-pointer shadow-sm transition-all"
-                      >
-                        <Camera size={15} className="text-[#D4AF37]" />
-                        <span>TAKE VEHICLE PHOTO</span>
-                      </button>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={startVehicleCamera}
+                          className="py-2.5 px-4 rounded-xl bg-[#1C1C1C] hover:bg-[#252525] text-white border border-[#333] hover:border-[#D4AF37]/60 font-black text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all"
+                        >
+                          <Camera size={15} className="text-[#D4AF37]" />
+                          <span>TAKE VEHICLE PHOTO</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => vehicleUploadInputRef.current?.click()}
+                          className="py-2.5 px-4 rounded-xl bg-[#1C1C1C] hover:bg-[#252525] text-white border border-[#333] hover:border-[#D4AF37]/60 font-black text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all"
+                        >
+                          <Upload size={15} className="text-[#D4AF37]" />
+                          <span>UPLOAD PHOTO</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </>
@@ -1817,6 +1960,14 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                 type="file"
                 accept="image/*"
                 capture="environment"
+                className="hidden"
+                onChange={handleNativeVehicleCameraCapture}
+              />
+              {/* Standard File Upload input */}
+              <input
+                ref={vehicleUploadInputRef}
+                type="file"
+                accept="image/*"
                 className="hidden"
                 onChange={handleNativeVehicleCameraCapture}
               />

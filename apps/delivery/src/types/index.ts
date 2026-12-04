@@ -118,6 +118,9 @@ export interface PartnerProfile {
   orderCategory?: string;
   city: string;
   currentZone: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
   preferredLanguage?: string;
   appLanguage?: string;
   insurance?: InsuranceDetails;

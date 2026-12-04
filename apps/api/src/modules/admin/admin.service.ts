@@ -4,19 +4,16 @@ import { AuditService } from '../audit/audit.service';
 import { UpdateRestaurantStatusDto, CreateCouponDto, UpdateCouponDto, RefundOrderDto } from './admin.dto';
 import { OrderStatus, PaymentStatus } from '@prisma/client';
 import { sharedLiveOrders } from '../orders/shared-order-store';
+import { sharedRestaurants, SharedRestaurant } from '../restaurants/shared-restaurant-store';
+import {
+  sharedUsers,
+  sharedActivityLogs,
+  sharedDeliveryPartners,
+  recordSharedActivity,
+  saveLocalDb,
+} from './shared-platform-store';
 
-export interface MockRestaurant {
-  id: string;
-  name: string;
-  address: string;
-  city: string;
-  phone: string;
-  rating: number;
-  isApproved: boolean;
-  isActive: boolean;
-  createdAt: Date;
-  _count: { menuItems: number; orders: number };
-}
+export type MockRestaurant = SharedRestaurant;
 
 export interface MockCoupon {
   id: string;
@@ -49,68 +46,7 @@ export interface MockOrder {
 
 @Injectable()
 export class AdminService {
-  private mockRestaurants: MockRestaurant[] = [
-    {
-      id: 'res-01',
-      name: 'Royal Biryani Mahal',
-      address: 'Indiranagar 100ft Road',
-      city: 'Bangalore',
-      phone: '+919876543201',
-      rating: 4.8,
-      isApproved: true,
-      isActive: true,
-      createdAt: new Date('2026-01-10'),
-      _count: { menuItems: 24, orders: 142 },
-    },
-    {
-      id: 'res-02',
-      name: 'Truffles & Crust Bistro',
-      address: 'Koramangala 4th Block',
-      city: 'Bangalore',
-      phone: '+919876543202',
-      rating: 4.6,
-      isApproved: true,
-      isActive: true,
-      createdAt: new Date('2026-01-15'),
-      _count: { menuItems: 18, orders: 98 },
-    },
-    {
-      id: 'res-03',
-      name: 'Pushpa Blooms & Puja Florals',
-      address: 'Malleshwaram 8th Cross',
-      city: 'Bangalore',
-      phone: '+919876543203',
-      rating: 4.9,
-      isApproved: true,
-      isActive: true,
-      createdAt: new Date('2026-02-01'),
-      _count: { menuItems: 12, orders: 67 },
-    },
-    {
-      id: 'res-04',
-      name: 'Vedic Gir Cow Farm Dairy',
-      address: 'Whitefield Main Road',
-      city: 'Bangalore',
-      phone: '+919876543204',
-      rating: 4.7,
-      isApproved: true,
-      isActive: true,
-      createdAt: new Date('2026-02-10'),
-      _count: { menuItems: 15, orders: 84 },
-    },
-    {
-      id: 'res-05',
-      name: 'Golden Dragon Dim Sum',
-      address: 'Lavelle Road',
-      city: 'Bangalore',
-      phone: '+919876543205',
-      rating: 4.5,
-      isApproved: false,
-      isActive: true,
-      createdAt: new Date('2026-03-01'),
-      _count: { menuItems: 14, orders: 12 },
-    },
-  ];
+  private mockRestaurants: MockRestaurant[] = sharedRestaurants;
 
   private mockCoupons: MockCoupon[] = [
     {
@@ -154,79 +90,59 @@ export class AdminService {
     },
   ];
 
-  private mockOrders: MockOrder[] = [
-    {
-      id: 'ord-1001',
-      orderNumber: 'FDO-2026-1001',
-      totalAmountPaise: 64900,
-      finalTotalPaise: 64900,
-      orderStatus: OrderStatus.DELIVERED,
-      paymentStatus: PaymentStatus.COMPLETED,
-      cancellationReason: null,
-      createdAt: new Date(Date.now() - 3600000 * 2),
-      user: { fullName: 'Priya Sharma', email: 'priya@example.com', phone: '+919876543101' },
-      restaurant: { name: 'Royal Biryani Mahal', city: 'Bangalore' },
-      items: [
-        { id: 'item-1', name: 'Hyderabadi Dum Biryani (Pot)', quantity: 2, pricePaise: 28000 },
-        { id: 'item-2', name: 'Mirchi Ka Salan & Raita', quantity: 1, pricePaise: 8900 },
-      ],
-      deliveryAssignment: { driver: { fullName: 'Ramesh Express', phone: '+919900112233' } },
-    },
-    {
-      id: 'ord-1002',
-      orderNumber: 'FDO-2026-1002',
-      totalAmountPaise: 42000,
-      finalTotalPaise: 42000,
-      orderStatus: OrderStatus.PREPARING,
-      paymentStatus: PaymentStatus.COMPLETED,
-      cancellationReason: null,
-      createdAt: new Date(Date.now() - 1800000),
-      user: { fullName: 'Vikram Joshi', email: 'vikram@example.com', phone: '+919876543102' },
-      restaurant: { name: 'Pushpa Blooms & Puja Florals', city: 'Bangalore' },
-      items: [
-        { id: 'item-3', name: 'Fresh Jasmine Garland (Mullai)', quantity: 2, pricePaise: 21000 },
-      ],
-      deliveryAssignment: { driver: { fullName: 'Sunil Rider', phone: '+919900112244' } },
-    },
-    {
-      id: 'ord-1003',
-      orderNumber: 'FDO-2026-1003',
-      totalAmountPaise: 89000,
-      finalTotalPaise: 89000,
-      orderStatus: OrderStatus.CONFIRMED,
-      paymentStatus: PaymentStatus.COMPLETED,
-      cancellationReason: null,
-      createdAt: new Date(Date.now() - 600000),
-      user: { fullName: 'Ananya Reddy', email: 'ananya@example.com', phone: '+919876543103' },
-      restaurant: { name: 'Vedic Gir Cow Farm Dairy', city: 'Bangalore' },
-      items: [
-        { id: 'item-4', name: 'A2 Gir Cow Vedic Ghee (500ml)', quantity: 1, pricePaise: 89000 },
-      ],
-      deliveryAssignment: null,
-    },
-  ];
+  private mockOrders: MockOrder[] = [];
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
-  ) {}
+  ) { }
 
   async getRestaurants() {
-    if (!this.prisma.isDbAvailable) return this.mockRestaurants;
+    if (!this.prisma.isDbAvailable) return sharedRestaurants;
     try {
       const records = await this.prisma.restaurant.findMany({
-        include: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          address: true,
+          city: true,
+          state: true,
+          postalCode: true,
+          cuisineTypes: true,
+          businessCategory: true,
+          hideShopNameFromCustomer: true,
+          isApproved: true,
+          isActive: true,
+          isOpen: true,
+          fssaiLicenseNumber: true,
+          bankAccountNumber: true,
+          bankIfscCode: true,
+          bankName: true,
+          ownerName: true,
+          ownerPhone: true,
+          ownerEmail: true,
+          panNumber: true,
+          aadhaarNumber: true,
+          gstNumber: true,
+          createdAt: true,
           _count: {
             select: { menuItems: true, orders: true },
           },
         },
         orderBy: { createdAt: 'desc' },
+        take: 200,
       });
-      if (records && records.length > 0) return records;
+      if (this.prisma.isDbAvailable) {
+        return records.map((r) => {
+          const extra = sharedRestaurants.find((s) => s.id === r.id || s.name.toLowerCase() === r.name.toLowerCase());
+          return extra ? { ...extra, ...r } : r;
+        });
+      }
     } catch {
       // Database offline fallback
     }
-    return this.mockRestaurants;
+    return sharedRestaurants;
   }
 
   async updateRestaurantStatus(id: string, dto: UpdateRestaurantStatusDto, adminId: string) {
@@ -255,11 +171,12 @@ export class AdminService {
       // Fallback
     }
 
-    const mock = this.mockRestaurants.find((r) => r.id === id);
+    const mock = sharedRestaurants.find((r) => r.id === id);
     if (!mock) throw new NotFoundException('Restaurant not found');
 
     if (dto.isApproved !== undefined) mock.isApproved = dto.isApproved;
     if (dto.isActive !== undefined) mock.isActive = dto.isActive;
+    saveLocalDb();
 
     await this.auditService.log({
       actorId: adminId,
@@ -388,22 +305,250 @@ export class AdminService {
     return mock;
   }
 
+  async getOverview() {
+    if (this.prisma.isDbAvailable) {
+      try {
+        const [
+          totalUsers,
+          totalCustomers,
+          totalRestaurants,
+          totalGroceryShops,
+          totalMeatShops,
+          totalSeafoodShops,
+          pendingRestaurants,
+          totalDrivers,
+          pendingDrivers,
+          totalOrders,
+          completedOrders,
+          cancelledOrders,
+          revAgg,
+          commAgg,
+          driverEarnAgg,
+          coinUserAgg,
+          incentiveAgg,
+          activeCoupons,
+          totalAuditLogs,
+        ] = await Promise.all([
+          this.prisma.user.count(),
+          this.prisma.user.count({ where: { role: 'CUSTOMER' } }),
+          this.prisma.restaurant.count({ where: { businessCategory: 'FOOD' } }),
+          this.prisma.restaurant.count({ where: { businessCategory: 'GROCERIES' } }),
+          this.prisma.restaurant.count({ where: { businessCategory: 'MEAT' } }),
+          this.prisma.restaurant.count({ where: { businessCategory: 'SEAFOOD' } }),
+          this.prisma.restaurant.count({ where: { isApproved: false } }),
+          this.prisma.deliveryPartner.count(),
+          this.prisma.deliveryPartner.count({ where: { status: 'PENDING_REVIEW' } }),
+          this.prisma.order.count(),
+          this.prisma.order.count({ where: { orderStatus: 'DELIVERED' } }),
+          this.prisma.order.count({ where: { orderStatus: { in: ['CANCELLED', 'REJECTED'] } } }),
+          this.prisma.order.aggregate({
+            _sum: { finalTotalPaise: true },
+            where: { paymentStatus: { not: PaymentStatus.REFUNDED } },
+          }),
+          this.prisma.order.aggregate({
+            _sum: { feedoCommissionPaise: true, razorpayCommissionPaise: true, totalCommissionPaise: true },
+            where: { orderStatus: { notIn: ['CANCELLED', 'REJECTED', 'PAYMENT_FAILED'] } },
+          }),
+          this.prisma.driverEarning.aggregate({
+            _sum: { amountPaise: true, incentivePaise: true },
+          }),
+          this.prisma.user.aggregate({
+            _sum: { totalCoinsEarned: true, totalCoinsRedeemed: true },
+          }),
+          this.prisma.deliveryIncentiveRecord.aggregate({
+            _sum: { incentivePaise: true },
+          }),
+          this.prisma.coupon.count({ where: { isActive: true } }),
+          this.prisma.auditLog.count(),
+        ]);
+
+        return {
+          totalUsers,
+          totalCustomers,
+          totalRestaurants,
+          totalGroceryShops,
+          totalMeatShops,
+          totalSeafoodShops,
+          pendingRestaurants,
+          totalDrivers,
+          pendingDrivers,
+          totalOrders,
+          completedOrders,
+          cancelledOrders,
+          totalRevenuePaise: revAgg._sum.finalTotalPaise || 0,
+          totalCommissionsPaise: commAgg._sum.totalCommissionPaise || 0,
+          totalFeedoCommissionsPaise: commAgg._sum.feedoCommissionPaise || 0,
+          totalRazorpayCommissionsPaise: commAgg._sum.razorpayCommissionPaise || 0,
+          totalDriverEarningsPaise: (driverEarnAgg._sum.amountPaise || 0) + (driverEarnAgg._sum.incentivePaise || 0),
+          totalCoinsIssued: coinUserAgg._sum.totalCoinsEarned || 0,
+          totalCoinsRedeemed: coinUserAgg._sum.totalCoinsRedeemed || 0,
+          totalIncentivesPaidPaise: incentiveAgg._sum.incentivePaise || 0,
+          activeCoupons: activeCoupons || this.mockCoupons.filter((c) => c.isActive).length,
+          totalActivities: Math.max(totalAuditLogs, sharedActivityLogs.length),
+        };
+      } catch {
+        // Fallback to shared store
+      }
+    }
+
+    const totalRevenuePaise = sharedLiveOrders
+      .filter((o) => o.paymentStatus !== PaymentStatus.REFUNDED)
+      .reduce((sum, o) => sum + (o.finalTotalPaise || 0), 0);
+
+    return {
+      totalUsers: sharedUsers.length,
+      totalRestaurants: sharedRestaurants.length,
+      pendingRestaurants: sharedRestaurants.filter((r) => !r.isApproved).length,
+      totalDrivers: sharedDeliveryPartners.length,
+      pendingDrivers: sharedDeliveryPartners.filter((d) => d.status === 'PENDING_REVIEW').length,
+      totalOrders: sharedLiveOrders.length,
+      totalRevenuePaise,
+      activeCoupons: this.mockCoupons.filter((c) => c.isActive).length,
+      totalActivities: sharedActivityLogs.length,
+    };
+  }
+
+  async getUsers() {
+    if (this.prisma.isDbAvailable) {
+      try {
+        const users = await this.prisma.user.findMany({
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            role: true,
+            accountStatus: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+        });
+        if (users && users.length > 0) return users;
+      } catch {
+        // Fallback
+      }
+    }
+    return sharedUsers;
+  }
+
+  async updateUserStatus(id: string, status: 'ACTIVE' | 'SUSPENDED', adminId: string) {
+    const user = sharedUsers.find((u) => u.id === id);
+    if (!user) throw new NotFoundException('User not found');
+    user.status = status;
+    await this.auditService.log({
+      actorId: adminId,
+      actorRole: 'ADMIN',
+      action: status === 'SUSPENDED' ? 'ADMIN_SUSPEND_USER' : 'ADMIN_ACTIVATE_USER',
+      targetType: 'USER',
+      targetId: id,
+      details: { fullName: user.fullName, role: user.role, status },
+    });
+    return user;
+  }
+
+  async getActivities() {
+    return sharedActivityLogs;
+  }
+
+  async getDeliveryPartners() {
+    if (this.prisma.isDbAvailable) {
+      try {
+        const dbPartners = await this.prisma.deliveryPartner.findMany({
+          orderBy: { createdAt: 'desc' },
+        });
+        if (dbPartners.length > 0) {
+          return dbPartners;
+        }
+      } catch {
+        // Fallback to sharedDeliveryPartners
+      }
+    }
+    return sharedDeliveryPartners;
+  }
+
+  async updateDeliveryPartnerStatus(
+    id: string,
+    status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED',
+    adminId: string,
+  ) {
+    let updatedPartner: any = null;
+    if (this.prisma.isDbAvailable) {
+      try {
+        updatedPartner = await this.prisma.deliveryPartner.update({
+          where: { id },
+          data: { status },
+        });
+      } catch {
+        // Fallback if only in sharedDeliveryPartners
+      }
+    }
+
+    const partner = sharedDeliveryPartners.find((p) => p.id === id);
+    if (partner) {
+      partner.status = status;
+      saveLocalDb();
+      updatedPartner = updatedPartner || partner;
+    }
+
+    if (!updatedPartner) throw new NotFoundException('Delivery partner not found');
+
+    await this.auditService.log({
+      actorId: adminId,
+      actorRole: 'ADMIN',
+      action: `ADMIN_DRIVER_${status}`,
+      targetType: 'DELIVERY',
+      targetId: id,
+      details: { name: updatedPartner.name, phone: updatedPartner.phone, status },
+    });
+    return updatedPartner;
+  }
+
+  async forceOrderStatus(id: string, status: OrderStatus, adminId: string) {
+    const liveOrder = sharedLiveOrders.find((o) => o.id === id);
+    if (liveOrder) {
+      const prevStatus = liveOrder.orderStatus;
+      liveOrder.orderStatus = status;
+      liveOrder.updatedAt = new Date();
+      saveLocalDb();
+      await this.auditService.log({
+        actorId: adminId,
+        actorRole: 'ADMIN',
+        action: 'ADMIN_FORCE_ORDER_STATUS',
+        targetType: 'ORDER',
+        targetId: id,
+        details: { orderNumber: liveOrder.orderNumber, previousStatus: prevStatus, nextStatus: status },
+      });
+      return liveOrder;
+    }
+    throw new NotFoundException('Order not found');
+  }
+
   async getOrders() {
     if (!this.prisma.isDbAvailable) {
       return sharedLiveOrders.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,
+        restaurantId: o.restaurantId,
+        subtotalPaise: o.subtotalPaise,
+        deliveryFeePaise: o.deliveryFeePaise || 0,
+        platformFeePaise: o.platformFeePaise || 0,
+        taxPaise: o.taxPaise || 0,
+        discountPaise: o.discountPaise || 0,
         totalAmountPaise: o.finalTotalPaise,
         finalTotalPaise: o.finalTotalPaise,
         orderStatus: o.orderStatus,
         paymentStatus: o.paymentStatus,
+        paymentMethod: o.paymentMethod || 'UPI / Razorpay',
         createdAt: o.createdAt,
         user: {
-          fullName: o.customer?.name || 'Deepika V',
+          fullName: o.customer?.name || 'Customer',
           email: 'customer@feedo.dev',
           phone: o.customer?.phone || '+91 98765 43210',
+          address: o.customer?.address || '',
         },
         restaurant: {
+          id: o.restaurant?.id || o.restaurantId,
           name: o.restaurant?.name || 'Feedo Restaurant',
           city: 'Bangalore',
         },
@@ -415,11 +560,11 @@ export class AdminService {
         })),
         deliveryAssignment: o.deliveryAssignment
           ? {
-              driver: {
-                fullName: o.deliveryAssignment.driverName || 'Arun Kumar',
-                phone: o.deliveryAssignment.driverPhone || '+91 98765 88991',
-              },
-            }
+            driver: {
+              fullName: o.deliveryAssignment.driverName || 'Arun Kumar',
+              phone: o.deliveryAssignment.driverPhone || '+91 98765 88991',
+            },
+          }
           : null,
       }));
     }
@@ -489,6 +634,24 @@ export class AdminService {
       // Fallback
     }
 
+    const liveOrder = sharedLiveOrders.find((o) => o.id === id);
+    if (liveOrder) {
+      const prevStatus = liveOrder.orderStatus;
+      liveOrder.orderStatus = OrderStatus.CANCELLED;
+      liveOrder.paymentStatus = PaymentStatus.REFUNDED;
+      liveOrder.updatedAt = new Date();
+
+      await this.auditService.log({
+        actorId: adminId,
+        action: 'ADMIN_REFUND_ORDER',
+        targetType: 'ORDER',
+        targetId: id,
+        details: { previousStatus: prevStatus, reason: dto.reason },
+      });
+
+      return liveOrder;
+    }
+
     const mock = this.mockOrders.find((o) => o.id === id);
     if (!mock) throw new NotFoundException('Order not found');
 
@@ -506,5 +669,27 @@ export class AdminService {
     });
 
     return mock;
+  }
+
+  async getSlotsAndIncentives() {
+    if (!this.prisma.isDbAvailable) {
+      return { slotBookings: [], incentiveRecords: [], driverEarnings: [] };
+    }
+    const [slotBookings, incentiveRecords, driverEarnings] = await Promise.all([
+      this.prisma.deliverySlotBooking.findMany({
+        orderBy: [{ bookingDate: 'desc' }, { createdAt: 'desc' }],
+        take: 100,
+      }),
+      this.prisma.deliveryIncentiveRecord.findMany({
+        orderBy: [{ incentiveDate: 'desc' }, { createdAt: 'desc' }],
+        take: 100,
+      }),
+      this.prisma.driverEarning.findMany({
+        include: { driver: { select: { fullName: true, phone: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+    ]);
+    return { slotBookings, incentiveRecords, driverEarnings };
   }
 }

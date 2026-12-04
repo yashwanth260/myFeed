@@ -18,7 +18,8 @@ export const IncomingOrderModal: React.FC = () => {
     incomingOrder,
     setIncomingOrder,
     setSelectedOrder,
-    startPreparingOrder,
+    acceptOrder,
+    requestRejectOrder,
     stopOrderSound,
     setScreen,
   } = useApp();
@@ -44,10 +45,15 @@ export const IncomingOrderModal: React.FC = () => {
     setScreen('orders');
   };
 
-  const handleStartCooking = () => {
+  const handleRejectOrder = () => {
     stopOrderSound();
-    startPreparingOrder(incomingOrder.id);
-    setSelectedOrder({ ...incomingOrder, status: 'PREPARING' });
+    requestRejectOrder(incomingOrder.id);
+  };
+
+  const handleConfirmOrder = () => {
+    stopOrderSound();
+    acceptOrder(incomingOrder.id);
+    setSelectedOrder({ ...incomingOrder, status: 'CONFIRMED' as any });
     setIncomingOrder(null);
   };
 
@@ -175,24 +181,33 @@ export const IncomingOrderModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Action Buttons - Assigned with No Accept or Request required */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center gap-3">
+        {/* Action Buttons - Confirm or Reject like Swiggy/Zomato */}
+        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center gap-2.5">
           <button
             type="button"
-            onClick={handleViewOrder}
-            className="flex-1 py-3.5 px-4 rounded-2xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider shadow-2xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+            onClick={handleRejectOrder}
+            className="flex-1 py-3.5 px-3 rounded-2xl border border-red-200 bg-white hover:bg-red-50 text-red-600 font-bold text-xs uppercase tracking-wider shadow-2xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
           >
-            <Eye className="w-4 h-4 text-slate-500" />
-            <span>View in Queue</span>
+            <X className="w-4 h-4" />
+            <span>Reject</span>
           </button>
 
           <button
             type="button"
-            onClick={handleStartCooking}
+            onClick={handleViewOrder}
+            className="py-3.5 px-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider shadow-2xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+          >
+            <Eye className="w-4 h-4 text-slate-500" />
+            <span>View</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleConfirmOrder}
             className="flex-[2] py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-sm uppercase tracking-wider shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
-            <Utensils className="w-5 h-5" />
-            <span>START COOKING</span>
+            <CheckCircle2 className="w-5 h-5" />
+            <span>CONFIRM ORDER</span>
           </button>
         </div>
       </div>

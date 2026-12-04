@@ -77,8 +77,15 @@ export const MainProfileView: React.FC<MainProfileViewProps> = ({
           <div className="text-xs text-slate-500 font-medium">
             Partner ID: <span className="font-mono font-bold text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">{partner.id || 'FD10245'}</span>
           </div>
-          <div className="text-[11px] text-slate-400 pt-0.5">
-            {partner.city || 'Bengaluru'} • {partner.currentZone || 'Indiranagar Hub'}
+          <div className="text-[11px] text-slate-400 pt-0.5 flex items-center gap-2 flex-wrap">
+            <span>{partner.city || 'Bengaluru'} • {partner.currentZone || 'Indiranagar Hub'}</span>
+            <button
+              type="button"
+              onClick={onOpenMyProfile}
+              className="text-[10px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full cursor-pointer transition-colors"
+            >
+              Edit Location
+            </button>
           </div>
         </div>
 

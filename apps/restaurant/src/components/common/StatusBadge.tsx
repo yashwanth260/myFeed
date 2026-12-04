@@ -54,6 +54,11 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'md' })
           label: 'Pickup Verified',
         };
       case 'PICKED_UP':
+        return {
+          bg: 'bg-teal-50 text-teal-700 border-teal-200',
+          dot: 'bg-teal-500',
+          label: 'Handover Confirmed',
+        };
       case 'OUT_FOR_DELIVERY':
         return {
           bg: 'bg-cyan-50 text-cyan-700 border-cyan-200',

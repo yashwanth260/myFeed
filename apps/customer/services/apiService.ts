@@ -1,7 +1,28 @@
 import { supabase } from './supabase';
 import { Restaurant, MenuItem, Order, Address, Coupon, Review } from '@cravecart/shared-types';
 
+const API_BASE_URL =
+  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) ||
+  (typeof window !== 'undefined' && window.location?.hostname
+    ? `http://${window.location.hostname}:4000/api/v1`
+    : 'http://localhost:4000/api/v1');
+
 export async function fetchRestaurants(searchQuery?: string, cuisine?: string): Promise<Restaurant[]> {
+  try {
+    const params = new URLSearchParams();
+    if (searchQuery) params.set('query', searchQuery);
+    const res = await fetch(`${API_BASE_URL}/restaurants?${params.toString()}`);
+    if (res.ok) {
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : json.data || [];
+      if (Array.isArray(list) && list.length > 0) {
+        return list as Restaurant[];
+      }
+    }
+  } catch {
+    // Fall through to Supabase / fallback
+  }
+
   try {
     let query = supabase.from('restaurants').select('*').eq('is_approved', true).eq('is_active', true);
 
@@ -47,6 +68,17 @@ export async function fetchMenuForRestaurant(restaurantId: string): Promise<{ ca
 
 export async function fetchCustomerOrders(customerId: string): Promise<Order[]> {
   try {
+    const res = await fetch(`${API_BASE_URL}/orders`);
+    if (res.ok) {
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : json.data || [];
+      if (Array.isArray(list)) return list as Order[];
+    }
+  } catch {
+    // Fallback
+  }
+
+  try {
     const { data, error } = await supabase
       .from('orders')
       .select('*, restaurant:restaurants(*), items:order_items(*)')
@@ -76,6 +108,31 @@ export async function fetchOrderDetails(orderId: string): Promise<Order | null> 
 }
 
 export async function createOrder(payload: any): Promise<Order> {
+  // Primary: Dispatch to Unified NestJS Core Backend (Port 4000) for real-time sync with Restaurant, Delivery & Admin
+  try {
+    const res = await fetch(`${API_BASE_URL}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        restaurantId: payload.restaurant_id || payload.restaurantId || 'res-feedo-central',
+        restaurantName: payload.restaurant_name || payload.restaurantName || 'Feedo Partner Kitchen',
+        customerName: payload.customer_name || payload.customerName || 'Customer',
+        customerPhone: payload.customer_phone || payload.customerPhone || '+91 98765 43210',
+        deliveryAddress: payload.address_snapshot?.fullAddress || payload.deliveryAddress || 'Bengaluru',
+        paymentMethod: payload.payment_method || 'UPI / Razorpay',
+        subtotalPaise: payload.subtotal_paise,
+        totalAmountPaise: payload.final_total_paise,
+        items: payload.items || [],
+      }),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      return (json.data || json) as Order;
+    }
+  } catch {
+    // Fallback to Supabase if Core API is offline
+  }
+
   const { data: session } = await supabase.auth.getSession();
   const token = session?.session?.access_token;
 

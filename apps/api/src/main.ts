@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const express = require('express');
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { envConfig } from './config/env.config';
@@ -19,6 +21,10 @@ async function bootstrap() {
     bufferLogs: true,
     rawBody: true,
   });
+
+  // Allow large base64 KYC/document uploads from Restaurant & Delivery registration wizards
+  app.use(express.json({ limit: '50mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
   // Enable graceful shutdown lifecycle hooks (SIGTERM, SIGINT)
   app.enableShutdownHooks();
@@ -95,7 +101,7 @@ async function bootstrap() {
         if (wsGateway) {
           await wsGateway.gracefulShutdown();
         }
-      } catch (_) {}
+      } catch (_) { }
 
       await app.close();
       logger.log('NestJS application, WebSockets and connections terminated gracefully.', 'Bootstrap');

@@ -140,7 +140,7 @@ export async function uploadDocumentToStorage(
           },
           { onConflict: 'restaurant_id,doc_type' }
         )
-        .then(() => {})
+        .then(() => { })
         .catch((err) => {
           console.warn('Metadata table upsert notice:', err?.message);
         });

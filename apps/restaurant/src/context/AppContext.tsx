@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import confetti from 'canvas-confetti';
+import { io } from 'socket.io-client';
 import { RestaurantDetails, VerificationDocument, RestaurantRegStatus } from '../types/restaurant';
 import { Order, OrderStatus, DeliveryPartner, PaymentStatus } from '../types/order';
 import { MenuItem } from '../types/menu';
@@ -101,13 +102,13 @@ interface AppContextType {
   setScreen: (screen: ScreenName) => void;
   currentUserRole: UserRole;
   setCurrentUserRole: (role: UserRole) => void;
-  
+
   // App Mode (DEMO vs PRODUCTION)
   appMode: AppMode;
   setAppMode: (mode: AppMode) => void;
   isDemoMode: boolean;
   isPrototypeMode: boolean;
-  
+
   restaurant: RestaurantDetails;
   updateRestaurant: (details: Partial<RestaurantDetails>) => void;
   documents: VerificationDocument[];
@@ -115,28 +116,28 @@ interface AppContextType {
   submitDocumentsForVerification: () => void;
   simulateApproval: () => void;
   completeSetup: () => void;
-  
+
   orders: Order[];
   incomingOrder: Order | null;
   setIncomingOrder: (order: Order | null) => void;
   selectedOrder: Order | null;
   setSelectedOrder: (order: Order | null) => void;
-  
+
   menuItems: MenuItem[];
   reviews: ReviewItem[];
   offers: OfferItem[];
   settlements: SettlementRecord[];
-  
+
   notifications: AppNotification[];
   isNotificationsOpen: boolean;
   setIsNotificationsOpen: (open: boolean) => void;
   markNotificationsAsRead: () => void;
   isMobileDrawerOpen: boolean;
   setIsMobileDrawerOpen: (open: boolean) => void;
-  
+
   toasts: ToastMessage[];
   showToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
-  
+
   viewMode: 'responsive' | 'mobile_frame';
   setViewMode: (mode: 'responsive' | 'mobile_frame') => void;
   isRiderSimulatorOpen: boolean;
@@ -153,11 +154,14 @@ interface AppContextType {
   toggleOnlineStatus: () => void;
   isSupabaseLive: boolean;
   isLoading: boolean;
-  
+
   // Order Lifecycle
   simulateNewIncomingOrder: () => void;
   acceptOrder: (orderId: string) => void;
   rejectOrder: (orderId: string, reason: string) => void;
+  pendingRejectOrderId: string | null;
+  requestRejectOrder: (orderId: string) => void;
+  cancelRejectOrder: () => void;
   startPreparingOrder: (orderId: string) => void;
   markFoodReady: (orderId: string) => void;
   assignRider: (orderId: string) => void;
@@ -166,14 +170,14 @@ interface AppContextType {
   confirmHandover: (orderId: string) => void;
   startOutForDelivery: (orderId: string) => void;
   markDelivered: (orderId: string) => void;
-  
+
   // Menu Actions
   addMenuItem: (item: Omit<MenuItem, 'id' | 'rating' | 'votes'>) => void;
   updateMenuItem: (id: string, updates: Partial<MenuItem>) => void;
   deleteMenuItem: (id: string) => void;
   toggleItemAvailability: (id: string) => void;
   duplicateMenuItem: (id: string) => void;
-  
+
   // Extra Actions
   addReviewReply: (reviewId: string, replyText: string) => void;
   createOffer: (offer: Omit<OfferItem, 'id' | 'totalRedemptions'>) => void;
@@ -269,13 +273,78 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [appMode, setAppModeState] = useState<AppMode>(getAppMode());
   const isDemo = appMode === 'DEMO';
   const isPrototypeMode = isDemo;
-  
+
   const [currentUserRole, setCurrentUserRole] = useState<UserRole>('OWNER');
-  const [currentScreen, setCurrentScreen] = useState<ScreenName>('splash');
-  
-  // Restaurant data
-  const [restaurant, setRestaurant] = useState<RestaurantDetails>(initialRestaurantDetails);
-  const [documents, setDocuments] = useState<VerificationDocument[]>(initialDocuments);
+  const [currentScreen, setCurrentScreen] = useState<ScreenName>(() => {
+    try {
+      const savedView = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_rest_auth_view') : null;
+      if (savedView === 'register' || savedView === 'documents') return savedView;
+    } catch {}
+    return 'splash';
+  });
+
+  // Restaurant data (persisted in localStorage so registered ID & approval status survive refresh)
+  const [restaurant, setRestaurant] = useState<RestaurantDetails>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_details') : null;
+      if (saved) {
+        return { ...initialRestaurantDetails, ...JSON.parse(saved) };
+      }
+    } catch { }
+    return initialRestaurantDetails;
+  });
+  const [documents, setDocuments] = useState<VerificationDocument[]>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_documents') : null;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return initialDocuments;
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('feedo_restaurant_documents', JSON.stringify(documents));
+      }
+    } catch {}
+  }, [documents]);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('feedo_restaurant_details', JSON.stringify(restaurant));
+      }
+    } catch { }
+  }, [restaurant]);
+
+  // Sync menu items from backend whenever restaurant.id is available (isolated per restaurant)
+  useEffect(() => {
+    if (!restaurant.id) return;
+    let cancelled = false;
+    restaurantApiBridge.fetchMenu(restaurant.id).then((items) => {
+      if (cancelled || !Array.isArray(items)) return;
+      const mapped: MenuItem[] = items.map((it: any) => ({
+        id: it.id,
+        name: it.name,
+        category: typeof it.category === 'object' ? (it.category?.name || 'Main Course') : (it.category || 'Main Course'),
+        price: typeof it.pricePaise === 'number' ? Math.round(it.pricePaise / 100) : Number(it.price || 0),
+        description: it.description || '',
+        isVeg: typeof it.isVeg === 'boolean' ? it.isVeg : it.dietaryType !== 'NON_VEG',
+        isAvailable: it.isAvailable ?? true,
+        prepTimeMins: it.prepTimeMins || 15,
+        imageUrl: it.imageUrl || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=400&q=80',
+        rating: it.rating || 4.5,
+        votes: it.votes || 0,
+      }));
+      setMenuItems(mapped);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [restaurant.id]);
 
   // Restore persisted documents from Supabase Storage / LocalStorage
   useEffect(() => {
@@ -286,17 +355,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
   }, [restaurant.id]);
-  
+
   // Orders & Menu
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [incomingOrder, setIncomingOrder] = useState<Order | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [menuItems, setMenuItems] = useState<MenuItem[]>(initialMenuItems);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>(() => {
+    try {
+      const restKey = `feedo_menu_items_${restaurant.id || 'default'}`;
+      const saved = typeof window !== 'undefined' ? window.localStorage.getItem(restKey) : null;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch { }
+    return initialMenuItems;
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && restaurant.id) {
+        window.localStorage.setItem(`feedo_menu_items_${restaurant.id}`, JSON.stringify(menuItems));
+      }
+    } catch { }
+  }, [menuItems, restaurant.id]);
   const [reviews, setReviews] = useState<ReviewItem[]>(initialReviews);
   const [offers, setOffers] = useState<OfferItem[]>(initialOffers);
   const [settlements, setSettlements] = useState<SettlementRecord[]>(initialSettlements);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(initialAuditLogs);
-  
+
   // UI States
   const [viewMode, setViewMode] = useState<'responsive' | 'mobile_frame'>('responsive');
   const [isRiderSimulatorOpen, setIsRiderSimulatorOpen] = useState<boolean>(false);
@@ -423,6 +510,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [isDemo, refreshData]);
 
   // --- REAL-TIME LIVE SYNC WITH UNIFIED BACKEND (PORT 4000) ---
+  const notifiedOrderIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     let isCancelled = false;
 
@@ -431,9 +520,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const backendOrders = await restaurantApiBridge.fetchOrders(restaurant.id || 'res-feedo-central');
         if (isCancelled || !Array.isArray(backendOrders) || backendOrders.length === 0) return;
 
+        let newlyArrivedOrder: Order | null = null;
+
         setOrders(prev => {
           const updated = [...prev];
-          let hasNewOrders = false;
 
           for (const bo of backendOrders) {
             const existingIdx = updated.findIndex(o => o.id === bo.id || o.id === bo.orderNumber);
@@ -452,21 +542,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80',
               } : cur.rider;
 
+              const isHandedOver = ['PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(newStatus);
               updated[existingIdx] = {
                 ...cur,
                 status: newStatus,
+                createdAtTimestamp: cur.createdAtTimestamp || (bo.createdAt ? new Date(bo.createdAt).getTime() : Date.now()),
                 rider: riderData,
-                deliveryState: bo.deliveryAssignment?.driverName ? 'RIDER_ASSIGNED' : cur.deliveryState,
+                deliveryState: isHandedOver
+                  ? 'HANDOVER_COMPLETED'
+                  : bo.deliveryAssignment?.driverName
+                    ? 'RIDER_ASSIGNED'
+                    : cur.deliveryState,
               };
+              if (selectedOrder?.id === cur.id && cur.status !== newStatus) {
+                setSelectedOrder(updated[existingIdx]);
+              }
             } else {
-              hasNewOrders = true;
+              const rawStatus = String(bo.orderStatus || 'PENDING').toUpperCase();
+              const orderId = bo.id || bo.orderNumber;
+              const custName = bo.customer?.fullName || bo.customer?.name || 'Customer';
+              const custAddress = bo.addressSnapshot?.fullAddress || bo.customer?.address || 'Bengaluru';
               const newCard: Order = {
-                id: bo.id || bo.orderNumber,
+                id: orderId,
                 customer: {
-                  name: bo.customer?.name || 'Customer',
+                  name: custName,
                   phoneMasked: bo.customer?.phone || '+91 98*** **234',
-                  address: bo.customer?.address || 'Indiranagar 100ft Road',
-                  area: 'Indiranagar',
+                  address: custAddress,
+                  area: bo.addressSnapshot?.city || 'Nearby',
                   distanceKm: 2.1,
                   orderCount: 1,
                 },
@@ -479,37 +581,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   isVeg: true,
                 })),
                 subtotal: (bo.subtotalPaise || 49900) / 100,
-                deliveryFee: 40,
-                platformFee: 10,
-                taxes: 25,
-                discount: 0,
+                deliveryFee: (bo.deliveryFeePaise ?? 4000) / 100,
+                platformFee: (bo.serviceFeePaise ?? 1000) / 100,
+                taxes: (bo.taxPaise ?? 2500) / 100,
+                discount: (bo.discountPaise ?? 0) / 100,
                 total: (bo.finalTotalPaise || bo.subtotalPaise || 54900) / 100,
-                paymentStatus: 'PAID',
-                paymentMethod: 'UPI',
-                status: (bo.orderStatus as OrderStatus) || 'CONFIRMED',
-                pickupCode: '7284',
-                createdAt: new Date(bo.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                paymentStatus: (bo.paymentStatus as PaymentStatus) || 'PENDING',
+                paymentMethod: bo.paymentMethod || 'COD',
+                status: (rawStatus as OrderStatus) || 'PENDING',
+                pickupCode: bo.pickupCode || '7284',
+                createdAt: new Date(bo.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                createdAtTimestamp: new Date(bo.createdAt || Date.now()).getTime(),
                 prepMinutes: 20,
                 prepTargetMinutes: 25,
+                packagingDone: false,
+                timeline: [
+                  { status: 'CREATED', title: 'Order Placed', description: 'Customer placed order', time: 'Just now', completed: true },
+                ],
               };
               updated.unshift(newCard);
+
+              if (
+                !notifiedOrderIdsRef.current.has(orderId) &&
+                ['PENDING', 'PLACED', 'CREATED'].includes(rawStatus)
+              ) {
+                notifiedOrderIdsRef.current.add(orderId);
+                newlyArrivedOrder = newCard;
+              }
             }
           }
 
-          if (hasNewOrders) {
-            soundEffects.playNewOrderTone();
-          }
-
+          updated.sort((a, b) => (b.createdAtTimestamp || 0) - (a.createdAtTimestamp || 0));
           return updated;
         });
-      } catch (err) {}
+
+        if (newlyArrivedOrder) {
+          const ord = newlyArrivedOrder as Order;
+          setIncomingOrder(ord);
+          orderSoundService.playOrderAssignedSound(ord.id);
+          if (restaurant.newOrderSound) soundEffects.playNewOrderTone();
+          addNotification('New Order Received!', `Order #${ord.id.slice(-6)} from ${ord.customer.name} (₹${ord.total})`, 'ORDER');
+          showToast(`🔔 New order from ${ord.customer.name} (₹${ord.total})!`, 'success');
+        }
+      } catch (err) { }
     };
 
     pollBackendOrders();
-    const interval = setInterval(pollBackendOrders, 3000);
+    const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
+    const apiBase = (import.meta as any).env?.VITE_API_URL || 'http://localhost:4000/api/v1';
+    const wsBase = apiBase.replace(/\/api\/v1\/?$/, '');
+    const socket = token
+      ? io(`${wsBase}/orders`, { auth: { token }, transports: ['websocket', 'polling'] })
+      : null;
+    if (socket) {
+      socket.on('order:placed', () => { pollBackendOrders(); });
+      socket.on('order:status_updated', () => { pollBackendOrders(); });
+    }
+    const interval = setInterval(() => {
+      if (!document.hidden) pollBackendOrders();
+    }, 30_000);
     return () => {
       isCancelled = true;
       clearInterval(interval);
+      socket?.disconnect();
     };
   }, [restaurant.id]);
 
@@ -680,6 +814,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     saveDocumentsToStorage(restaurant.id || initialRestaurantDetails.id || 'default', updated);
     setRestaurant(prev => ({ ...prev, regStatus: 'UNDER_REVIEW' }));
 
+    // Sync uploaded documents to unified backend for Admin inspection
+    try {
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const restId = restaurant.id || initialRestaurantDetails.id || 'res-default';
+      let token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
+      if (!token && restaurant.restaurantName) {
+        await restaurantApiBridge.registerRestaurant({ ...restaurant, id: restId });
+        token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
+      }
+      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+      await fetch(`${apiBase}/restaurants/${encodeURIComponent(restId)}/documents`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          restaurantName: restaurant.restaurantName,
+          documents: updated.map((d) => ({
+            id: d.id,
+            name: d.name,
+            category: d.category,
+            fileName: d.fileName,
+            status: d.status,
+            uploadedAt: d.uploadedAt,
+            fileSize: d.fileSize,
+            previewUrl: d.previewUrl,
+            mimeType: d.mimeType,
+            files: Array.isArray(d.files)
+              ? d.files.map((f) => ({ name: f.name, url: f.url, mimeType: f.mimeType, size: f.size, label: f.label }))
+              : undefined,
+          })),
+        }),
+      }).catch(() => { });
+    } catch { }
+
     const client = getSupabaseClient();
     if (client && isSupabaseConfigured() && restaurant.id) {
       try {
@@ -709,6 +879,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     }
 
+    try {
+      window.localStorage.removeItem('feedo_rest_auth_view');
+    } catch {}
     showToast('Documents submitted for FEEDO verification', 'success');
     setCurrentScreen('verification_status');
     return true;
@@ -862,8 +1035,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (restaurant.newOrderSound) soundEffects.playAcceptTone();
     showToast(`Order #${orderId} accepted. Start preparing!`, 'success');
 
+    await restaurantApiBridge.updateOrderStatus(orderId, 'CONFIRMED');
     await orderService.updateOrderStatus(orderId, restaurant.id || '', 'ACCEPTED');
   };
+
+  const [pendingRejectOrderId, setPendingRejectOrderId] = useState<string | null>(null);
+  const requestRejectOrder = (orderId: string) => setPendingRejectOrderId(orderId);
+  const cancelRejectOrder = () => setPendingRejectOrderId(null);
 
   const rejectOrder = async (orderId: string, reason: string) => {
     orderSoundService.stopAlert();
@@ -891,6 +1069,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Order #${orderId} rejected: ${reason}`, 'warning');
     addNotification('Order Rejected', `Order #${orderId} rejected (${reason})`, 'ALERT');
 
+    await restaurantApiBridge.updateOrderStatus(orderId, 'REJECTED', reason);
     await orderService.updateOrderStatus(orderId, restaurant.id || '', 'REJECTED', undefined, reason);
   };
 
@@ -915,6 +1094,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (restaurant.newOrderSound) soundEffects.playAcceptTone();
     showToast(`Order #${orderId} is now PREPARING`, 'info');
 
+    await restaurantApiBridge.updateOrderStatus(orderId, 'PREPARING');
     await orderService.updateOrderStatus(orderId, restaurant.id || '', 'PREPARING');
 
     // Auto simulate rider assignment after 4 seconds in demo mode
@@ -984,6 +1164,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Order #${orderId} marked FOOD READY! Waiting for pickup.`, 'success');
     addNotification('Food Ready for Pickup', `Order #${orderId} is packed & ready`, 'ORDER');
 
+    await restaurantApiBridge.updateOrderStatus(orderId, 'READY_FOR_PICKUP');
     await orderService.updateOrderStatus(orderId, restaurant.id || '', 'READY_FOR_PICKUP');
   };
 
@@ -1050,8 +1231,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
 
     // Dispatch background sync to backend & Edge functions
-    deliveryService.verifyPickupCode(orderId, cleanEntered, restaurant.id, cleanExpected).catch(() => {});
-    orderService.updateOrderStatus(orderId, restaurant.id || '', 'PICKED_UP', cleanEntered).catch(() => {});
+    deliveryService.verifyPickupCode(orderId, cleanEntered, restaurant.id, cleanExpected).catch(() => { });
+    restaurantApiBridge.updateOrderStatus(orderId, 'PICKED_UP').catch(() => { });
+    orderService.updateOrderStatus(orderId, restaurant.id || '', 'PICKED_UP', cleanEntered).catch(() => { });
 
     soundEffects.playSuccessHandoverTone();
     showToast(`✓ Pickup code verified for Order #${orderId}! Status updated to Picked Up.`, 'success');
@@ -1087,6 +1269,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     soundEffects.playSuccessHandoverTone();
     showToast(`Order #${orderId} Handover Complete!`, 'success');
 
+    await restaurantApiBridge.updateOrderStatus(orderId, 'PICKED_UP');
     await orderService.updateOrderStatus(orderId, restaurant.id || '', 'PICKED_UP', order?.pickupCode);
   };
 
@@ -1138,10 +1321,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // --- MENU ACTIONS ---
 
   const addMenuItem = async (item: Omit<MenuItem, 'id' | 'rating' | 'votes'>) => {
-    const res = await menuService.addMenuItem(restaurant.id || '', item);
+    const restId = restaurant.id || 'res-feedo-central';
+    const backendItem = await restaurantApiBridge.addMenuItem(restId, {
+      ...item,
+      restaurantName: restaurant.restaurantName,
+      address: restaurant.address,
+      city: restaurant.city,
+    });
+    const res = await menuService.addMenuItem(restId, item);
     if (res.success && res.data) {
-      setMenuItems(prev => [res.data!, ...prev]);
-      showToast(`"${res.data.name}" added to menu successfully`, 'success');
+      const created = backendItem?.id ? { ...res.data, id: backendItem.id } : res.data;
+      setMenuItems(prev => [created, ...prev]);
+      showToast(`"${created.name}" added to menu successfully`, 'success');
     } else {
       showToast(res.error?.message || 'Failed to add menu item', 'error');
     }
@@ -1167,6 +1358,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setMenuItems(prev => prev.map(it => it.id === id ? { ...it, isAvailable: nextState } : it));
     showToast(`"${item.name}" is now ${nextState ? 'IN STOCK' : 'OUT OF STOCK'}`, nextState ? 'success' : 'warning');
     await menuService.updateMenuItem(id, { isAvailable: nextState });
+    await restaurantApiBridge.toggleItemStock(restaurant.id || 'res-feedo-central', id, nextState);
   };
 
   const duplicateMenuItem = async (id: string) => {
@@ -1422,6 +1614,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         simulateNewIncomingOrder,
         acceptOrder,
         rejectOrder,
+        pendingRejectOrderId,
+        requestRejectOrder,
+        cancelRejectOrder,
         startPreparingOrder,
         markFoodReady,
         assignRider,

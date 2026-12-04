@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { restaurantApiBridge } from '../../services/apiBridge';
 import {
   CheckCircle2,
   Clock,
@@ -21,12 +22,41 @@ export const VerificationStatusScreen: React.FC = () => {
   const isRejected = status === 'REJECTED';
   const isApproved = status === 'APPROVED' || status === 'ACTIVE';
 
+  const checkLiveStatus = async (silent: boolean = false) => {
+    if (!restaurant.id || restaurant.id === 'a0000000-0000-0000-0000-000000000001') {
+      if (!silent) showToast('Status refreshed from FEEDO verification server.', 'info');
+      return;
+    }
+    let remote = await restaurantApiBridge.checkRestaurantStatus(restaurant.id);
+    if (!remote && restaurant.restaurantName) {
+      // Self-heal if initial registration happened while offline/unreachable
+      await restaurantApiBridge.registerRestaurant(restaurant);
+      remote = await restaurantApiBridge.checkRestaurantStatus(restaurant.id);
+    }
+    if (remote?.isApproved === true) {
+      simulateApproval();
+      return;
+    }
+    if (!silent) {
+      showToast('Verification still under review by FEEDO Admin.', 'info');
+    }
+  };
+
+  useEffect(() => {
+    if (status !== 'UNDER_REVIEW') return;
+    const interval = setInterval(() => {
+      checkLiveStatus(true);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [status, restaurant.id]);
+
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
+    try {
+      await checkLiveStatus(false);
+    } finally {
       setIsRefreshing(false);
-      showToast('Status refreshed from FEEDO verification server.', 'info');
-    }, 800);
+    }
   };
 
   const handleResubmit = () => {
@@ -210,27 +240,6 @@ export const VerificationStatusScreen: React.FC = () => {
                 <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                 <span>{isRefreshing ? 'Checking Status...' : 'Refresh Status'}</span>
               </button>
-
-              {isPrototypeMode && (
-                /* Prototype Fast-Forward Demo Simulator */
-                <div className="p-4 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl text-left space-y-2 mt-4">
-                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
-                    <Sparkles className="w-4 h-4 text-emerald-600" />
-                    <span>Prototype Review Shortcut:</span>
-                  </div>
-                  <p className="text-[11px] text-emerald-700">
-                    In production, manual document vetting takes 24 hours. For prototype testing, you can simulate instant FEEDO approval:
-                  </p>
-                  <button
-                    type="button"
-                    onClick={simulateApproval}
-                    className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Simulate Approval Now</span>
-                  </button>
-                </div>
-              )}
             </>
           )}
         </div>

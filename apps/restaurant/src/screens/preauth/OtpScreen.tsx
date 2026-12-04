@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, ShieldCheck, KeyRound, RefreshCw } from 'lucid
 import { soundEffects } from '../../utils/audio';
 
 export const OtpScreen: React.FC = () => {
-  const { setScreen, restaurant, showToast, isDemoMode } = useApp();
+  const { setScreen, restaurant, updateRestaurant, showToast, isDemoMode } = useApp();
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [timer, setTimer] = useState(30);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -90,6 +90,64 @@ export const OtpScreen: React.FC = () => {
       setLoginSuccess(true);
       soundEffects.playAcceptTone();
       showToast('Login successful! Redirecting to Dashboard...', 'success');
+
+      try {
+        const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+        const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+        const targetCategory = (restaurant as any).businessCategory || 'FOOD';
+        try {
+          const listRes = await fetch(`${apiBase}/restaurants?businessCategory=${encodeURIComponent(targetCategory)}`);
+          if (listRes.ok) {
+            const listJson = await listRes.json();
+            const list = Array.isArray(listJson) ? listJson : listJson?.data || [];
+            const exact =
+              list.find((r: any) => r.id === restaurant.id && (r.businessCategory || 'FOOD') === targetCategory) ||
+              list.find((r: any) => (r.businessCategory || 'FOOD') === targetCategory);
+            if (exact && exact.id) {
+              updateRestaurant({
+                id: exact.id,
+                restaurantName: exact.name,
+                businessCategory: exact.businessCategory || targetCategory,
+                address: exact.address || restaurant.address,
+                city: exact.city || restaurant.city,
+                cuisines: Array.isArray(exact.cuisineTypes) && exact.cuisineTypes.length > 0 ? exact.cuisineTypes : restaurant.cuisines,
+                logoUrl: exact.logoUrl || restaurant.logoUrl,
+                coverUrl: exact.bannerUrl || restaurant.coverUrl,
+              });
+            }
+          }
+        } catch {}
+        fetch(`${apiBase}/auth/otp/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone,
+            otp: otp.join(''),
+            role: 'RESTAURANT_OWNER',
+            fullName: restaurant.ownerName || restaurant.restaurantName,
+          }),
+        })
+          .then((r) => r.json())
+          .then((json) => {
+            const jwt = json?.data?.accessToken || json?.accessToken;
+            if (jwt && typeof window !== 'undefined') {
+              window.localStorage.setItem('feedo_restaurant_token', jwt);
+            }
+          })
+          .catch(() => {});
+        fetch(`${apiBase}/restaurants/login-event`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            restaurantId: restaurant.id,
+            restaurantName: restaurant.restaurantName,
+            ownerName: restaurant.ownerName,
+            email: restaurant.ownerEmail,
+            phone,
+            loginMethod: 'OTP',
+          }),
+        }).catch(() => {});
+      } catch {}
 
       // Navigate to existing FEEDO Restaurant Partner dashboard
       setTimeout(() => {

@@ -14,7 +14,11 @@ import { DeliveryModule } from './modules/delivery/delivery.module';
 import { HealthModule } from './modules/health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { SettingsModule } from './modules/settings/settings.module';
+import { CoinsModule } from './modules/coins/coins.module';
+import { MapsModule } from './modules/maps/maps.module';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
+import { RateLimitMiddleware } from './common/middleware/rate-limit.middleware';
 
 @Module({
   imports: [
@@ -33,10 +37,13 @@ import { CorrelationIdMiddleware } from './common/middleware/correlation-id.midd
     HealthModule,
     AdminModule,
     NotificationsModule,
+    SettingsModule,
+    CoinsModule,
+    MapsModule,
   ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(CorrelationIdMiddleware).forRoutes('*');
+    consumer.apply(CorrelationIdMiddleware, RateLimitMiddleware).forRoutes('*');
   }
 }

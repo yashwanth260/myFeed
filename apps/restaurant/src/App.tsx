@@ -12,6 +12,7 @@ import { PermissionReminderDialog } from './components/common/PermissionReminder
 // Modals
 import { IncomingOrderModal } from './screens/main/IncomingOrderModal';
 import { OrderDetailModal } from './screens/main/OrderDetailModal';
+import { RejectOrderModal } from './screens/main/RejectOrderModal';
 
 // Pre-auth screens
 import { SplashScreen } from './screens/preauth/SplashScreen';
@@ -194,6 +195,7 @@ const MainAppContent: React.FC = () => {
       <ToastContainer />
       <IncomingOrderModal />
       <OrderDetailModal />
+      <RejectOrderModal />
       <NotificationsDrawer />
       <OfflineModal />
       <SignOutConfirmModal />

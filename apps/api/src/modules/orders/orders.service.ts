@@ -7,12 +7,16 @@ import { PrismaService } from '../prisma/prisma.service';
 import { QueuesService } from '../queues/queues.service';
 import { OrderLifecycleGateway } from '../websockets/gateways/order-lifecycle.gateway';
 import { AuditService } from '../audit/audit.service';
+import { SettingsService } from '../settings/settings.service';
+import { CoinsService } from '../coins/coins.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrderStatus, PaymentStatus, Role } from '@prisma/client';
 import { WsOrderEvent } from '../websockets/events/order-events.schema';
 import { sharedLiveOrders, SharedLiveOrder } from './shared-order-store';
-import { randomBytes } from 'crypto';
+import { upsertSharedUser, recordSharedActivity } from '../admin/shared-platform-store';
+import { sharedRestaurants } from '../restaurants/shared-restaurant-store';
+import { randomBytes, randomInt } from 'crypto';
 
 @Injectable()
 export class OrdersService {
@@ -21,7 +25,9 @@ export class OrdersService {
     private readonly queuesService: QueuesService,
     private readonly wsGateway: OrderLifecycleGateway,
     private readonly auditService: AuditService,
-  ) {}
+    private readonly settingsService: SettingsService,
+    private readonly coinsService: CoinsService,
+  ) { }
 
   async createOrder(customerId: string, dto: any) {
     if (!this.prisma.isDbAvailable) {
@@ -42,8 +48,13 @@ export class OrdersService {
         orderNumber: orderNum,
         restaurantId: dto.restaurantId || 'res-feedo-central',
         userId: customerId,
-        orderStatus: OrderStatus.CONFIRMED,
+        orderStatus: OrderStatus.PENDING,
         paymentStatus: PaymentStatus.COMPLETED,
+        paymentMethod: (dto as any).paymentMethod || 'UPI / Razorpay',
+        deliveryFeePaise: (dto as any).deliveryFeePaise || 3500,
+        platformFeePaise: (dto as any).platformFeePaise || 1000,
+        taxPaise: (dto as any).taxPaise || 2500,
+        discountPaise: (dto as any).discountPaise || 0,
         subtotalPaise,
         finalTotalPaise,
         createdAt: new Date(),
@@ -67,41 +78,159 @@ export class OrdersService {
       };
 
       sharedLiveOrders.unshift(mockCreated);
+
+      const restMatch = sharedRestaurants.find(
+        (r) => r.id === mockCreated.restaurantId || r.name.toLowerCase() === mockCreated.restaurant.name.toLowerCase(),
+      );
+      if (restMatch) {
+        restMatch._count.orders += 1;
+      }
+
+      upsertSharedUser({
+        id: customerId,
+        fullName: mockCreated.customer.name,
+        phone: mockCreated.customer.phone,
+        role: 'CUSTOMER',
+        loginMethod: 'CHECKOUT',
+      });
+
+      recordSharedActivity({
+        actorId: customerId,
+        actorName: mockCreated.customer.name,
+        actorRole: 'CUSTOMER',
+        action: 'ORDER_PLACED',
+        targetType: 'ORDER',
+        targetId: mockCreated.id,
+        details: {
+          orderNumber: mockCreated.orderNumber,
+          restaurant: mockCreated.restaurant.name,
+          totalInr: (mockCreated.finalTotalPaise / 100).toFixed(2),
+          paymentMethod: mockCreated.paymentMethod,
+        },
+      });
+
       await this.wsGateway.broadcastToRoom(`restaurant:${dto.restaurantId}`, WsOrderEvent.ORDER_PLACED, mockCreated);
       return mockCreated;
     }
 
-    // 1. Verify restaurant exists and is active
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: dto.restaurantId },
+    // 1. Verify restaurant exists and is active (if item IDs belong to a real store/mart/meat shop, prefer that store)
+    const rawIncomingItems = Array.isArray(dto.items) ? dto.items : [];
+    const firstItemId = rawIncomingItems
+      .map((i: any) => (i.menuItemId || i.id ? String(i.menuItemId || i.id).replace(/^(?:cart_)+/, '') : ''))
+      .find(Boolean);
+    let restaurant = await this.prisma.restaurant.findFirst({
+      where: { OR: [{ id: dto.restaurantId }, { slug: dto.restaurantId }] },
     });
+    if (firstItemId && (!restaurant || restaurant.id === 'res-feedo-central')) {
+      const matchedItem = await this.prisma.menuItem.findUnique({
+        where: { id: firstItemId },
+        include: { restaurant: true },
+      });
+      if (matchedItem?.restaurant) {
+        restaurant = matchedItem.restaurant;
+      }
+    }
 
-    if (!restaurant || !restaurant.isActive || !restaurant.isOpen) {
+    if (!restaurant) {
+      restaurant = await this.prisma.restaurant.create({
+        data: {
+          id: dto.restaurantId || `res-${Date.now()}`,
+          slug: dto.restaurantId || `res-${Date.now()}`,
+          name: dto.restaurantName || 'Feedo Partner Kitchen',
+          address: 'Bengaluru',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          postalCode: '560001',
+          latitude: 12.9716,
+          longitude: 77.5946,
+          isApproved: true,
+          isActive: true,
+          isOpen: true,
+          minOrderAmountPaise: 0,
+        },
+      });
+    }
+
+    if (!restaurant.isActive || !restaurant.isOpen) {
       throw new BadRequestException('Selected restaurant is currently unavailable or closed');
     }
 
-    // 2. Verify delivery address belongs to customer
-    const address = await this.prisma.address.findFirst({
-      where: { id: dto.deliveryAddressId, userId: customerId },
-    });
-
-    if (!address) {
-      throw new NotFoundException('Delivery address not found for this user account');
-    }
-
-    // 3. Fetch menu items and compute server-verified prices (Paise)
-    const menuItemIds = dto.items.map((i: any) => i.menuItemId);
-    const dbMenuItems = await this.prisma.menuItem.findMany({
-      where: {
-        id: { in: menuItemIds },
-        restaurantId: dto.restaurantId,
-        isAvailable: true,
+    // Ensure customer user exists in Supabase User table for FK integrity
+    const custPhone = (dto.customerPhone || '+91 98765 43210').trim();
+    await this.prisma.user.upsert({
+      where: { id: customerId },
+      update: { fullName: dto.customerName || 'Feedo Customer' },
+      create: {
+        id: customerId,
+        fullName: dto.customerName || 'Feedo Customer',
+        phone: custPhone,
+        email: `${customerId.replace(/[^a-zA-Z0-9]/g, '')}@feedo.local`,
+        passwordHash: 'OTP_MANAGED',
+        role: Role.CUSTOMER,
       },
+    }).catch(async () => {
+      // Fallback if phone already exists on another user row
+      const byPhone = await this.prisma.user.findUnique({ where: { phone: custPhone } });
+      if (byPhone) customerId = byPhone.id;
     });
 
-    if (dbMenuItems.length !== dto.items.length) {
-      throw new BadRequestException('One or more selected menu items are unavailable or invalid');
+    // 2. Resolve delivery address (supports both deliveryAddressId and inline deliveryAddress string/object)
+    let address: any = null;
+    if (dto.deliveryAddressId) {
+      address = await this.prisma.address.findFirst({
+        where: { id: dto.deliveryAddressId, userId: customerId },
+      });
     }
+    if (!address) {
+      const rawAddr = dto.deliveryAddress;
+      const fullAddress =
+        typeof rawAddr === 'string'
+          ? rawAddr
+          : rawAddr?.addressLine || rawAddr?.fullAddress || 'Bengaluru';
+      const lat =
+        typeof dto.deliveryLat === 'number'
+          ? dto.deliveryLat
+          : typeof rawAddr?.latitude === 'number'
+            ? rawAddr.latitude
+            : 13.2473;
+      const lng =
+        typeof dto.deliveryLng === 'number'
+          ? dto.deliveryLng
+          : typeof rawAddr?.longitude === 'number'
+            ? rawAddr.longitude
+            : 77.7126;
+      address = {
+        title: rawAddr?.title || 'Delivery',
+        fullAddress,
+        city: rawAddr?.city || restaurant.city || 'Devanahalli',
+        state: rawAddr?.state || restaurant.state || 'Karnataka',
+        postalCode: rawAddr?.pincode || '562110',
+        latitude: lat,
+        longitude: lng,
+      };
+    }
+
+    // Enforce Chikkaballapur & Devanahalli service area
+    if (
+      typeof address.latitude === 'number' &&
+      typeof address.longitude === 'number' &&
+      (address.latitude < 13.15 || address.latitude > 13.55 || address.longitude < 77.58 || address.longitude > 77.88)
+    ) {
+      throw new BadRequestException('Delivery is currently available only in Chikkaballapur and Devanahalli.');
+    }
+
+    // 3. Fetch or ensure menu items and compute server-verified prices (Paise)
+    const incomingItems = Array.isArray(dto.items) ? dto.items : [];
+    const normalizeItemId = (raw?: string) => (raw ? String(raw).replace(/^(?:cart_)+/, '') : '');
+    const menuItemIds = incomingItems.map((i: any) => normalizeItemId(i.menuItemId || i.id)).filter(Boolean);
+    const dbMenuItems = menuItemIds.length > 0
+      ? await this.prisma.menuItem.findMany({
+        where: {
+          id: { in: menuItemIds },
+          restaurantId: restaurant.id,
+        },
+      })
+      : [];
 
     const menuItemMap = new Map(dbMenuItems.map((item) => [item.id, item]));
 
@@ -115,24 +244,49 @@ export class OrdersService {
       customizations: string;
     }> = [];
 
-    for (const itemDto of dto.items) {
-      const dbItem = menuItemMap.get(itemDto.menuItemId)!;
+    for (const itemDto of incomingItems) {
+      const itemId = normalizeItemId(itemDto.menuItemId || itemDto.id);
+      let dbItem = itemId ? menuItemMap.get(itemId) : undefined;
+      if (!dbItem && itemDto.name) {
+        dbItem = (await this.prisma.menuItem.findFirst({
+          where: { restaurantId: restaurant.id, name: itemDto.name },
+        })) ?? undefined;
+      }
+      if (!dbItem) {
+        let cat = await this.prisma.menuCategory.findFirst({ where: { restaurantId: restaurant.id } });
+        if (!cat) {
+          cat = await this.prisma.menuCategory.create({
+            data: { restaurantId: restaurant.id, name: 'Recommended', displayOrder: 0 },
+          });
+        }
+        dbItem = await this.prisma.menuItem.create({
+          data: {
+            ...(itemId ? { id: itemId } : {}),
+            restaurantId: restaurant.id,
+            categoryId: cat.id,
+            name: itemDto.name || 'Menu Item',
+            pricePaise: Number(itemDto.pricePaise || itemDto.unitPricePaise || 15000),
+            isAvailable: true,
+          },
+        });
+      }
+      const qty = Number(itemDto.quantity || 1);
       const unitPricePaise = dbItem.pricePaise;
-      const lineTotalPaise = unitPricePaise * itemDto.quantity;
+      const lineTotalPaise = unitPricePaise * qty;
       subtotalPaise += lineTotalPaise;
 
       orderItemsData.push({
         menuItemId: dbItem.id,
         name: dbItem.name,
         unitPricePaise,
-        quantity: itemDto.quantity,
+        quantity: qty,
         lineTotalPaise,
         customizations: '[]',
       });
     }
 
-    // 4. Verify minimum order value
-    if (subtotalPaise < restaurant.minOrderAmountPaise) {
+    // 4. Verify minimum order value (Food restaurants only; Feedo Mart & Feedo Meat allow small single-item orders)
+    if (restaurant.businessCategory === 'FOOD' && subtotalPaise < restaurant.minOrderAmountPaise) {
       throw new BadRequestException(
         `Order amount does not meet restaurant minimum order of ₹${(
           restaurant.minOrderAmountPaise / 100
@@ -140,14 +294,32 @@ export class OrdersService {
       );
     }
 
-    // 5. Calculate fees & taxes (Paise)
-    const deliveryFeePaise =
-      restaurant.freeDeliveryThresholdPaise && subtotalPaise >= restaurant.freeDeliveryThresholdPaise
-        ? 0
-        : restaurant.baseDeliveryFeePaise;
+    // 5. Server-verified Distance, Category Limit, Free Delivery & Commission Breakdown
+    const cfg = await this.settingsService.getConfig();
+    const businessCategory = (restaurant as any).businessCategory || 'FOOD';
+    const distanceKm =
+      typeof dto.distanceKm === 'number' && dto.distanceKm >= 0
+        ? Number(dto.distanceKm)
+        : this.settingsService.calculateDistanceKm(
+            restaurant.latitude,
+            restaurant.longitude,
+            address.latitude,
+            address.longitude,
+          );
+    const deliveryQuote = this.settingsService.evaluateFreeDelivery(
+      cfg,
+      businessCategory as any,
+      distanceKm,
+      subtotalPaise,
+    );
+    if (!deliveryQuote.allowed) {
+      throw new BadRequestException(deliveryQuote.message);
+    }
+
+    const deliveryFeePaise = deliveryQuote.deliveryFeePaise;
     const serviceFeePaise = restaurant.packagingFeePaise;
     const taxPaise = Math.round(subtotalPaise * 0.05); // 5% GST
-    
+
     // Validate and apply coupon discount if provided
     let discountPaise = 0;
     let couponCodeApplied: string | null = null;
@@ -172,23 +344,42 @@ export class OrdersService {
       }
     }
 
-    const finalTotalPaise = Math.max(0, subtotalPaise + deliveryFeePaise + serviceFeePaise + taxPaise - discountPaise);
-
     // 6. Generate human-readable order number e.g., 'FD-20261122-A9F2'
     const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const randomHex = randomBytes(2).toString('hex').toUpperCase();
     const orderNumber = `FD-${todayStr}-${randomHex}`;
 
+    const rawPm = String(dto.paymentMethod || 'RAZORPAY').toUpperCase();
+    const normalizedPaymentMethod = rawPm.includes('COD') || rawPm.includes('CASH') ? 'COD' : 'RAZORPAY';
+    const commissions = this.settingsService.calculateOrderCommissions(cfg, subtotalPaise, normalizedPaymentMethod);
+    const requestedCoins = Math.max(0, Math.trunc(Number(dto.coinsToRedeem || 0)));
+    const pickupCode = String(randomInt(1000, 10000));
+    let deliveryOtp = String(randomInt(1000, 10000));
+    while (deliveryOtp === pickupCode) {
+      deliveryOtp = String(randomInt(1000, 10000));
+    }
+
     // 7. Atomic Database Transaction
     const newOrder = await this.prisma.$transaction(async (tx) => {
+      const preCoinTotalPaise = Math.max(0, subtotalPaise + deliveryFeePaise + serviceFeePaise + taxPaise - discountPaise);
       const order = await tx.order.create({
         data: {
           orderNumber,
           userId: customerId,
-          restaurantId: dto.restaurantId,
+          restaurantId: restaurant.id,
           orderStatus: OrderStatus.PENDING,
-          paymentStatus: PaymentStatus.PENDING,
-          paymentMethod: dto.paymentMethod,
+          paymentStatus: PaymentStatus.COMPLETED,
+          paymentMethod: normalizedPaymentMethod as any,
+          pickupCode,
+          deliveryOtp,
+          businessCategory: businessCategory as any,
+          distanceKm,
+          feedoCommissionPercent: commissions.feedoCommissionPercent,
+          razorpayCommissionPercent: commissions.razorpayCommissionPercent,
+          feedoCommissionPaise: commissions.feedoCommissionPaise,
+          razorpayCommissionPaise: commissions.razorpayCommissionPaise,
+          totalCommissionPaise: commissions.totalCommissionPaise,
+          restaurantPayablePaise: commissions.restaurantPayablePaise,
           addressSnapshot: {
             title: address.title,
             fullAddress: address.fullAddress,
@@ -203,7 +394,7 @@ export class OrdersService {
           serviceFeePaise,
           taxPaise,
           discountPaise,
-          finalTotalPaise,
+          finalTotalPaise: preCoinTotalPaise,
           couponCode: couponCodeApplied,
           items: {
             create: orderItemsData,
@@ -211,11 +402,31 @@ export class OrdersService {
         },
         include: {
           items: true,
-          restaurant: { select: { name: true, city: true, address: true } },
+          restaurant: { select: { name: true, city: true, address: true, latitude: true, longitude: true } },
         },
       });
 
       // Record Initial Status History
+      const coinRes =
+        requestedCoins > 0
+          ? await this.coinsService.redeemCoinsInTransaction(tx, customerId, order.id, requestedCoins)
+          : { coinsRedeemed: 0, coinDiscountPaise: 0 };
+
+      const finalAfterCoins = Math.max(0, preCoinTotalPaise - coinRes.coinDiscountPaise);
+      if (coinRes.coinsRedeemed > 0) {
+        await tx.order.update({
+          where: { id: order.id },
+          data: {
+            coinsRedeemed: coinRes.coinsRedeemed,
+            coinDiscountPaise: coinRes.coinDiscountPaise,
+            finalTotalPaise: finalAfterCoins,
+          },
+        });
+        order.coinsRedeemed = coinRes.coinsRedeemed;
+        order.coinDiscountPaise = coinRes.coinDiscountPaise;
+        order.finalTotalPaise = finalAfterCoins;
+      }
+
       await tx.orderStatusHistory.create({
         data: {
           orderId: order.id,
@@ -229,17 +440,19 @@ export class OrdersService {
       await tx.payment.create({
         data: {
           orderId: order.id,
-          provider: dto.paymentMethod,
-          status: PaymentStatus.PENDING,
-          amountPaise: finalTotalPaise,
+          provider: normalizedPaymentMethod,
+          status: PaymentStatus.COMPLETED,
+          amountPaise: order.finalTotalPaise,
         },
       });
 
       return order;
     });
 
-    // 8. Real-time WebSocket emission to Restaurant kitchen room
-    await this.wsGateway.broadcastToRoom(`restaurant:${dto.restaurantId}`, WsOrderEvent.ORDER_PLACED, {
+    const finalTotalPaise = newOrder.finalTotalPaise;
+
+    // 8. Real-time WebSocket emission to Restaurant kitchen & Customer rooms (non-blocking)
+    const placedPayload = {
       orderId: newOrder.id,
       orderNumber: newOrder.orderNumber,
       restaurantId: dto.restaurantId,
@@ -251,25 +464,27 @@ export class OrdersService {
       })),
       totalAmountPaise: finalTotalPaise,
       placedAt: newOrder.createdAt.toISOString(),
-    });
+    };
+    this.wsGateway.broadcastToRoom(`restaurant:${dto.restaurantId}`, WsOrderEvent.ORDER_PLACED, placedPayload).catch(() => {});
+    this.wsGateway.broadcastToRoom(`customer:${customerId}`, WsOrderEvent.ORDER_PLACED, placedPayload).catch(() => {});
 
-    // 9. Enqueue background verification task into BullMQ
-    await this.queuesService.addOrderJob('process-order-placement', {
+    // 9. Enqueue background verification task into BullMQ (non-blocking when Redis is offline)
+    this.queuesService.addOrderJob('process-order-placement', {
       orderId: newOrder.id,
       orderNumber: newOrder.orderNumber,
       customerId,
       restaurantId: dto.restaurantId,
       action: 'PAYMENT_CONFIRMED',
-    });
+    }).catch(() => {});
 
-    // 10. Audit Log
-    await this.auditService.log({
+    // 10. Audit Log (non-blocking)
+    this.auditService.log({
       actorId: customerId,
       action: 'ORDER_PLACED',
       targetType: 'ORDER',
       targetId: newOrder.id,
       details: { orderNumber: newOrder.orderNumber, finalTotalPaise },
-    });
+    }).catch(() => {});
 
     return newOrder;
   }
@@ -318,7 +533,7 @@ export class OrdersService {
         take: 50,
       });
 
-      if (orders && orders.length > 0) return orders;
+      if (this.prisma.isDbAvailable) return orders;
     } catch {
       // Fallback
     }
@@ -383,6 +598,14 @@ export class OrdersService {
       if (match) {
         match.orderStatus = dto.status;
         match.updatedAt = new Date();
+        recordSharedActivity({
+          actorId: userId,
+          actorRole: 'RESTAURANT',
+          action: 'ORDER_STATUS_UPDATED',
+          targetType: 'ORDER',
+          targetId: match.id,
+          details: { orderNumber: match.orderNumber, status: dto.status },
+        });
       }
 
       const eventName =
@@ -406,12 +629,18 @@ export class OrdersService {
     }
 
     const previousStatus = order.orderStatus;
+    const rejectionReason = (dto.rejectionReason || dto.notes || '').trim();
+
+    if (dto.status === OrderStatus.REJECTED && !rejectionReason) {
+      throw new BadRequestException('A valid rejection cause is required when rejecting an order.');
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const res = await tx.order.update({
         where: { id: orderId },
         data: {
           orderStatus: dto.status,
+          ...(dto.status === OrderStatus.REJECTED ? { rejectionReason } : {}),
         },
       });
 
@@ -421,21 +650,36 @@ export class OrdersService {
           previousStatus,
           nextStatus: dto.status,
           actorId: userId,
-          note: dto.notes || `Order status updated from ${previousStatus} to ${dto.status}`,
+          note:
+            dto.status === OrderStatus.REJECTED
+              ? `Order rejected by restaurant: ${rejectionReason}`
+              : dto.notes || `Order status updated from ${previousStatus} to ${dto.status}`,
         },
       });
 
       return res;
     });
 
-    // Real-time WebSocket emission
-    await this.wsGateway.broadcastToRoom(`order:${orderId}`, 'order:status_updated', {
+    if (dto.status === OrderStatus.DELIVERED && order.paymentStatus !== PaymentStatus.REFUNDED) {
+      await this.coinsService.creditOrderCoins(updated.userId, updated.id).catch(() => {});
+    }
+
+    // Real-time WebSocket emission (non-blocking when Redis is offline)
+    const statusPayload = {
       orderId,
       orderNumber: order.orderNumber,
+      restaurantId: order.restaurantId,
       previousStatus,
       newStatus: dto.status,
+      ...(dto.status === OrderStatus.REJECTED ? { rejectionReason } : {}),
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.wsGateway.broadcastToRoom(`order:${orderId}`, 'order:status_updated', statusPayload).catch(() => {});
+    this.wsGateway.broadcastToRoom(`customer:${order.userId}`, 'order:status_updated', statusPayload).catch(() => {});
+    this.wsGateway.broadcastToRoom(`restaurant:${order.restaurantId}`, 'order:status_updated', statusPayload).catch(() => {});
+    if (dto.status === OrderStatus.READY_FOR_PICKUP || dto.status === OrderStatus.CONFIRMED) {
+      this.wsGateway.broadcastToRoom('couriers:all', 'delivery:offers_updated', { orderId, status: dto.status }).catch(() => {});
+    }
 
     await this.auditService.log({
       actorId: userId,

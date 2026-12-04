@@ -123,7 +123,23 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
     isAdminPortalOpen,
     setIsAdminPortalOpen,
   } = useAuth();
-  const [viewState, setViewState] = useState<'LOGIN' | 'OTP' | 'REGISTRATION' | 'STATUS_SCREEN'>('LOGIN');
+  const [viewState, setViewState] = useState<'LOGIN' | 'OTP' | 'REGISTRATION' | 'STATUS_SCREEN'>(() => {
+    try {
+      const saved = localStorage.getItem('feedo_delivery_auth_view');
+      if (saved === 'REGISTRATION') return 'REGISTRATION';
+    } catch {}
+    return 'LOGIN';
+  });
+
+  useEffect(() => {
+    try {
+      if (viewState === 'REGISTRATION') {
+        localStorage.setItem('feedo_delivery_auth_view', 'REGISTRATION');
+      } else {
+        localStorage.removeItem('feedo_delivery_auth_view');
+      }
+    } catch {}
+  }, [viewState]);
   const [phone, setPhone] = useState<string>('9999999999');
   const [otp, setOtp] = useState<string>('123456');
   const [error, setError] = useState<string>('');
@@ -322,8 +338,16 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
   if (viewState === 'REGISTRATION') {
     return (
       <PartnerRegistrationWizard
-        onBackToLogin={() => setViewState('LOGIN')}
+        onBackToLogin={() => {
+          localStorage.removeItem('feedo_delivery_auth_view');
+          localStorage.removeItem('feedo_delivery_reg_step');
+          localStorage.removeItem('feedo_delivery_reg_draft');
+          setViewState('LOGIN');
+        }}
         onCompletedRegistration={() => {
+          localStorage.removeItem('feedo_delivery_auth_view');
+          localStorage.removeItem('feedo_delivery_reg_step');
+          localStorage.removeItem('feedo_delivery_reg_draft');
           setBlockedStatus('UNDER_REVIEW');
           setViewState('STATUS_SCREEN');
         }}

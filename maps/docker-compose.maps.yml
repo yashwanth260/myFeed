@@ -1,0 +1,22 @@
+services:
+  osrm-backend:
+    image: ghcr.io/project-osrm/osrm-backend:latest
+    container_name: feedo-osrm
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data/osrm:/data
+    command: osrm-routed --algorithm mld /data/region.osrm
+    restart: unless-stopped
+
+  photon-geocoder:
+    image: rtuszik/photon-docker:latest
+    container_name: feedo-photon
+    ports:
+      - "2322:2322"
+    environment:
+      - UPDATE_STRATEGY=PARALLEL
+      - REGION=asia/india
+    volumes:
+      - ./data/photon:/photon/photon_data
+    restart: unless-stopped

@@ -7,6 +7,7 @@ import { LoginDto } from './dto/login.dto';
 import { envConfig } from '../../config/env.config';
 import { Role } from '@prisma/client';
 import { DEMO_USERS } from './demo-users';
+import { upsertSharedUser, recordSharedActivity } from '../admin/shared-platform-store';
 
 @Injectable()
 export class AuthService {
@@ -67,6 +68,23 @@ export class AuthService {
       // In-memory registration fallback when database is offline
       const mockId = `usr-${Date.now()}`;
       const role = dto.role || Role.CUSTOMER;
+      upsertSharedUser({
+        id: mockId,
+        fullName: dto.fullName,
+        email: emailNorm,
+        phone: dto.phone,
+        role,
+        loginMethod: 'PASSWORD',
+      });
+      recordSharedActivity({
+        actorId: mockId,
+        actorName: dto.fullName,
+        actorRole: role,
+        action: 'USER_REGISTERED',
+        targetType: 'USER',
+        targetId: mockId,
+        details: { email: emailNorm, phone: dto.phone, role },
+      });
       const tokens = this.generateTokens(mockId, emailNorm, role);
       return {
         user: {
@@ -85,9 +103,29 @@ export class AuthService {
   async login(dto: LoginDto) {
     const emailNorm = dto.email.trim().toLowerCase();
 
-    // 1. Instant check for demo accounts (instant login when DB is offline or in development)
-    const demoUser = DEMO_USERS.find((u) => u.email.toLowerCase() === emailNorm);
+    // 1. Instant check for demo accounts (non-production only)
+    const demoUser =
+      envConfig.nodeEnv !== 'production'
+        ? DEMO_USERS.find((u) => u.email.toLowerCase() === emailNorm)
+        : undefined;
     if (demoUser && (dto.password === 'Password@123' || dto.password === 'admin123')) {
+      upsertSharedUser({
+        id: demoUser.id,
+        fullName: demoUser.fullName,
+        email: demoUser.email,
+        phone: demoUser.phone,
+        role: demoUser.role,
+        loginMethod: 'PASSWORD',
+      });
+      recordSharedActivity({
+        actorId: demoUser.id,
+        actorName: demoUser.fullName,
+        actorRole: demoUser.role,
+        action: 'USER_LOGIN',
+        targetType: 'USER',
+        targetId: demoUser.id,
+        details: { email: demoUser.email, role: demoUser.role },
+      });
       const tokens = this.generateTokens(demoUser.id, demoUser.email, demoUser.role);
       return {
         user: {
@@ -110,7 +148,7 @@ export class AuthService {
         where: { email: emailNorm },
       });
       const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('DB_TIMEOUT')), 2500),
+        setTimeout(() => reject(new Error('DB_TIMEOUT')), 8000),
       );
       user = await Promise.race([dbPromise, timeoutPromise]);
     } catch (dbErr: any) {
@@ -148,6 +186,129 @@ export class AuthService {
     }
 
     throw new UnauthorizedException('Invalid email or password credentials');
+  }
+
+  async verifyOtpAndLogin(phone: string, requestedRole?: Role, fullName?: string) {
+    const cleanPhone = (phone || '+919876543210').trim();
+    const digits = cleanPhone.replace(/\D/g, '') || '9876543210';
+    const role = requestedRole || Role.CUSTOMER;
+    const fallbackEmail = `${digits}@feedo.local`;
+    const displayName = fullName || (role === Role.DELIVERY_PARTNER ? 'Delivery Partner' : role === Role.RESTAURANT_OWNER ? 'Restaurant Partner' : 'Feedo Customer');
+
+    if (this.prisma.isDbAvailable) {
+      try {
+        const user = await this.prisma.user.upsert({
+          where: { phone: cleanPhone },
+          update: {
+            ...(fullName ? { fullName } : {}),
+          },
+          create: {
+            fullName: displayName,
+            phone: cleanPhone,
+            email: fallbackEmail,
+            passwordHash: 'OTP_MANAGED',
+            role,
+          },
+          select: {
+            id: true,
+            email: true,
+            phone: true,
+            fullName: true,
+            role: true,
+          },
+        });
+        const tokens = this.generateTokens(user.id, user.email, user.role);
+        return { success: true, verified: true, user, ...tokens };
+      } catch {
+        // Fallback if email collision or DB issue
+      }
+    }
+
+    const shared = upsertSharedUser({
+      fullName: displayName,
+      email: fallbackEmail,
+      phone: cleanPhone,
+      role: role === Role.DELIVERY_PARTNER ? 'DELIVERY' : role === Role.RESTAURANT_OWNER ? 'RESTAURANT' : 'CUSTOMER',
+      loginMethod: 'OTP',
+    });
+    const tokens = this.generateTokens(shared.id, shared.email, role);
+    return {
+      success: true,
+      verified: true,
+      user: {
+        id: shared.id,
+        email: shared.email,
+        phone: shared.phone,
+        fullName: shared.fullName,
+        role,
+      },
+      ...tokens,
+    };
+  }
+
+  async registerCustomerProfile(dto: any) {
+    const cleanPhone = (dto.phone || '').trim();
+    const emailNorm = (dto.email || `${cleanPhone.replace(/\D/g, '')}@feedo.local`).trim().toLowerCase();
+    const fullName = (dto.fullName || dto.name || 'Feedo Customer').trim();
+
+    if (this.prisma.isDbAvailable) {
+      let user = await this.prisma.user.findFirst({
+        where: {
+          OR: [
+            ...(cleanPhone ? [{ phone: cleanPhone }] : []),
+            { email: emailNorm },
+          ],
+        },
+        select: { id: true, email: true, phone: true, fullName: true, role: true, createdAt: true },
+      });
+
+      if (user) {
+        user = await this.prisma.user.update({
+          where: { id: user.id },
+          data: { fullName },
+          select: { id: true, email: true, phone: true, fullName: true, role: true, createdAt: true },
+        });
+      } else {
+        user = await this.prisma.user.create({
+          data: {
+            fullName,
+            phone: cleanPhone,
+            email: emailNorm,
+            passwordHash: 'OTP_MANAGED',
+            role: Role.CUSTOMER,
+          },
+          select: { id: true, email: true, phone: true, fullName: true, role: true, createdAt: true },
+        });
+      }
+
+      if (dto.address) {
+        const a = dto.address;
+        const fullAddr = [a.flatNumber, a.buildingName, a.street, a.areaLocality, a.city, a.state, a.pincode]
+          .filter(Boolean)
+          .join(', ');
+        await this.prisma.address.create({
+          data: {
+            userId: user.id,
+            title: a.type || 'Home',
+            fullAddress: fullAddr || 'Bengaluru',
+            landmark: a.landmark || null,
+            city: a.city || 'Bengaluru',
+            state: a.state || 'Karnataka',
+            postalCode: String(a.pincode || '560001'),
+            latitude: a.latitude ?? 12.9716,
+            longitude: a.longitude ?? 77.5946,
+            isDefault: true,
+          },
+        }).catch(() => {});
+      }
+
+      const tokens = this.generateTokens(user.id, user.email, user.role);
+      return { success: true, user, ...tokens };
+    }
+
+    const shared = upsertSharedUser({ fullName, email: emailNorm, phone: cleanPhone, role: 'CUSTOMER', loginMethod: 'REGISTRATION' });
+    const tokens = this.generateTokens(shared.id, shared.email, Role.CUSTOMER);
+    return { success: true, user: shared, ...tokens };
   }
 
   private generateTokens(userId: string, email: string, role: string) {

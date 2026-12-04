@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { OpeningHour } from '../../types/restaurant';
+import { restaurantApiBridge } from '../../services/apiBridge';
 import {
   CheckCircle2,
   Clock,
@@ -18,18 +19,81 @@ export const RestaurantSetupScreen: React.FC = () => {
 
   const [hours, setHours] = useState<OpeningHour[]>(restaurant.openingHours);
   const [description, setDescription] = useState(restaurant.description);
+  const [coverUrl, setCoverUrl] = useState(restaurant.coverUrl);
+  const [logoUrl, setLogoUrl] = useState(restaurant.logoUrl);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImagePick = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'cover' | 'logo',
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Please choose an image smaller than 5 MB', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (!dataUrl) return;
+      if (target === 'cover') {
+        setCoverUrl(dataUrl);
+        updateRestaurant({ coverUrl: dataUrl });
+        showToast('Cover photo updated!', 'success');
+      } else {
+        setLogoUrl(dataUrl);
+        updateRestaurant({ logoUrl: dataUrl });
+        showToast('Store logo / profile photo updated!', 'success');
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const TIME_SLOTS = [
+    '06:00 AM', '06:30 AM', '07:00 AM', '07:30 AM', '08:00 AM', '08:30 AM',
+    '09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM',
+    '12:00 PM', '12:30 PM', '01:00 PM', '01:30 PM', '02:00 PM', '02:30 PM',
+    '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM', '05:00 PM', '05:30 PM',
+    '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM', '08:00 PM', '08:30 PM',
+    '09:00 PM', '09:30 PM', '10:00 PM', '10:30 PM', '11:00 PM', '11:30 PM',
+    '12:00 AM',
+  ];
 
   const toggleDay = (dayIndex: number) => {
     const updated = [...hours];
-    updated[dayIndex].isOpen = !updated[dayIndex].isOpen;
+    updated[dayIndex] = { ...updated[dayIndex], isOpen: !updated[dayIndex].isOpen };
     setHours(updated);
   };
 
-  const handleFinish = () => {
+  const updateDayTime = (dayIndex: number, field: 'openTime' | 'closeTime', value: string) => {
+    const updated = [...hours];
+    updated[dayIndex] = { ...updated[dayIndex], [field]: value };
+    setHours(updated);
+  };
+
+  const applyMondayToAll = () => {
+    const mon = hours[0];
+    if (!mon) return;
+    setHours(hours.map((h) => ({ ...h, openTime: mon.openTime, closeTime: mon.closeTime, isOpen: mon.isOpen })));
+    showToast('Applied Monday hours to all days', 'success');
+  };
+
+  const handleFinish = async () => {
     updateRestaurant({
       openingHours: hours,
       description,
+      coverUrl,
+      logoUrl,
       isOnline: true,
+    });
+    await restaurantApiBridge.registerRestaurant({
+      ...restaurant,
+      description,
+      coverUrl,
+      logoUrl,
     });
     completeSetup();
   };
@@ -68,36 +132,67 @@ export const RestaurantSetupScreen: React.FC = () => {
             </h3>
 
             {/* Cover photo preview */}
+            <input
+              ref={coverInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => handleImagePick(e, 'cover')}
+              className="hidden"
+            />
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => handleImagePick(e, 'logo')}
+              className="hidden"
+            />
+
             <div className="relative h-40 w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 group">
               <img
-                src={restaurant.coverUrl}
+                src={coverUrl}
                 alt="Cover"
                 className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                <button
-                  type="button"
-                  onClick={() => showToast('Cover photo updated', 'success')}
-                  className="px-3 py-1.5 bg-white text-slate-800 text-xs font-bold rounded-xl shadow flex items-center gap-1.5"
-                >
-                  <Camera className="w-3.5 h-3.5" />
-                  Change Cover Photo
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => coverInputRef.current?.click()}
+                className="absolute top-3 right-3 px-3 py-1.5 bg-white/95 hover:bg-white text-slate-800 text-xs font-bold rounded-xl shadow flex items-center gap-1.5 cursor-pointer border border-slate-200"
+              >
+                <Camera className="w-3.5 h-3.5 text-feedo-600" />
+                <span>Upload Cover Photo</span>
+              </button>
             </div>
 
             {/* Logo + Basic details */}
             <div className="flex items-start gap-4">
-              <div className="relative w-18 h-18 rounded-2xl overflow-hidden border-2 border-white shadow-md -mt-10 bg-white shrink-0">
+              <div className="relative w-20 h-20 rounded-2xl overflow-hidden border-2 border-white shadow-md -mt-10 bg-white shrink-0 group">
                 <img
-                  src={restaurant.logoUrl}
+                  src={logoUrl}
                   alt="Logo"
                   className="w-full h-full object-cover"
                 />
+                <button
+                  type="button"
+                  onClick={() => logoInputRef.current?.click()}
+                  title="Upload Store Photo"
+                  className="absolute bottom-1 right-1 w-7 h-7 rounded-lg bg-slate-900/85 hover:bg-slate-900 text-white flex items-center justify-center shadow cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <div className="flex-1">
-                <h4 className="text-base font-bold text-slate-900">{restaurant.restaurantName}</h4>
-                <p className="text-xs text-slate-500">{restaurant.cuisines.join(', ')} • {restaurant.city}</p>
+              <div className="flex-1 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-base font-bold text-slate-900">{restaurant.restaurantName}</h4>
+                  <p className="text-xs text-slate-500">{restaurant.cuisines.join(', ')} • {restaurant.city}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => logoInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer border border-slate-200"
+                >
+                  <Image className="w-3.5 h-3.5 text-feedo-600" />
+                  <span>Upload Logo / Photo</span>
+                </button>
               </div>
             </div>
 
@@ -116,25 +211,54 @@ export const RestaurantSetupScreen: React.FC = () => {
 
           {/* SECTION 2: OPENING HOURS */}
           <div className="space-y-4 pt-6 border-t border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-feedo-500" />
-              <span>2. Weekly Opening Hours</span>
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Clock className="w-4 h-4 text-feedo-500" />
+                <span>2. Weekly Opening Hours</span>
+              </h3>
+              <button
+                type="button"
+                onClick={applyMondayToAll}
+                className="text-[11px] font-bold text-feedo-600 hover:text-feedo-700 bg-feedo-50 hover:bg-feedo-100 border border-feedo-200 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
+              >
+                Copy Monday to All
+              </button>
+            </div>
 
             <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 divide-y divide-slate-200/80">
               {hours.map((hour, idx) => (
-                <div key={hour.day} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
-                  <div className="w-28">
+                <div key={hour.day} className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2">
+                  <div className="w-24 sm:w-28">
                     <span className="text-xs font-bold text-slate-800">{hour.day}</span>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 text-xs">
                     {hour.isOpen ? (
-                      <span className="font-mono text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
-                        {hour.openTime} — {hour.closeTime}
-                      </span>
+                      <>
+                        <select
+                          value={TIME_SLOTS.includes(hour.openTime) ? hour.openTime : '11:00 AM'}
+                          onChange={(e) => updateDayTime(idx, 'openTime', e.target.value)}
+                          aria-label={`${hour.day} opening time`}
+                          className="font-mono text-slate-700 bg-white px-2 py-1 rounded-lg border border-slate-200 focus:border-feedo-500 focus:outline-hidden cursor-pointer"
+                        >
+                          {TIME_SLOTS.map((t) => (
+                            <option key={`open-${hour.day}-${t}`} value={t}>{t}</option>
+                          ))}
+                        </select>
+                        <span className="text-slate-400 font-bold">—</span>
+                        <select
+                          value={TIME_SLOTS.includes(hour.closeTime) ? hour.closeTime : '11:00 PM'}
+                          onChange={(e) => updateDayTime(idx, 'closeTime', e.target.value)}
+                          aria-label={`${hour.day} closing time`}
+                          className="font-mono text-slate-700 bg-white px-2 py-1 rounded-lg border border-slate-200 focus:border-feedo-500 focus:outline-hidden cursor-pointer"
+                        >
+                          {TIME_SLOTS.map((t) => (
+                            <option key={`close-${hour.day}-${t}`} value={t}>{t}</option>
+                          ))}
+                        </select>
+                      </>
                     ) : (
-                      <span className="text-slate-400 italic">Closed all day</span>
+                      <span className="text-slate-400 italic px-2">Closed all day</span>
                     )}
                   </div>
 

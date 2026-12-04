@@ -107,6 +107,7 @@ export interface Order {
   rejectionReason?: string;
   pickupCode: string; // e.g. "7284"
   createdAt: string;
+  createdAtTimestamp?: number;
   acceptedAt?: string;
   prepMinutes: number;
   prepStartedAt?: string;

@@ -1,0 +1,10 @@
+{
+  "appId": "com.feedo.customer",
+  "appName": "Feedo",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}

@@ -129,8 +129,12 @@ export const PermissionsScreen: React.FC = () => {
       const res = await permissionService.requestPermission(step.key);
       setCurrentStatus(res.status);
 
-      if (res.success && res.status === 'granted') {
-        showToast(`✓ ${step.title} granted!`, 'success');
+      if ((res.success && res.status === 'granted') || res.status === 'unsupported') {
+        if (res.status === 'unsupported') {
+          showToast(`${step.title}: continuing with in-app fallback.`, 'info');
+        } else {
+          showToast(`✓ ${step.title} granted!`, 'success');
+        }
         permissionService.syncToSupabase(restaurant?.id);
 
         // Smooth transition to next permission screen after brief confirmation
@@ -322,6 +326,18 @@ export const PermissionsScreen: React.FC = () => {
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>{isRequesting ? 'Requesting Permission...' : step.allowButtonText}</span>
+              </button>
+            )}
+
+            {!isGranted && (
+              <button
+                type="button"
+                id={`btn-skip-${step.key}`}
+                onClick={handleProceedToNext}
+                className="w-full py-2.5 px-4 text-slate-500 hover:text-slate-700 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span>Skip for now &bull; {step.nextStepText}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
           </div>

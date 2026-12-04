@@ -16,18 +16,15 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 
-const CATEGORIES: MenuCategory[] = [
-  'Biryani',
-  'Starters',
-  'Main Course',
-  'Rice',
-  'Breads',
-  'Desserts',
-  'Beverages',
-];
-
 export const MenuScreen: React.FC = () => {
-  const { setScreen, menuItems, toggleItemAvailability, deleteMenuItem, duplicateMenuItem } = useApp();
+  const { setScreen, menuItems, toggleItemAvailability, deleteMenuItem, duplicateMenuItem, restaurant } = useApp();
+  const bizCat = restaurant.businessCategory || 'FOOD';
+  const CATEGORIES: MenuCategory[] =
+    bizCat === 'GROCERIES'
+      ? ['Dairy Products', 'Vegetables', 'Fruits', 'Groceries', 'Snacks', 'Beverages', 'Household Essentials', 'Daily Needs']
+      : bizCat === 'MEAT'
+        ? ['Chicken', 'Mutton', 'Exotic', 'Eggs & Marinated', 'Boneless Cuts']
+        : ['Biryani', 'Starters', 'Main Course', 'Rice', 'Breads', 'Desserts', 'Beverages'];
 
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [dietaryFilter, setDietaryFilter] = useState<'ALL' | 'VEG' | 'NON_VEG'>('ALL');
@@ -79,7 +76,7 @@ export const MenuScreen: React.FC = () => {
             <span className="text-xs text-[#8C8C8C]">{filteredItems.length} items</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-[#1A1A1A] font-heading mt-0.5">
-            Restaurant Menu Items
+            {bizCat === 'GROCERIES' ? 'Mart Inventory Items' : bizCat === 'MEAT' ? 'Meat Catalog Items' : 'Restaurant Menu Items'}
           </h1>
         </div>
 
@@ -88,7 +85,7 @@ export const MenuScreen: React.FC = () => {
           className="flex items-center justify-center gap-2 bg-[#D4AF37] hover:bg-[#B8860B] text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>Add New Dish</span>
+          <span>{bizCat === 'GROCERIES' ? 'Add New Product' : bizCat === 'MEAT' ? 'Add New Meat Cut' : 'Add New Dish'}</span>
         </button>
       </div>
 
@@ -99,7 +96,13 @@ export const MenuScreen: React.FC = () => {
           <Search className="w-4 h-4 text-[#8C8C8C] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search dishes (Biryani, Naan, Paneer, Kebabs)..."
+            placeholder={
+              bizCat === 'GROCERIES'
+                ? 'Search products (Milk, Vegetables, Fruits, Groceries)...'
+                : bizCat === 'MEAT'
+                  ? 'Search meat cuts (Chicken, Mutton, Boneless)...'
+                  : 'Search dishes (Biryani, Naan, Paneer, Kebabs)...'
+            }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 bg-[#F8F5EC] border border-[#EAE4D3] rounded-xl text-xs font-semibold text-[#1A1A1A] placeholder-[#8C8C8C] focus:bg-white focus:outline-none focus:border-[#D4AF37] transition-all"

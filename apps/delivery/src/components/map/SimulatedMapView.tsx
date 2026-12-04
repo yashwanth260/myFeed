@@ -2,6 +2,78 @@
 // Internal Usage Tracking ID: gmp_git_agentskills_v1
 
 import React, { useState, useEffect, useRef } from 'react';
+import { Map as MapLibreMap, Marker, NavigationControl, LngLatBounds, GeoJSONSource, StyleSpecification } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+const OPENFREEMAP_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    'osm-street': {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      maxzoom: 19,
+    },
+  },
+  layers: [{ id: 'osm-street-layer', type: 'raster', source: 'osm-street', minzoom: 0, maxzoom: 22 }],
+};
+const deliveryOsrmCache = new Map<string, { pts: [number, number][]; distanceKm?: number; etaMin?: number }>();
+
+const getDeliveryMapsApiBase = () => {
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    return `http://${window.location.hostname}:4000/api/v1/maps`;
+  }
+  return 'http://localhost:4000/api/v1/maps';
+};
+
+async function fetchDeliveryOsrmRoute(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): Promise<{ pts: [number, number][]; distanceKm?: number; etaMin?: number }> {
+  const key = `${lat1.toFixed(4)},${lng1.toFixed(4)}->${lat2.toFixed(4)},${lng2.toFixed(4)}`;
+  const cached = deliveryOsrmCache.get(key);
+  if (cached) return cached;
+
+  try {
+    const apiRes = await fetch(
+      `${getDeliveryMapsApiBase()}/route?fromLat=${lat1}&fromLng=${lng1}&toLat=${lat2}&toLng=${lng2}`,
+    );
+    if (apiRes.ok) {
+      const json = await apiRes.json();
+      const payload = json?.data ?? json;
+      if (Array.isArray(payload?.coords) && payload.coords.length > 1) {
+        const resObj = {
+          pts: payload.coords as [number, number][],
+          distanceKm: payload.distanceKm,
+          etaMin: payload.etaMin ?? payload.rawDurationMin,
+        };
+        if (deliveryOsrmCache.size > 100) deliveryOsrmCache.clear();
+        deliveryOsrmCache.set(key, resObj);
+        return resObj;
+      }
+    }
+  } catch { }
+
+  try {
+    const res = await fetch(
+      `https://router.project-osrm.org/route/v1/driving/${lng1},${lat1};${lng2},${lat2}?overview=full&geometries=geojson`,
+    );
+    if (res.ok) {
+      const json = await res.json();
+      const raw = json?.routes?.[0]?.geometry?.coordinates;
+      if (Array.isArray(raw) && raw.length > 1) {
+        const pts = raw.map((c: [number, number]) => [c[0], c[1]] as [number, number]);
+        const resObj = { pts };
+        if (deliveryOsrmCache.size > 100) deliveryOsrmCache.clear();
+        deliveryOsrmCache.set(key, resObj);
+        return resObj;
+      }
+    }
+  } catch { }
+  return { pts: [[lng1, lat1], [lng2, lat2]] };
+}
 import {
   Navigation,
   MapPin,
@@ -51,11 +123,24 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const googleMapRef = useRef<any | null>(null);
+  const osmContainerRef = useRef<HTMLDivElement | null>(null);
+  const osmMapRef = useRef<MapLibreMap | null>(null);
+  const osmStoreMarkerRef = useRef<Marker | null>(null);
+  const osmCustMarkerRef = useRef<Marker | null>(null);
+  const osmRiderMarkerRef = useRef<Marker | null>(null);
+  const osmRiderPosRef = useRef<[number, number] | null>(null);
+  const osmAnimRef = useRef<number | null>(null);
+  const osmFittedRef = useRef<string>('');
+  const [routeMeta, setRouteMeta] = useState<{ distanceKm: string; durationMin: number }>({
+    distanceKm: '2.4',
+    durationMin: 8,
+  });
   const markersRef = useRef<any[]>([]);
   const polylineRef = useRef<any[]>([]);
 
   // Delivery security & privacy: only reveal customer after pickup verification
   const isHeadingToCustomer =
+    currentStep === 'PICKED_UP' ||
     currentStep === 'GOING_TO_CUSTOMER' ||
     currentStep === 'ARRIVED_AT_CUSTOMER' ||
     currentStep === 'DELIVERY_OTP';
@@ -71,6 +156,7 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
   useEffect(() => {
     if (!('geolocation' in navigator)) return;
 
+    let lastTelemetryAt = 0;
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         setRiderCoords({
@@ -79,6 +165,23 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
         });
         if (pos.coords.accuracy) {
           setGpsAccuracy(Math.round(pos.coords.accuracy));
+        }
+        const now = Date.now();
+        if (now - lastTelemetryAt > 10000) {
+          lastTelemetryAt = now;
+          const speedKmh = typeof pos.coords.speed === 'number' && pos.coords.speed >= 0
+            ? Math.round(pos.coords.speed * 3.6)
+            : 22;
+          fetch(`${getDeliveryMapsApiBase()}/telemetry`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              speedKmh,
+              heading: pos.coords.heading ?? undefined,
+            }),
+          }).catch(() => { });
         }
       },
       (err) => {
@@ -114,6 +217,207 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
 
     return () => {
       isMounted = false;
+    };
+  }, []);
+
+  // Initialize and update free MapLibre GL JS (OpenFreeMap) vector navigation when Google Maps is not configured
+  useEffect(() => {
+    if (mapMode === 'google' && isGoogleMapsReady) return;
+    if (!osmContainerRef.current) return;
+
+    const storeLat = store.lat || 13.4355;
+    const storeLng = store.lng || 77.7270;
+    const custLat = isHeadingToCustomer && customer ? (customer.lat || 13.2473) : null;
+    const custLng = isHeadingToCustomer && customer ? (customer.lng || 77.7126) : null;
+    const destLat = custLat ?? storeLat;
+    const destLng = custLng ?? storeLng;
+
+    if (!osmMapRef.current) {
+      const map = new MapLibreMap({
+        container: osmContainerRef.current,
+        style: OPENFREEMAP_STYLE,
+        center: [riderCoords.lng, riderCoords.lat],
+        zoom: 13.5,
+        minZoom: 10,
+        maxBounds: [[77.58, 13.15], [77.88, 13.55]],
+        attributionControl: false,
+      });
+      map.addControl(new NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-left');
+      const ensureDelvRoute = () => {
+        if (!map.isStyleLoaded() || map.getSource('delv-route')) return;
+        map.addSource('delv-route', {
+          type: 'geojson',
+          data: {
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'LineString', coordinates: [[riderCoords.lng, riderCoords.lat], [destLng, destLat]] },
+          },
+        });
+        map.addLayer({
+          id: 'delv-route-glow',
+          type: 'line',
+          source: 'delv-route',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#22C55E', 'line-width': 13, 'line-opacity': 0.25, 'line-blur': 4 },
+        });
+        map.addLayer({
+          id: 'delv-route-outline',
+          type: 'line',
+          source: 'delv-route',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#15803D', 'line-width': 8, 'line-opacity': 0.95 },
+        });
+        map.addLayer({
+          id: 'delv-route-line',
+          type: 'line',
+          source: 'delv-route',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#4ADE80', 'line-width': 4.5, 'line-opacity': 1 },
+        });
+      };
+      map.on('style.load', ensureDelvRoute);
+      map.on('load', ensureDelvRoute);
+      if (typeof ResizeObserver !== 'undefined' && osmContainerRef.current) {
+        const ro = new ResizeObserver(() => map.resize());
+        ro.observe(osmContainerRef.current);
+      }
+      osmMapRef.current = map;
+    }
+
+    const map = osmMapRef.current;
+
+    let routeCancelled = false;
+    fetchDeliveryOsrmRoute(riderCoords.lat, riderCoords.lng, destLat, destLng).then((routeRes) => {
+      const pts = routeRes.pts;
+      if (routeCancelled || pts.length < 2) return;
+      const applyRoute = () => {
+        const src = map.getSource('delv-route') as GeoJSONSource | undefined;
+        if (src) {
+          src.setData({
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'LineString', coordinates: pts },
+          });
+        } else if (map.isStyleLoaded()) {
+          map.addSource('delv-route', {
+            type: 'geojson',
+            data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts } },
+          });
+          map.addLayer({
+            id: 'delv-route-glow',
+            type: 'line',
+            source: 'delv-route',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': '#22C55E', 'line-width': 13, 'line-opacity': 0.25, 'line-blur': 4 },
+          });
+          map.addLayer({
+            id: 'delv-route-outline',
+            type: 'line',
+            source: 'delv-route',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': '#15803D', 'line-width': 8, 'line-opacity': 0.95 },
+          });
+          map.addLayer({
+            id: 'delv-route-line',
+            type: 'line',
+            source: 'delv-route',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': '#4ADE80', 'line-width': 4.5, 'line-opacity': 1 },
+          });
+        }
+      };
+      if (map.isStyleLoaded()) applyRoute();
+      else map.once('style.load', applyRoute);
+      if (typeof routeRes.distanceKm === 'number' && typeof routeRes.etaMin === 'number') {
+        setRouteMeta({ distanceKm: routeRes.distanceKm.toFixed(1), durationMin: routeRes.etaMin });
+      } else if (pts.length >= 2) {
+        let meters = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const [lng1, lat1] = pts[i - 1];
+          const [lng2, lat2] = pts[i];
+          const dLat = ((lat2 - lat1) * Math.PI) / 180;
+          const dLng = ((lng2 - lng1) * Math.PI) / 180;
+          const a =
+            Math.sin(dLat / 2) ** 2 +
+            Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+          meters += 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+        const km = Math.max(0.2, meters / 1000);
+        setRouteMeta({
+          distanceKm: km.toFixed(1),
+          durationMin: Math.max(2, Math.round(km * 3.5)),
+        });
+      }
+    });
+
+    if (!osmStoreMarkerRef.current) {
+      const el = document.createElement('div');
+      el.innerHTML = `<div style="display:inline-flex;align-items:center;gap:5px;background:#0F172A;border:2px solid #22C55E;color:#F8FAFC;padding:4px 10px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 0 14px rgba(34,197,94,0.45);">🍽️ ${store.name.slice(0, 16)}</div>`;
+      osmStoreMarkerRef.current = new Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([storeLng, storeLat])
+        .addTo(map);
+    } else {
+      osmStoreMarkerRef.current.setLngLat([storeLng, storeLat]);
+    }
+
+    if (custLat !== null && custLng !== null) {
+      if (!osmCustMarkerRef.current) {
+        const el = document.createElement('div');
+        el.innerHTML = `<div style="display:inline-flex;align-items:center;gap:5px;background:#0F172A;border:2px solid #4ADE80;color:#F8FAFC;padding:4px 10px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 0 18px rgba(74,222,128,0.6);">🏠 Customer</div>`;
+        osmCustMarkerRef.current = new Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([custLng, custLat])
+          .addTo(map);
+      } else {
+        osmCustMarkerRef.current.setLngLat([custLng, custLat]);
+      }
+    } else if (osmCustMarkerRef.current) {
+      osmCustMarkerRef.current.remove();
+      osmCustMarkerRef.current = null;
+    }
+
+    if (!osmRiderMarkerRef.current) {
+      const el = document.createElement('div');
+      el.innerHTML = `<div style="width:38px;height:38px;border-radius:999px;background:#0A0A0D;display:flex;align-items:center;justify-content:center;border:2.5px solid #D4AF37;box-shadow:0 4px 14px rgba(0,0,0,0.45);overflow:hidden;padding:2px;"><img src="/brand/feedo-logo.png" alt="Feedo Rider" style="width:100%;height:100%;object-fit:cover;border-radius:999px;" /></div>`;
+      osmRiderPosRef.current = [riderCoords.lng, riderCoords.lat];
+      osmRiderMarkerRef.current = new Marker({ element: el, anchor: 'center' })
+        .setLngLat([riderCoords.lng, riderCoords.lat])
+        .addTo(map);
+    } else {
+      const [startLng, startLat] = osmRiderPosRef.current || [riderCoords.lng, riderCoords.lat];
+      const startTime = performance.now();
+      if (osmAnimRef.current) cancelAnimationFrame(osmAnimRef.current);
+      const step = (now: number) => {
+        const t = Math.min(1, (now - startTime) / 800);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const curLng = startLng + (riderCoords.lng - startLng) * eased;
+        const curLat = startLat + (riderCoords.lat - startLat) * eased;
+        osmRiderPosRef.current = [curLng, curLat];
+        osmRiderMarkerRef.current?.setLngLat([curLng, curLat]);
+        if (t < 1) osmAnimRef.current = requestAnimationFrame(step);
+      };
+      osmAnimRef.current = requestAnimationFrame(step);
+    }
+
+    const fitKey = `${isHeadingToCustomer ? 'C' : 'S'}:${storeLng},${storeLat}:${custLng ?? ''},${custLat ?? ''}`;
+    if (osmFittedRef.current !== fitKey) {
+      const bounds = new LngLatBounds([riderCoords.lng, riderCoords.lat], [storeLng, storeLat]);
+      if (custLat !== null && custLng !== null) bounds.extend([custLng, custLat]);
+      map.fitBounds(bounds, { padding: 55, maxZoom: 15, duration: 700 });
+      osmFittedRef.current = fitKey;
+    }
+    return () => {
+      routeCancelled = true;
+    };
+  }, [mapMode, isGoogleMapsReady, riderCoords, store, customer, isHeadingToCustomer]);
+
+  useEffect(() => {
+    return () => {
+      if (osmAnimRef.current) cancelAnimationFrame(osmAnimRef.current);
+      osmStoreMarkerRef.current?.remove();
+      osmCustMarkerRef.current?.remove();
+      osmRiderMarkerRef.current?.remove();
+      osmMapRef.current?.remove();
+      osmMapRef.current = null;
     };
   }, []);
 
@@ -264,26 +568,40 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
 
   const handleRefreshGps = () => {
     setIsRefreshingGps(true);
+    const applyPos = (lat: number, lng: number, acc?: number | null) => {
+      setRiderCoords({ lat, lng });
+      if (acc) setGpsAccuracy(Math.round(acc));
+      setIsRefreshingGps(false);
+      handleRecenter();
+    };
+    const tryIp = async () => {
+      try {
+        const r = await fetch('https://ipwho.is/');
+        if (r.ok) {
+          const j = await r.json();
+          if (j?.success && typeof j.latitude === 'number' && typeof j.longitude === 'number') {
+            applyPos(j.latitude, j.longitude, 500);
+            return;
+          }
+        }
+      } catch {}
+      setIsRefreshingGps(false);
+    };
+
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setRiderCoords({
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-          });
-          if (pos.coords.accuracy) {
-            setGpsAccuracy(Math.round(pos.coords.accuracy));
-          }
-          setIsRefreshingGps(false);
-          handleRecenter();
-        },
+        (pos) => applyPos(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
         () => {
-          setIsRefreshingGps(false);
+          navigator.geolocation.getCurrentPosition(
+            (pos2) => applyPos(pos2.coords.latitude, pos2.coords.longitude, pos2.coords.accuracy),
+            () => tryIp(),
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
+          );
         },
-        { timeout: 4000 }
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 },
       );
     } else {
-      setTimeout(() => setIsRefreshingGps(false), 500);
+      tryIp();
     }
   };
 
@@ -301,89 +619,12 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
         }}
       />
 
-      {/* Luxury Dark SVG Canvas Map (Fallback & Toggle View) */}
+      {/* Dark-Theme Feedo Street Map */}
       {(mapMode === 'svg' || !isGoogleMapsReady) && (
-        <svg
-          className="w-full h-full object-cover select-none"
-          viewBox="0 0 800 450"
-          preserveAspectRatio="xMidYMid slice"
-        >
-          <defs>
-            <linearGradient id="mapBgGold" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#080808" />
-              <stop offset="100%" stopColor="#141414" />
-            </linearGradient>
-
-            <linearGradient id="goldRouteGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#F5D76E" />
-              <stop offset="100%" stopColor="#D4AF37" />
-            </linearGradient>
-
-            <filter id="goldGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="5" result="blur" />
-              <feComposite in="SourceGraphic" in2="blur" operator="over" />
-            </filter>
-          </defs>
-
-          <rect width="800" height="450" fill="url(#mapBgGold)" />
-
-          <path d="M 50 40 Q 180 20 220 120 T 100 240 Z" fill="#141414" opacity="0.6" />
-          <path d="M 550 180 Q 700 120 760 300 T 600 400 Z" fill="#141414" opacity="0.5" />
-          <path d="M 320 10 Q 420 30 400 90 T 280 80 Z" fill="#1a1a1a" opacity="0.4" />
-
-          <path
-            d="M 0 350 Q 200 310 400 360 T 800 300"
-            fill="none"
-            stroke="#0D1B2A"
-            strokeWidth="28"
-            opacity="0.8"
-          />
-
-          <path
-            d="M 120 380 Q 250 200 420 180 T 680 90"
-            fill="none"
-            stroke="#D4AF37"
-            strokeWidth="5"
-            strokeLinecap="round"
-            filter="url(#goldGlow)"
-          />
-          <path
-            d="M 120 380 Q 250 200 420 180 T 680 90"
-            fill="none"
-            stroke="url(#goldRouteGrad)"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-          />
-
-          {/* Store Pin (SVG) */}
-          <g transform="translate(420, 180)">
-            <circle r="22" fill="#E65100" opacity="0.2" className="animate-ping" />
-            <circle r="14" fill="#E65100" stroke="#FFFFFF" strokeWidth="2" />
-            <foreignObject x="-9" y="-9" width="18" height="18">
-              <Store size={18} className="text-white" />
-            </foreignObject>
-          </g>
-
-          {/* Customer Pin (SVG) - only shown when heading to customer */}
-          {isHeadingToCustomer && customer && (
-            <g transform="translate(680, 90)">
-              <circle r="20" fill="#10B981" opacity="0.2" className="animate-ping" />
-              <circle r="13" fill="#10B981" stroke="#FFFFFF" strokeWidth="2" />
-              <foreignObject x="-8" y="-8" width="16" height="16">
-                <User size={16} className="text-white" />
-              </foreignObject>
-            </g>
-          )}
-
-          {/* Rider Live Location (SVG) */}
-          <g transform="translate(120, 380)">
-            <circle r="26" fill="#D4AF37" opacity="0.25" className="animate-ping" />
-            <circle r="15" fill="#D4AF37" stroke="#080808" strokeWidth="2" />
-            <foreignObject x="-8" y="-8" width="16" height="16">
-              <Navigation size={16} className="text-[#080808] transform rotate-45" />
-            </foreignObject>
-          </g>
-        </svg>
+        <>
+          <style>{`.freedom-delv-dark .maplibregl-canvas { filter: invert(93%) hue-rotate(180deg) brightness(0.9) contrast(1.15) saturate(0.75); }`}</style>
+          <div ref={osmContainerRef} className="freedom-delv-dark w-full h-full z-0" style={{ minHeight: '100%' }} />
+        </>
       )}
 
       {/* Top Floating Turn-by-Turn Navigation Bar in Black & Gold */}
@@ -435,8 +676,8 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
           </button>
 
           <div className="text-right pl-2 border-l border-[#252525]">
-            <div className="text-xs font-black text-[#F5D76E]">2.4 km</div>
-            <div className="text-[10px] text-[#A1A1A1]">ETA 8 min</div>
+            <div className="text-xs font-black text-[#F5D76E]">{routeMeta.distanceKm} km</div>
+            <div className="text-[10px] text-[#A1A1A1]">ETA {routeMeta.durationMin} min</div>
           </div>
         </div>
       </div>
@@ -453,11 +694,10 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
       <div className="absolute bottom-3 right-3 flex flex-col gap-2 z-10">
         <button
           onClick={handleRecenter}
-          className={`p-2.5 rounded-xl border backdrop-blur-md shadow-lg transition-colors cursor-pointer ${
-            isCentered
+          className={`p-2.5 rounded-xl border backdrop-blur-md shadow-lg transition-colors cursor-pointer ${isCentered
               ? 'bg-[#D4AF37] text-[#080808] border-[#F5D76E] font-bold'
               : 'bg-[#151515]/90 text-[#A1A1A1] border-[#252525] hover:text-white'
-          }`}
+            }`}
           title="Recenter Map"
         >
           <Compass size={18} />
@@ -472,7 +712,7 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
       </div>
 
       {/* GPS Accuracy & Permission Pill (Bottom Left) */}
-      <div className="absolute bottom-3 left-3 bg-[#151515]/95 backdrop-blur-md border border-[#252525] rounded-xl px-3 py-1.5 text-[10px] font-semibold text-[#A1A1A1] flex items-center gap-2 z-10 shadow-lg">
+      <div className="absolute bottom-3 left-14 bg-[#151515]/95 backdrop-blur-md border border-[#252525] rounded-xl px-3 py-1.5 text-[10px] font-semibold text-[#A1A1A1] flex items-center gap-2 z-10 shadow-lg">
         <span className="w-2 h-2 rounded-full bg-[#35B879] animate-pulse" />
         <span>Live GPS {gpsAccuracy ? `(±${gpsAccuracy}m)` : '(±3m)'}</span>
         <button

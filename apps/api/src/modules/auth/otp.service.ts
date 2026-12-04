@@ -29,7 +29,7 @@ export class OtpService {
     const isProd = envConfig.nodeEnv === 'production';
 
     // Allow dev bypass codes in non-production environments
-    if (!isProd && (otp === '1234' || otp === '4289')) {
+    if (!isProd && (otp === '1234' || otp === '123456' || otp === '4289')) {
       return true;
     }
 

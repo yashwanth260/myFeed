@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { UpdateRestaurantStatusDto, CreateCouponDto, UpdateCouponDto, RefundOrderDto } from './admin.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -6,12 +6,57 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
+import { AdminWriteGuard, MasterAdminGuard } from './admin-rbac.guard';
+import { AdminTeamStore } from './admin-team.store';
 
 @Controller('admin')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, AdminWriteGuard)
 @Roles(Role.ADMIN)
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(private readonly adminService: AdminService) { }
+
+  @Get('overview')
+  async getOverview() {
+    return this.adminService.getOverview();
+  }
+
+  @Get('users')
+  async getUsers() {
+    return this.adminService.getUsers();
+  }
+
+  @Patch('users/:id/status')
+  async updateUserStatus(
+    @Param('id') id: string,
+    @Body('status') status: 'ACTIVE' | 'SUSPENDED',
+    @CurrentUser() admin: AuthenticatedUser,
+  ) {
+    return this.adminService.updateUserStatus(id, status, admin.id);
+  }
+
+  @Get('activities')
+  async getActivities() {
+    return this.adminService.getActivities();
+  }
+
+  @Get('delivery-partners')
+  async getDeliveryPartners() {
+    return this.adminService.getDeliveryPartners();
+  }
+
+  @Get('slots-incentives')
+  async getSlotsAndIncentives() {
+    return this.adminService.getSlotsAndIncentives();
+  }
+
+  @Patch('delivery-partners/:id/status')
+  async updateDeliveryPartnerStatus(
+    @Param('id') id: string,
+    @Body('status') status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED',
+    @CurrentUser() admin: AuthenticatedUser,
+  ) {
+    return this.adminService.updateDeliveryPartnerStatus(id, status, admin.id);
+  }
 
   @Get('restaurants')
   async getRestaurants() {
@@ -54,6 +99,15 @@ export class AdminController {
     return this.adminService.getOrders();
   }
 
+  @Patch('orders/:id/status')
+  async forceOrderStatus(
+    @Param('id') id: string,
+    @Body('status') status: any,
+    @CurrentUser() admin: AuthenticatedUser,
+  ) {
+    return this.adminService.forceOrderStatus(id, status, admin.id);
+  }
+
   @Post('orders/:id/refund')
   async refundOrder(
     @Param('id') id: string,
@@ -61,5 +115,51 @@ export class AdminController {
     @CurrentUser() admin: AuthenticatedUser,
   ) {
     return this.adminService.refundOrder(id, dto, admin.id);
+  }
+
+  // MASTER DEVELOPER ADMIN: Team Management (Managing Team & Document Team)
+  @Get('team')
+  @UseGuards(MasterAdminGuard)
+  getTeamAccounts() {
+    return AdminTeamStore.listTeamAccounts();
+  }
+
+  @Get('team/history')
+  @UseGuards(MasterAdminGuard)
+  getTeamLoginHistory() {
+    return AdminTeamStore.getLoginHistory();
+  }
+
+  @Post('team')
+  @UseGuards(MasterAdminGuard)
+  createTeamMember(
+    @Body()
+    body: {
+      fullName: string;
+      email: string;
+      password: string;
+      teamRole: 'MANAGING_TEAM' | 'DOCUMENT_TEAM';
+      permissions?: string[];
+    },
+  ) {
+    return AdminTeamStore.createTeamMember(body);
+  }
+
+  @Patch('team/:id/status')
+  @UseGuards(MasterAdminGuard)
+  updateTeamStatus(@Param('id') id: string, @Body('isActive') isActive: boolean) {
+    return AdminTeamStore.updateTeamStatus(id, Boolean(isActive));
+  }
+
+  @Post('team/:id/reset-password')
+  @UseGuards(MasterAdminGuard)
+  resetTeamPassword(@Param('id') id: string, @Body('password') password: string) {
+    return AdminTeamStore.resetTeamPassword(id, password || 'ViewPass@123');
+  }
+
+  @Delete('team/:id')
+  @UseGuards(MasterAdminGuard)
+  revokeTeamAccess(@Param('id') id: string) {
+    return AdminTeamStore.revokeTeamAccess(id);
   }
 }

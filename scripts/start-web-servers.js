@@ -1884,9 +1884,9 @@ const deliveryHTML = `
 `;
 
 // Start all local servers
-const customerWebDir = path.join(__dirname, '..', 'apps', 'customer_flutter', 'build', 'web');
+const customerWebDir = path.join(__dirname, '..', 'apps', 'customer_web', 'dist');
 if (fs.existsSync(path.join(customerWebDir, 'index.html'))) {
-  createStaticSpaServer(8081, 'Feedo Customer Flutter Web App', customerWebDir);
+  createStaticSpaServer(8081, 'Feedo Customer Web Portal (Integrated)', customerWebDir);
 } else {
   createWebDevServer(8081, 'CraveCart Customer App', '#FFC727', 'customer', customerHTML);
 }

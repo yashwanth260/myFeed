@@ -1,0 +1,290 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { UserProfile, Address, CustomerRegistrationData } from '../types';
+import { INITIAL_ADDRESSES } from '../data/mockData';
+import { AuthService } from '../services/api';
+import { CustomerDatabase } from '../services/customerDatabase';
+
+interface AuthContextType {
+  user: UserProfile | null;
+  isAuthenticated: boolean;
+  loginWithPhone: (
+    phone: string,
+    otp: string,
+    registrationData?: {
+      termsAccepted?: boolean;
+      termsAcceptedAt?: string;
+      policyVersion?: string;
+      permissions?: any;
+    }
+  ) => Promise<{ success: boolean; error?: string }>;
+  loginWithGoogle: () => Promise<void>;
+  guestLogin: () => void;
+  logout: () => void;
+  updateProfile: (profile: Partial<UserProfile>) => void;
+  completeRegistration: (data: CustomerRegistrationData) => Promise<{ success: boolean; error?: string }>;
+  changePrimaryPhone: (newPhone: string, otp: string) => Promise<{ success: boolean; error?: string }>;
+  deleteAccount: () => void;
+  addresses: Address[];
+  addAddress: (address: Omit<Address, 'id'>) => Address;
+  editAddress: (id: string, updated: Partial<Address>) => void;
+  deleteAddress: (id: string) => void;
+  setDefaultAddress: (id: string) => void;
+  selectedAddress: Address;
+  setSelectedAddress: (address: Address) => void;
+}
+
+const DEFAULT_USER: UserProfile = {
+  id: 'usr_feedo_guest',
+  name: 'Harsha Jaggi',
+  phone: '+91 98765 43210',
+  email: 'harsha@feedo.app',
+  avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
+  addresses: INITIAL_ADDRESSES,
+  mobileVerified: true,
+  termsAccepted: true,
+  termsAcceptedAt: '2026-11-01T10:00:00.000Z',
+  policyVersion: 'v2.4_2026'
+};
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<UserProfile | null>(() => {
+    try {
+      const saved = localStorage.getItem('feedo_user');
+      return saved ? JSON.parse(saved) : DEFAULT_USER; // Default logged in for smooth test flow
+    } catch {
+      return DEFAULT_USER;
+    }
+  });
+
+  const [addresses, setAddresses] = useState<Address[]>(() => {
+    try {
+      const saved = localStorage.getItem('feedo_addresses');
+      const parsed = saved ? JSON.parse(saved) : null;
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_ADDRESSES;
+    } catch {
+      return INITIAL_ADDRESSES;
+    }
+  });
+
+  const [selectedAddress, setSelectedAddress] = useState<Address>(() => {
+    try {
+      const savedSel = localStorage.getItem('feedo_selected_address');
+      if (savedSel) return JSON.parse(savedSel);
+    } catch {}
+    return addresses.find(a => a.isDefault) || addresses[0] || INITIAL_ADDRESSES[0];
+  });
+
+  useEffect(() => {
+    if (user) {
+      localStorage.setItem('feedo_user', JSON.stringify(user));
+      localStorage.setItem('feedo_customer_session', JSON.stringify({ id: user.id, name: user.name, phone: user.phone, email: user.email }));
+    } else {
+      localStorage.removeItem('feedo_user');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    localStorage.setItem('feedo_addresses', JSON.stringify(addresses));
+  }, [addresses]);
+
+  useEffect(() => {
+    if (selectedAddress) {
+      localStorage.setItem('feedo_selected_address', JSON.stringify(selectedAddress));
+    }
+  }, [selectedAddress]);
+
+  const syncCustomerActivity = (u: UserProfile, action: string, loginMethod: string) => {
+    try {
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+      fetch(`${apiBase}/auth/activity`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: u.id,
+          fullName: u.name,
+          email: u.email,
+          phone: u.phone,
+          role: 'CUSTOMER',
+          loginMethod,
+          action,
+          targetType: 'USER',
+          targetId: u.id,
+        }),
+      }).catch(() => {});
+    } catch {}
+  };
+
+  const loginWithPhone = async (
+    phone: string,
+    otp: string,
+    registrationData?: {
+      termsAccepted?: boolean;
+      termsAcceptedAt?: string;
+      policyVersion?: string;
+      permissions?: any;
+    }
+  ) => {
+    const res = await AuthService.verifyOtp(phone, otp, registrationData);
+    if (res.success && res.user) {
+      setUser(res.user);
+      syncCustomerActivity(res.user, 'CUSTOMER_LOGIN', 'OTP');
+      if (res.user.addresses && res.user.addresses.length > 0) {
+        setAddresses(res.user.addresses);
+        const defaultAddr = res.user.addresses.find(a => a.isDefault) || res.user.addresses[0];
+        setSelectedAddress(defaultAddr);
+      }
+      return { success: true };
+    }
+    return { success: false, error: res.error || 'Failed to authenticate' };
+  };
+
+  const completeRegistration = async (data: CustomerRegistrationData) => {
+    const res = await AuthService.registerCustomer(data);
+    if (res.success && res.user) {
+      setUser(res.user);
+      syncCustomerActivity(res.user, 'CUSTOMER_REGISTERED', 'REGISTRATION');
+      const newAddress = res.user.addresses[0];
+      if (newAddress) {
+        setAddresses([newAddress, ...addresses.filter(a => a.id !== newAddress.id)]);
+        setSelectedAddress(newAddress);
+      }
+      return { success: true };
+    }
+    return { success: false, error: res.error || 'Registration failed' };
+  };
+
+  const changePrimaryPhone = async (newPhone: string, otp: string) => {
+    const res = await AuthService.changePrimaryPhone(newPhone, otp);
+    if (res.success && res.formattedPhone && user) {
+      const updated = {
+        ...user,
+        phone: res.formattedPhone,
+        mobileVerified: true
+      };
+      setUser(updated);
+      return { success: true };
+    }
+    return { success: false, error: res.error || 'Failed to verify new phone number' };
+  };
+
+  const deleteAccount = () => {
+    setUser(null);
+    setAddresses(INITIAL_ADDRESSES);
+    localStorage.removeItem('feedo_user');
+    localStorage.removeItem('feedo_addresses');
+  };
+
+  const loginWithGoogle = async () => {
+    const res = await AuthService.loginWithGoogle();
+    if (res.success && res.user) {
+      setUser(res.user);
+      syncCustomerActivity(res.user, 'CUSTOMER_LOGIN', 'GOOGLE');
+    }
+  };
+
+  const guestLogin = () => {
+    setUser(DEFAULT_USER);
+    syncCustomerActivity(DEFAULT_USER, 'CUSTOMER_GUEST_LOGIN', 'GUEST');
+  };
+
+  const logout = () => {
+    setUser(null);
+    localStorage.removeItem('feedo_user');
+  };
+
+  const updateProfile = (data: Partial<UserProfile>) => {
+    if (user) {
+      const updated = { ...user, ...data };
+      setUser(updated);
+      CustomerDatabase.updateCustomer(user.phone, data);
+    }
+  };
+
+  const addAddress = (newAddr: Omit<Address, 'id'>): Address => {
+    const created: Address = {
+      ...newAddr,
+      id: 'addr_' + Date.now()
+    };
+    const updated = [created, ...addresses];
+    setAddresses(updated);
+    if (created.isDefault) {
+      setSelectedAddress(created);
+    }
+    return created;
+  };
+
+  const editAddress = (id: string, updatedData: Partial<Address>) => {
+    setAddresses((prev) =>
+      prev.map((addr) => {
+        if (addr.id === id) {
+          const updated = { ...addr, ...updatedData };
+          if (selectedAddress.id === id) {
+            setSelectedAddress(updated);
+          }
+          return updated;
+        }
+        return addr;
+      })
+    );
+  };
+
+  const deleteAddress = (id: string) => {
+    setAddresses((prev) => {
+      const remaining = prev.filter((a) => a.id !== id);
+      if (selectedAddress.id === id && remaining.length > 0) {
+        setSelectedAddress(remaining[0]);
+      }
+      return remaining;
+    });
+  };
+
+  const setDefaultAddress = (id: string) => {
+    setAddresses((prev) =>
+      prev.map((addr) => {
+        const isTarget = addr.id === id;
+        const updated = { ...addr, isDefault: isTarget };
+        if (isTarget) {
+          setSelectedAddress(updated);
+        }
+        return updated;
+      })
+    );
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: !!user,
+        loginWithPhone,
+        loginWithGoogle,
+        guestLogin,
+        logout,
+        updateProfile,
+        completeRegistration,
+        changePrimaryPhone,
+        deleteAccount,
+        addresses,
+        addAddress,
+        editAddress,
+        deleteAddress,
+        setDefaultAddress,
+        selectedAddress,
+        setSelectedAddress
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error('useAuth must be used within an AuthProvider');
+  return context;
+};
+

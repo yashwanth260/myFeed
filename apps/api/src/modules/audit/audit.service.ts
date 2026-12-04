@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppLoggerService } from '../../common/logger/app-logger.service';
+import { recordSharedActivity } from '../admin/shared-platform-store';
 
 export interface AuditLogOptions {
   actorId: string;
+  actorName?: string;
+  actorRole?: string;
   action: string;
   targetType: 'ORDER' | 'PAYMENT' | 'RESTAURANT' | 'DELIVERY' | 'USER';
   targetId: string;
@@ -19,6 +22,21 @@ export class AuditService {
   ) {}
 
   async log(options: AuditLogOptions): Promise<void> {
+    recordSharedActivity({
+      actorId: options.actorId,
+      actorName: options.actorName,
+      actorRole: options.actorRole,
+      action: options.action,
+      targetType: options.targetType,
+      targetId: options.targetId,
+      details: options.details || {},
+      ipAddress: options.ipAddress || null,
+    });
+
+    if (!this.prisma.isDbAvailable) {
+      return;
+    }
+
     try {
       await this.prisma.auditLog.create({
         data: {

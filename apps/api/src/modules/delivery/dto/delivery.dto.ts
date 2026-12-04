@@ -16,12 +16,28 @@ export class SetDutyStatusDto {
   @IsOptional()
   @IsString()
   driverId?: string;
+
+  @IsOptional()
+  @IsString()
+  code?: string;
+
+  @IsOptional()
+  @IsString()
+  otp?: string;
 }
 
 export class AcceptOfferDto {
   @IsOptional()
   @IsString()
   driverId?: string;
+
+  @IsOptional()
+  @IsString()
+  code?: string;
+
+  @IsOptional()
+  @IsString()
+  otp?: string;
 }
 
 export class AdvanceDeliveryStepDto {
@@ -34,6 +50,14 @@ export class AdvanceDeliveryStepDto {
   @IsOptional()
   @IsString()
   driverId?: string;
+
+  @IsOptional()
+  @IsString()
+  code?: string;
+
+  @IsOptional()
+  @IsString()
+  otp?: string;
 }
 
 export class LocationCoordsDto {

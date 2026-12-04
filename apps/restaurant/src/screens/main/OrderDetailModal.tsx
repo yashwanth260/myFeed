@@ -23,6 +23,8 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Printer,
+  FileDown,
 } from 'lucide-react';
 import { soundEffects } from '../../utils/audio';
 import { FeedoDispatchAgentModal } from '../../components/chat/FeedoDispatchAgentModal';
@@ -31,6 +33,8 @@ export const OrderDetailModal: React.FC = () => {
   const {
     selectedOrder,
     setSelectedOrder,
+    acceptOrder,
+    requestRejectOrder,
     startPreparingOrder,
     markFoodReady,
     markRiderArrived,
@@ -78,6 +82,57 @@ export const OrderDetailModal: React.FC = () => {
   const isPickedUp = selectedOrder.status === 'PICKED_UP' || selectedOrder.status === 'OUT_FOR_DELIVERY';
   const isDelivered = selectedOrder.status === 'DELIVERED';
 
+  const handlePrintBill = (layout: 'thermal' | 'a4') => {
+    if (!selectedOrder) return;
+    const isThermal = layout === 'thermal';
+    const itemsRows = (selectedOrder.items || [])
+      .map(
+        (it) =>
+          `<tr><td style="padding:4px 0;">${it.quantity}x ${it.name}</td><td style="text-align:right;padding:4px 0;">₹${it.price * it.quantity}</td></tr>`,
+      )
+      .join('');
+    const html = `<!doctype html><html><head><title>Bill ${selectedOrder.orderNumber || selectedOrder.id}</title>
+      <style>
+        @page { size: ${isThermal ? '80mm auto' : 'A4'}; margin: ${isThermal ? '4mm' : '16mm'}; }
+        body { font-family: ${isThermal ? 'monospace' : 'system-ui, sans-serif'}; width: ${isThermal ? '72mm' : '100%'}; margin: 0 auto; color: #111; font-size: ${isThermal ? '12px' : '13px'}; }
+        h2, p { margin: 2px 0; }
+        table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+        .line { border-top: 1px dashed #666; margin: 8px 0; }
+        .pickup { background: #fef3c7; border: 1px solid #d97706; padding: 6px; text-align: center; font-weight: bold; font-size: 15px; margin: 8px 0; }
+      </style></head><body>
+      <h2 style="text-align:center;">${restaurant.restaurantName || 'Feedo Partner Kitchen'}</h2>
+      <p style="text-align:center;font-size:11px;">${restaurant.address || ''} ${restaurant.city || ''}</p>
+      <p style="text-align:center;font-size:11px;">Ph: ${restaurant.phone || ''}</p>
+      <div class="line"></div>
+      <p><strong>Order ID:</strong> ${selectedOrder.orderNumber || selectedOrder.id}</p>
+      <p><strong>Status:</strong> ${selectedOrder.status}</p>
+      <p><strong>Date:</strong> ${new Date().toLocaleString()}</p>
+      <p><strong>Customer:</strong> ${selectedOrder.customerName || 'Customer'} (${selectedOrder.customerPhone || ''})</p>
+      ${selectedOrder.deliveryPartnerName ? `<p><strong>Delivery Partner:</strong> ${selectedOrder.deliveryPartnerName} (${selectedOrder.deliveryPartnerPhone || ''})</p>` : ''}
+      ${selectedOrder.pickupCode ? `<div class="pickup">PICKUP CODE: ${selectedOrder.pickupCode}</div>` : ''}
+      <div class="line"></div>
+      <table>${itemsRows}</table>
+      <div class="line"></div>
+      <table>
+        <tr><td>Item Subtotal</td><td style="text-align:right;">₹${selectedOrder.subtotal}</td></tr>
+        <tr><td>Taxes &amp; Charges</td><td style="text-align:right;">₹${selectedOrder.taxes}</td></tr>
+        <tr><td>Delivery Fee</td><td style="text-align:right;">₹${selectedOrder.deliveryFee}</td></tr>
+        <tr><td>Platform Fee</td><td style="text-align:right;">₹${selectedOrder.platformFee}</td></tr>
+        ${selectedOrder.discount > 0 ? `<tr><td>Discount</td><td style="text-align:right;">-₹${selectedOrder.discount}</td></tr>` : ''}
+        <tr><td style="font-weight:bold;font-size:14px;padding-top:6px;">TOTAL</td><td style="text-align:right;font-weight:bold;font-size:14px;padding-top:6px;">₹${selectedOrder.total}</td></tr>
+      </table>
+      <script>window.onload = () => { window.print(); };</script>
+    </body></html>`;
+    const win = window.open('', '_blank', isThermal ? 'width=360,height=640' : 'width=820,height=900');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    } else {
+      showToast('Pop-up blocked. Allow pop-ups to print or save PDF.', 'error');
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 backdrop-blur-xs animate-in fade-in overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col">
@@ -119,11 +174,36 @@ export const OrderDetailModal: React.FC = () => {
         {/* Modal Content */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
           {/* 1. STATUS LIFECYCLE ACTION BANNER */}
-          {(selectedOrder.status === 'RESTAURANT_ACCEPTED' || selectedOrder.status === 'ACCEPTED') && (
+          {['PENDING', 'PLACED', 'CREATED', 'PAYMENT_CONFIRMED'].includes(selectedOrder.status) && (
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-sm font-bold text-amber-950">New Order Awaiting Confirmation</h4>
+                <p className="text-xs text-amber-800">Confirm this order to accept it into your kitchen queue, or reject if unavailable.</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => requestRejectOrder(selectedOrder.id)}
+                  className="px-4 py-2.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                >
+                  <X className="w-4 h-4" />
+                  <span>REJECT</span>
+                </button>
+                <button
+                  onClick={() => acceptOrder(selectedOrder.id)}
+                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>CONFIRM ORDER</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {['CONFIRMED', 'RESTAURANT_ACCEPTED', 'ACCEPTED'].includes(selectedOrder.status) && (
             <div className="p-4 bg-blue-50 border border-blue-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h4 className="text-sm font-bold text-blue-900">Order Assigned to Kitchen</h4>
-                <p className="text-xs text-blue-700">Order assigned directly to your restaurant. Click start preparing to initiate kitchen countdown.</p>
+                <h4 className="text-sm font-bold text-blue-900">Order Confirmed</h4>
+                <p className="text-xs text-blue-700">Click Start Preparing once your kitchen begins cooking this order.</p>
               </div>
               <button
                 onClick={() => startPreparingOrder(selectedOrder.id)}
@@ -206,16 +286,6 @@ export const OrderDetailModal: React.FC = () => {
                   <span>Share / Copy Code</span>
                 </button>
               </div>
-
-              {!selectedOrder.riderArrivedAt && isPrototypeMode && (
-                <button
-                  onClick={() => markRiderArrived(selectedOrder.id)}
-                  className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 px-3 py-2 rounded-xl w-full flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <Bike className="w-4 h-4" />
-                  <span>Simulate Rider Arun Kumar Arrived at Counter</span>
-                </button>
-              )}
             </div>
           )}
 
@@ -352,14 +422,6 @@ export const OrderDetailModal: React.FC = () => {
                 <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
                   Live Dispatch Tracking
                 </h4>
-                {isPickedUp && isPrototypeMode && (
-                  <button
-                    onClick={() => markDelivered(selectedOrder.id)}
-                    className="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1 rounded-lg border border-emerald-200 transition-colors cursor-pointer"
-                  >
-                    ✓ Simulate Delivery Completed
-                  </button>
-                )}
               </div>
               <StylizedLiveMap
                 rider={selectedOrder.rider}
@@ -475,6 +537,24 @@ export const OrderDetailModal: React.FC = () => {
             <div className="flex justify-between font-bold text-slate-900 pt-2 border-t border-slate-200 text-sm">
               <span>Total Amount</span>
               <span className="text-feedo-600 font-black">₹{selectedOrder.total}</span>
+            </div>
+            <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => handlePrintBill('thermal')}
+                className="flex-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Thermal 80mm Bill</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePrintBill('a4')}
+                className="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-black font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>A4 Print / Save PDF</span>
+              </button>
             </div>
           </div>
 

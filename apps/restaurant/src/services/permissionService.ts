@@ -227,14 +227,10 @@ export const permissionService = {
     switch (key) {
       case 'notifications': {
         if (!('Notification' in window)) {
-          this.saveRecord({
-            key,
-            status: 'unsupported',
-            userDecision: 'allowed',
-            remindOnNextVisit: false,
-            lastUpdated: new Date().toISOString(),
-          });
-          return { success: false, status: 'unsupported', message: 'Notifications not supported in this browser.' };
+          // Android WebView / Capacitor shells do not expose Web Notification API;
+          // use in-app order alerts and mark granted so onboarding can proceed.
+          this.markGranted('notifications');
+          return { success: true, status: 'granted', message: 'In-app order notifications enabled!' };
         }
         try {
           const result = await Notification.requestPermission();

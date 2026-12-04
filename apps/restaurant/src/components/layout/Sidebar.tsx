@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useApp, ScreenName, UserRole } from '../../context/AppContext';
+import { getPartnerPanelMeta } from '../../types/restaurant';
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -53,10 +54,12 @@ export const Sidebar: React.FC = () => {
     ['PAYMENT_CONFIRMED', 'RESTAURANT_ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'RIDER_ASSIGNED', 'RIDER_ARRIVED', 'PLACED'].includes(o.status)
   ).length;
 
+  const panelMeta = getPartnerPanelMeta(restaurant.businessCategory);
+
   const navItems: NavItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, allowedRoles: ['OWNER', 'MANAGER', 'STAFF', 'KITCHEN', 'CASHIER'] },
     { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: activeOrdersCount > 0 ? activeOrdersCount : undefined, allowedRoles: ['OWNER', 'MANAGER', 'STAFF', 'KITCHEN', 'CASHIER'] },
-    { id: 'menu', label: 'Restaurant Menu', icon: Utensils, allowedRoles: ['OWNER', 'MANAGER', 'STAFF', 'KITCHEN'] },
+    { id: 'menu', label: panelMeta.menuNavLabel, icon: Utensils, allowedRoles: ['OWNER', 'MANAGER', 'STAFF', 'KITCHEN'] },
     { id: 'analytics', label: 'Analytics', icon: BarChart3, allowedRoles: ['OWNER', 'MANAGER'] },
     { id: 'earnings', label: 'Earnings', icon: Wallet, allowedRoles: ['OWNER', 'MANAGER'] },
     { id: 'offers', label: 'Promotions', icon: TicketPercent, allowedRoles: ['OWNER', 'MANAGER'] },
@@ -113,8 +116,8 @@ export const Sidebar: React.FC = () => {
                 <span className="text-xl font-black tracking-tight text-slate-900 font-heading">
                   FEEDO
                 </span>
-                <span className="text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-md ml-1">
-                  Partner
+                <span className={`text-[10px] font-black uppercase tracking-wider border px-2 py-0.5 rounded-md ml-1 ${panelMeta.badgeClass}`}>
+                  {panelMeta.shortLabel}
                 </span>
               </div>
               <button
