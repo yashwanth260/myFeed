@@ -158,7 +158,7 @@ export class ReferralService {
     refereeName: string,
     refereePhone: string,
     referralCode: string
-  ): Promise<{ success: boolean; error?: string }> {
+  ): Promise<{ success: boolean; error?: string; coins_credited?: number }> {
     try {
       const res = await fetch(`${API_BASE}/register-referee/`, {
         method: 'POST',
@@ -170,11 +170,21 @@ export class ReferralService {
           referral_code: referralCode
         })
       });
-      if (res.ok) return { success: true };
+      const json = await res.json().catch(() => ({}));
+      const payload = json?.data ?? json;
+      if (res.ok && payload?.success !== false) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('feedo_coins_updated'));
+        }
+        return {
+          success: true,
+          coins_credited: Number(payload?.refereeCoinsCredited || 0),
+        };
+      }
+      return { success: false, error: payload?.error || json?.message || 'Unable to apply referral code.' };
     } catch {}
 
-    // Local fallback: record relationship
-    return { success: true };
+    return { success: false, error: 'Unable to apply referral right now.' };
   }
 
   /**

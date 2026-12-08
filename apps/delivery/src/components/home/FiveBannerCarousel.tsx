@@ -36,6 +36,18 @@ const ICON_MAP: Record<string, React.ElementType> = {
   Users,
 };
 
+const REMOVED_HOME_BANNER_IDS = new Set(['banner-2', 'banner-3']);
+
+const isRemovedHomeBanner = (b: { id?: string; title?: string }) => {
+  if (b.id && REMOVED_HOME_BANNER_IDS.has(b.id)) return true;
+  const title = (b.title || '').toLowerCase();
+  return (
+    title.includes('vehicle & ev partner support') ||
+    title.includes('delivery gear') ||
+    title.includes('feedo wheel')
+  );
+};
+
 export const DEFAULT_FIVE_BANNERS: BannerItem[] = [
   {
     id: 'banner-1',
@@ -51,39 +63,13 @@ export const DEFAULT_FIVE_BANNERS: BannerItem[] = [
     isVisible: true,
   },
   {
-    id: 'banner-2',
-    badge: 'Vehicle Care',
-    title: 'Vehicle & EV Partner Support',
-    description: 'Access partner service centers for bike tune-ups, tire checks, and quick battery swaps.',
-    icon: Wrench,
-    ctaText: 'Find Service Hub',
-    actionDestination: 'orders',
-    accentColor: '#0284C7',
-    tagColor: 'bg-sky-50 text-sky-900 border-sky-300',
-    illustrationBg: 'from-sky-50/90 via-sky-100/30 to-white',
-    isVisible: true,
-  },
-  {
-    id: 'banner-3',
-    badge: 'Official Gear',
-    title: 'Feedo Weatherproof Delivery Gear',
-    description: 'Keep food fresh and protected with official insulated delivery bags and rainwear.',
-    icon: Package,
-    ctaText: 'Check Partner Gear',
-    actionDestination: 'store',
-    accentColor: '#CA8A04',
-    tagColor: 'bg-amber-50 text-amber-900 border-amber-300',
-    illustrationBg: 'from-yellow-50/90 via-amber-100/30 to-white',
-    isVisible: true,
-  },
-  {
     id: 'banner-4',
     badge: 'Healthcare & Wellness',
     title: 'Partner Care & Coverage Support',
     description: 'On-duty accident protection and complimentary telehealth consultations for active riders.',
     icon: HeartPulse,
     ctaText: 'View Care Policy',
-    actionDestination: 'profile',
+    actionDestination: 'care',
     accentColor: '#E11D48',
     tagColor: 'bg-rose-50 text-rose-900 border-rose-300',
     illustrationBg: 'from-rose-50/90 via-rose-100/30 to-white',
@@ -106,7 +92,7 @@ export const DEFAULT_FIVE_BANNERS: BannerItem[] = [
 
 interface FiveBannerCarouselProps {
   banners?: BannerItem[];
-  onBannerAction?: (banner: BannerItem) => void;
+  onBannerAction?: (banner: BannerItem, source?: 'card' | 'cta') => void;
   autoPlayIntervalMs?: number;
 }
 
@@ -130,7 +116,7 @@ export const FiveBannerCarousel: React.FC<FiveBannerCarouselProps> = ({
   const touchEndXRef = useRef<number | null>(null);
 
   const activeBanners: BannerItem[] = (propBanners ? propBanners : liveBanners)
-    .filter((b) => b.isVisible !== false)
+    .filter((b) => !isRemovedHomeBanner(b) && (b.id === 'banner-1' || b.isVisible !== false))
     .map((b) => {
       const iconComp =
         ('icon' in b && b.icon) ||
@@ -138,11 +124,13 @@ export const FiveBannerCarousel: React.FC<FiveBannerCarouselProps> = ({
         ShieldCheck;
       return {
         ...b,
+        isVisible: b.id === 'banner-1' ? true : b.isVisible,
         icon: iconComp,
       } as BannerItem;
     });
 
   const displayBanners = activeBanners.length > 0 ? activeBanners : DEFAULT_FIVE_BANNERS;
+  const safeIndex = currentIndex >= displayBanners.length ? 0 : currentIndex;
 
   const handleNext = () => {
     setCurrentIndex((prev) => (prev + 1) % displayBanners.length);
@@ -197,14 +185,15 @@ export const FiveBannerCarousel: React.FC<FiveBannerCarouselProps> = ({
       >
         <div
           className="flex transition-transform duration-500 ease-out"
-          style={{ transform: `translateX(-${currentIndex * 100}%)` }}
+          style={{ transform: `translateX(-${safeIndex * 100}%)` }}
         >
           {displayBanners.map((banner, index) => {
             const Icon = banner.icon;
             return (
               <div
                 key={banner.id}
-                className={`w-full flex-shrink-0 bg-gradient-to-br ${banner.illustrationBg} p-5 sm:p-6 min-h-[170px] sm:min-h-[180px] flex flex-col justify-between select-none`}
+                onClick={() => onBannerAction && onBannerAction(banner, 'card')}
+                className={`w-full flex-shrink-0 bg-gradient-to-br ${banner.illustrationBg} p-5 sm:p-6 min-h-[170px] sm:min-h-[180px] flex flex-col justify-between select-none cursor-pointer`}
               >
                 {/* Top Badge & Number Indicator */}
                 <div className="flex items-center justify-between gap-2">
@@ -252,7 +241,10 @@ export const FiveBannerCarousel: React.FC<FiveBannerCarouselProps> = ({
                 {/* Action button */}
                 <div className="pt-1 flex items-center justify-between">
                   <button
-                    onClick={() => onBannerAction && onBannerAction(banner)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onBannerAction && onBannerAction(banner, 'cta');
+                    }}
                     type="button"
                     className="inline-flex items-center gap-1 text-xs font-black text-slate-900 hover:text-amber-800 transition-colors cursor-pointer group"
                   >
@@ -290,7 +282,7 @@ export const FiveBannerCarousel: React.FC<FiveBannerCarouselProps> = ({
       {/* Pagination Dots */}
       <div className="flex items-center justify-center gap-1.5 py-1">
         {displayBanners.map((banner, index) => {
-          const isActive = index === currentIndex;
+          const isActive = index === safeIndex;
           return (
             <button
               key={banner.id}

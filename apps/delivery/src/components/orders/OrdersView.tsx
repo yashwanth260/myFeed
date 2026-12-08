@@ -284,11 +284,11 @@ export const OrdersView: React.FC = () => {
             {/* Pay Breakdown */}
             <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-2.5 mb-5 text-xs text-slate-600">
               <div className="flex justify-between font-bold text-slate-900 text-sm border-b border-slate-200 pb-2">
-                <span>Total Partner Earning</span>
+                <span>Total Partner Feedo Pay</span>
                 <span className="text-slate-950 text-base font-black">₹{selectedOrder.estimatedEarnings.toFixed(2)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-medium text-slate-600">Delivery Earning</span>
+                <span className="font-medium text-slate-600">Delivery Feedo Pay</span>
                 <span className="text-slate-900 font-bold">
                   ₹{(selectedOrder.earningsBreakdown.deliveryEarning ?? 
                     (selectedOrder.estimatedEarnings - (selectedOrder.earningsBreakdown.tip || 0))).toFixed(2)}

@@ -45,7 +45,7 @@ export const StatusToggle: React.FC = () => {
           <p className="text-xs text-slate-400 max-w-sm">
             {isOnline
               ? 'Stay online to receive instant food, grocery, electronics, and hyperlocal delivery offers nearby.'
-              : 'Go online to start receiving orders and earning ₹400 – ₹900 today.'}
+              : 'Go online to start receiving orders and getting Feedo Pay ₹400 – ₹900 today.'}
           </p>
         </div>
 

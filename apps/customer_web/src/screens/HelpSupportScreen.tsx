@@ -106,7 +106,7 @@ export const HelpSupportScreen: React.FC<HelpSupportScreenProps> = ({ onBack }) 
       </div>
 
       {/* Quick Contact Buttons */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <button
           onClick={() => setChatOpen(true)}
           className="p-4 rounded-3xl bg-feedo-card border border-feedo-gold/30 hover:border-feedo-gold transition-all text-left flex items-start gap-3 shadow-gold-sm"
@@ -121,15 +121,28 @@ export const HelpSupportScreen: React.FC<HelpSupportScreenProps> = ({ onBack }) 
         </button>
 
         <a
-          href="tel:18001234567"
+          href="tel:8123999769"
           className="p-4 rounded-3xl bg-feedo-card border border-white/10 hover:border-white/20 transition-all text-left flex items-start gap-3"
         >
           <div className="w-10 h-10 rounded-2xl bg-white/5 text-emerald-400 flex items-center justify-center flex-shrink-0">
             <Phone className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-xs sm:text-sm font-bold text-white">Toll-Free Hotline</h3>
-            <p className="text-[11px] text-gray-400 mt-0.5">1800-123-FEEDO</p>
+            <h3 className="text-xs sm:text-sm font-bold text-white">Helpline &amp; Customer Support</h3>
+            <p className="text-[11px] text-gray-400 mt-0.5 font-mono">8123999769</p>
+          </div>
+        </a>
+
+        <a
+          href="mailto:feedodelivery@gmail.com"
+          className="p-4 rounded-3xl bg-feedo-card border border-white/10 hover:border-white/20 transition-all text-left flex items-start gap-3"
+        >
+          <div className="w-10 h-10 rounded-2xl bg-white/5 text-sky-400 flex items-center justify-center flex-shrink-0">
+            <Mail className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs sm:text-sm font-bold text-white">Customer Support Email</h3>
+            <p className="text-[11px] text-gray-400 mt-0.5 truncate">feedodelivery@gmail.com</p>
           </div>
         </a>
       </div>

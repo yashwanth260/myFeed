@@ -43,7 +43,7 @@ export const WeeklyPerformanceChart: React.FC<WeeklyPerformanceChartProps> = ({
             <span>Weekly Performance</span>
           </div>
           <h3 className="text-lg font-black text-white tracking-tight">
-            Earnings & Delivery Volume
+            Feedo Pay & Delivery Volume
           </h3>
         </div>
 

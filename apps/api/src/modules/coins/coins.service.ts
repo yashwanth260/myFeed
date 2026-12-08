@@ -188,6 +188,95 @@ export class CoinsService {
     });
   }
 
+  /**
+   * Idempotently credit FEEDO Coins for a validated referral reward.
+   * Uses a deterministic `referralKey` (with type `'EARN'`) so duplicate claims are impossible.
+   */
+  async creditReferralCoins(
+    userId: string,
+    referralKey: string,
+    coinsToCredit: number,
+    reason: string,
+  ): Promise<{ credited: boolean; coins: number }> {
+    const amount = Math.trunc(Number(coinsToCredit));
+    if (!userId || !referralKey || amount <= 0) {
+      return { credited: false, coins: 0 };
+    }
+
+    const cfg = await this.settingsService.getConfig();
+    const coinsPerRupee = Number(cfg.coinsPerRupee || 100);
+    const rupeeValuePaise = Math.round((amount / coinsPerRupee) * 100);
+
+    if (!this.prisma.isDbAvailable) {
+      const store = this.loadOfflineCoins();
+      const existing = store.transactions.find(
+        (t) => t.orderId === referralKey && t.type === 'EARN',
+      );
+      if (existing) {
+        return { credited: false, coins: 0 };
+      }
+
+      const tx = {
+        id: `ctx-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        userId,
+        orderId: referralKey,
+        type: 'EARN',
+        amount,
+        rupeeValuePaise,
+        reason,
+        createdAt: new Date().toISOString(),
+      };
+      store.transactions.unshift(tx);
+      this.saveOfflineCoins(store);
+
+      const u = sharedUsers.find((usr: any) => usr.id === userId) as any;
+      if (u) {
+        u.coinsBalance = Number(u.coinsBalance || 0) + amount;
+        u.totalCoinsEarned = Number(u.totalCoinsEarned || 0) + amount;
+        saveLocalDb();
+      }
+      return { credited: true, coins: amount };
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.coinTransaction.findUnique({
+        where: { orderId_type: { orderId: referralKey, type: 'EARN' } },
+      });
+      if (existing) {
+        return { credited: false, coins: 0 };
+      }
+
+      const targetUser = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true },
+      });
+      if (!targetUser) {
+        return { credited: false, coins: 0 };
+      }
+
+      await tx.coinTransaction.create({
+        data: {
+          userId,
+          orderId: referralKey,
+          type: 'EARN',
+          amount,
+          rupeeValuePaise,
+          reason,
+        },
+      });
+
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          coinsBalance: { increment: amount },
+          totalCoinsEarned: { increment: amount },
+        },
+      });
+
+      return { credited: true, coins: amount };
+    });
+  }
+
   async redeemCoinsInTransaction(tx: any, userId: string, orderId: string, requestedCoins: number) {
     if (!requestedCoins || requestedCoins <= 0) {
       return { coinsRedeemed: 0, coinDiscountPaise: 0 };

@@ -721,7 +721,7 @@ export const AdminDemoPortal: React.FC<AdminDemoPortalProps> = ({ onClose }) => 
                     </div>
 
                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
-                      <div className="text-slate-500">Earning & Metrics</div>
+                      <div className="text-slate-500">Feedo Pay & Metrics</div>
                       <div className="text-xl font-extrabold text-slate-900 mt-0.5">₹{activeOrder.estimatedEarnings}</div>
                       <div className="text-[11px] text-slate-500">
                         Distance: {activeOrder.totalDistance} km • Time: {activeOrder.estimatedTime}m

@@ -896,6 +896,11 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
       console.error('Failed to save agreement record:', err);
     }
 
+    const urlReferralCode =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase() || undefined
+        : undefined;
+
     const partnerPayload = {
       applicationId: appId,
       name: formData.fullName,
@@ -903,6 +908,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
       email: formData.email,
       city: formData.city,
       photoUrl: formData.photoUrl || undefined,
+      referralCode: urlReferralCode,
       vehicle: {
         type: formData.vehicleType,
         model: `${formData.vehicleBrand} ${formData.vehicleModel}`,
@@ -2233,108 +2239,49 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         {currentStep === 7 && (
           <form onSubmit={handleSubmitRegistration} className="space-y-4 text-xs">
             {/* Scrollable Terms & Conditions Section */}
-            <div className="bg-[#1C1C1C] p-4 rounded-2xl border border-[#252525] max-h-64 overflow-y-auto text-[11px] text-[#A1A1A1] space-y-3.5 text-left">
+            <div className="bg-[#1C1C1C] p-4 rounded-2xl border border-[#252525] max-h-72 overflow-y-auto text-[11px] text-slate-300 space-y-3 text-left">
               <div className="font-extrabold text-[#D4AF37] text-xs tracking-wide border-b border-[#2A2A2A] pb-2 uppercase">
-                FEEDO DELIVERY PARTNER — TERMS & CONDITIONS
+                FEEDO – DELIVERY PARTNER TERMS &amp; CONDITIONS
               </div>
 
-              <div>
-                <div className="font-bold text-white mb-0.5">1. Registration and Verification</div>
-                <p>
-                  Delivery partners must provide accurate personal information, valid identity documents,
-                  applicable vehicle documents, and correct bank details. Feedo may verify submitted
-                  information before activating a delivery partner account.
-                </p>
-              </div>
+              <ol className="space-y-2.5 leading-relaxed">
+                {[
+                  'Delivery partners must provide valid personal and vehicle documents during registration.',
+                  'Delivery partners must provide accurate personal and bank account details.',
+                  'Partners must accept and complete deliveries responsibly.',
+                  'Orders must be delivered to the correct customer address.',
+                  'Partners must handle food, groceries and other products carefully.',
+                  'Partners must behave respectfully with customers, restaurants and merchants.',
+                  'Partners must follow traffic rules and wear safety equipment.',
+                  'Partners must not misuse customer information or share private details.',
+                  'Partners must not collect unauthorised money from customers.',
+                  'Fake deliveries, fraudulent activities and account sharing are strictly prohibited.',
+                  'Delivery issues, accidents and order problems must be reported to Feedo support.',
+                  "Delivery payments and incentives will follow Feedo's applicable payment policy.",
+                  'Feedo may suspend or terminate accounts for serious policy violations, subject to applicable law.',
+                  'Delivery partners must maintain professional behaviour while using the Feedo app.',
+                  'Delivery partners must not reject more than 2 orders consecutively.',
+                  'Delivery partner payments will be processed every Wednesday to their registered bank accounts, subject to payment verification and applicable banking procedures.',
+                  'Feedo does not currently provide insurance coverage to delivery partners. Delivery partners are responsible for arranging their own personal accident, health and vehicle insurance, as applicable and required by law.',
+                  "By registering, delivery partners agree to follow Feedo's Terms & Conditions and policies.",
+                ].map((term, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="font-extrabold text-[#D4AF37] shrink-0 tabular-nums">
+                      {idx + 1}.
+                    </span>
+                    <span>{term}</span>
+                  </li>
+                ))}
+              </ol>
 
-              <div>
-                <div className="font-bold text-white mb-0.5">2. Delivery Partner Responsibilities</div>
-                <p>
-                  Delivery partners must collect assigned orders from restaurants, deliver them to the
-                  correct customers, handle food packages carefully, maintain professional conduct, and
-                  follow applicable traffic and road safety regulations.
-                </p>
-              </div>
-
-              <div>
-                <div className="font-bold text-white mb-0.5">3. Restaurant Pickup Verification</div>
-                <p>
-                  Every order has a separate Order ID and Pickup Code. The restaurant provides the Pickup
-                  Code to the delivery partner during order handover. The delivery partner must enter the
-                  correct Pickup Code to confirm successful pickup.
-                </p>
-              </div>
-
-              <div>
-                <div className="font-bold text-white mb-0.5">4. Customer Delivery Verification</div>
-                <p>
-                  Delivery partners must complete deliveries using the verification method provided by
-                  Feedo. Orders must not be marked as delivered before successful handover and required
-                  confirmation.
-                </p>
-              </div>
-
-              <div>
-                <div className="font-bold text-white mb-0.5">5. Earnings and Payments</div>
-                <p>
-                  Delivery earnings are calculated according to Feedo's applicable delivery payment rules.
-                  Eligible payments are processed automatically every Wednesday to the delivery partner's
-                  registered bank account, subject to verification and payment processing requirements.
-                </p>
-                <p className="mt-1 text-slate-300 font-semibold">
-                  There is no instant cashout or manual withdrawal option.
-                </p>
-              </div>
-
-              <div>
-                <div className="font-bold text-white mb-0.5">6. Customer Tips and Rain / Surge Bonuses</div>
-                <p>
-                  Delivery partners may receive customer tips and applicable rain or surge bonuses. These
-                  amounts will be recorded according to Feedo's payment rules. No milestone or weekly
-                  incentive programs are offered.
-                </p>
-              </div>
-
-              <div>
-                <div className="font-bold text-white mb-0.5">7. Account Safety and Conduct</div>
-                <p>
-                  Delivery partners must protect their login credentials, use their own authorized
-                  account, follow food handling and hygiene requirements, and treat restaurant staff and
-                  customers respectfully.
-                </p>
-              </div>
-
-              <div>
-                <div className="font-bold text-white mb-0.5">8. Location and Delivery Tracking</div>
-                <p>
-                  When the delivery partner is online or handling an active delivery, Feedo may process
-                  necessary location and trip information for order assignment, navigation, delivery
-                  tracking, safety, and operational purposes, as explained in the applicable Privacy Policy.
-                </p>
-              </div>
-
-              <div>
-                <div className="font-bold text-white mb-0.5">9. Account Suspension</div>
-                <p>
-                  Feedo may restrict or suspend accounts for fraudulent activity, serious safety
-                  violations, misuse of the platform, or violations of applicable partner terms,
-                  subject to relevant policies and legal requirements.
-                </p>
-              </div>
-
-              <div>
-                <div className="font-bold text-white mb-0.5">10. Partner Agreement</div>
-                <p>
-                  By submitting the application, the delivery partner confirms that the information
-                  provided is accurate and agrees to follow the applicable Feedo Delivery Partner Terms &
-                  Conditions and Privacy Policy.
-                </p>
+              <div className="pt-2 border-t border-[#2A2A2A] font-extrabold text-white text-xs">
+                FEEDO – Delivering Convenience, Building Trust.
               </div>
             </div>
 
             {/* Checkboxes */}
             <div className="space-y-2.5 pt-1 text-left">
-              <label className="flex items-start gap-2.5 cursor-pointer text-white/90">
+              <label className="flex items-start gap-2.5 cursor-pointer text-slate-700 font-medium">
                 <input
                   type="checkbox"
                   checked={formData.agreedTerms}
@@ -2345,11 +2292,11 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   className="mt-0.5 accent-[#D4AF37] cursor-pointer"
                 />
                 <span className="text-[11px] leading-snug">
-                  I have read and agree to the Feedo Delivery Partner Terms & Conditions.
+                  I have read and agree to the Feedo Delivery Partner Terms &amp; Conditions.
                 </span>
               </label>
 
-              <label className="flex items-start gap-2.5 cursor-pointer text-white/90">
+              <label className="flex items-start gap-2.5 cursor-pointer text-slate-700 font-medium">
                 <input
                   type="checkbox"
                   checked={formData.agreedPrivacy}

@@ -50,7 +50,7 @@ export const DeliveryOTPModal: React.FC<DeliveryOTPModalProps> = ({
 
         <h3 className="text-xl font-extrabold text-slate-900 mb-1">Enter Customer Delivery OTP</h3>
         <p className="text-xs text-slate-500 mb-5">
-          Ask customer <span className="text-slate-900 font-bold">{customer.name}</span> for the 4-digit verification code to complete delivery and credit earnings.
+          Ask customer <span className="text-slate-900 font-bold">{customer.name}</span> for the 4-digit verification code to complete delivery and credit Feedo Pay.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">

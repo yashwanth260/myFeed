@@ -39,6 +39,17 @@ export class DeliveryController {
       Role.DELIVERY_PARTNER,
       dto.name || dto.fullName,
     );
+    const refCode = String(dto?.referralCode || dto?.referral_code || '').trim();
+    if (refCode) {
+      await this.authService
+        .applyReferralReward({
+          refereeId: auth?.user?.id || partner.id,
+          refereeName: partner.name,
+          refereePhone: partner.phone,
+          referralCode: refCode,
+        })
+        .catch(() => {});
+    }
     return { ...partner, accessToken: auth.accessToken, refreshToken: auth.refreshToken };
   }
 
@@ -128,6 +139,22 @@ export class DeliveryController {
   @HttpCode(HttpStatus.OK)
   async completeSlot(@Param('id') id: string, @Body() body: any) {
     return this.deliveryService.completeSlot(body.partnerId || 'FD-P-10294', id);
+  }
+
+  @Get('weekly-earnings')
+  async getWeeklyEarnings(
+    @Query('partnerId') partnerId?: string,
+    @Query('weekStart') weekStart?: string,
+  ) {
+    return this.deliveryService.getWeeklyEarningsAndPayout(partnerId || 'FD-P-10294', weekStart);
+  }
+
+  @Post('weekly-payouts/settle')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async settleWeeklyPayout(@Body() body: any) {
+    return this.deliveryService.settleWeeklyPayout(body);
   }
 
   @Get('earnings')

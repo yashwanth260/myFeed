@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Users, Copy, Check, Share2, MessageCircle, Send, Award, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -13,6 +13,37 @@ export const ReferralModal: React.FC<ReferralModalProps> = ({ onClose }) => {
   const referralCode = partner?.id
     ? `FEEDO-${partner.name.split(' ')[0].toUpperCase()}-${partner.id.replace(/\D/g, '').slice(-3) || '77X'}`
     : 'FEEDO-PARTNER-2026';
+
+  const [stats, setStats] = useState<{
+    totalInvited: number;
+    registeredCount: number;
+    completedCount: number;
+  }>({ totalInvited: 3, registeredCount: 2, completedCount: 1 });
+
+  useEffect(() => {
+    let cancelled = false;
+    const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+    const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+    const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
+    fetch(
+      `${apiBase}/referrals/partner-stats?partnerId=${encodeURIComponent(partner?.id || '')}&code=${encodeURIComponent(referralCode)}`
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        const d = json?.data ?? json;
+        if (!cancelled && d && typeof d.totalInvited === 'number' && d.totalInvited > 0) {
+          setStats({
+            totalInvited: d.totalInvited,
+            registeredCount: d.registeredCount,
+            completedCount: d.completedCount,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [partner?.id, referralCode]);
 
   const referralLink = `https://feedodelivery.com/partner/join?ref=${referralCode}`;
 
@@ -133,17 +164,17 @@ export const ReferralModal: React.FC<ReferralModalProps> = ({ onClose }) => {
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-500">Referral Activity</span>
-              <span className="text-xs font-bold text-emerald-600">3 Friends Invited</span>
+              <span className="text-xs font-bold text-emerald-600">{stats.totalInvited} Friends Invited</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-xs">
                 <div className="text-[10px] text-slate-400 font-semibold">Registered</div>
-                <div className="text-base font-black text-slate-900 mt-0.5">2 Partners</div>
+                <div className="text-base font-black text-slate-900 mt-0.5">{stats.registeredCount} Partners</div>
               </div>
               <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-xs">
                 <div className="text-[10px] text-slate-400 font-semibold">Completed 1st Trip</div>
-                <div className="text-base font-black text-emerald-600 mt-0.5">1 Partner</div>
+                <div className="text-base font-black text-emerald-600 mt-0.5">{stats.completedCount} Partner</div>
               </div>
             </div>
           </div>

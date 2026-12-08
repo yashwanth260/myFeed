@@ -43,10 +43,12 @@ export const LiveSupportChat: React.FC<LiveSupportChatProps> = ({ onClose }) => 
     setTimeout(() => {
       let replyText = "We're checking your active order. Please remain at the store location while we contact merchant support.";
 
-      if (currentInput.toLowerCase().includes('payment') || currentInput.toLowerCase().includes('earning') || currentInput.toLowerCase().includes('payout')) {
-        replyText = 'Your eligible earnings are automatically deposited to your registered bank account every Wednesday. No manual withdrawal request is required.';
+      if (currentInput.toLowerCase().includes('payment') || currentInput.toLowerCase().includes('earning') || currentInput.toLowerCase().includes('feedo pay') || currentInput.toLowerCase().includes('payout')) {
+        replyText = 'Your eligible Feedo Pay is automatically deposited to your registered bank account every Wednesday. No manual withdrawal request is required.';
       } else if (currentInput.toLowerCase().includes('code') || currentInput.toLowerCase().includes('otp')) {
         replyText = 'Merchant pickup codes are provided by store managers. Customer OTPs are displayed in the customer Feedo app home screen.';
+      } else if (currentInput.toLowerCase().includes('helpline') || currentInput.toLowerCase().includes('support') || currentInput.toLowerCase().includes('contact') || currentInput.toLowerCase().includes('email') || currentInput.toLowerCase().includes('number')) {
+        replyText = 'Helpline & Customer Support Number: 8123999769 | Customer Support Email: feedodelivery@gmail.com.';
       }
 
       const botMsg: ChatMessage = {

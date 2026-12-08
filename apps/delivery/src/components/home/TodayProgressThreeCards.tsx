@@ -50,7 +50,7 @@ export const TodayProgressThreeCards: React.FC<TodayProgressThreeCardsProps> = (
           </div>
 
           <span className="text-[11px] font-semibold text-slate-500 mt-1">
-            Earnings
+            Feedo Pay
           </span>
         </div>
 

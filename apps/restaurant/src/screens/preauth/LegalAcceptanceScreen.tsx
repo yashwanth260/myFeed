@@ -88,7 +88,7 @@ export const LegalAcceptanceScreen: React.FC = () => {
                 <span className="text-xs font-bold text-slate-900 block truncate group-hover:text-feedo-700">
                   Terms &amp; Conditions
                 </span>
-                <span className="text-[10px] text-slate-500">24 Sections &bull; {LEGAL_VERSIONS.terms}</span>
+                <span className="text-[10px] text-slate-500">29 Clauses &bull; {LEGAL_VERSIONS.terms}</span>
               </div>
             </div>
             <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-feedo-600 shrink-0" />

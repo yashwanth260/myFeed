@@ -27,13 +27,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     },
     {
       id: 'earnings' as NavTab,
-      label: 'Earnings',
+      label: 'Feedo Pay',
       icon: Wallet,
       badge: activeOrderCount,
     },
     {
       id: 'shifts' as NavTab,
-      label: 'Book Slot',
+      label: 'Feedo Prime Hours',
       icon: CalendarCheck,
     },
     {

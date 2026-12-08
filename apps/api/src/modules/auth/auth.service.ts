@@ -1,20 +1,87 @@
 import { Injectable, ConflictException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
+import { CoinsService } from '../coins/coins.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { envConfig } from '../../config/env.config';
 import { Role } from '@prisma/client';
 import { DEMO_USERS } from './demo-users';
-import { upsertSharedUser, recordSharedActivity } from '../admin/shared-platform-store';
+import {
+  upsertSharedUser,
+  recordSharedActivity,
+  sharedDeliveryPartners,
+  sharedUsers,
+} from '../admin/shared-platform-store';
+
+const REFERRALS_FILE = path.resolve(process.cwd(), 'apps/api/data/referrals.json');
+const REFERRAL_REWARD_COINS = 100;
+
+export interface ReferralClaimRecord {
+  id: string;
+  referralCode: string;
+  referrerId: string;
+  referrerName: string;
+  referrerPhone: string;
+  refereeId: string;
+  refereeName: string;
+  refereePhone: string;
+  refereePhone10: string;
+  coinsAwarded: number;
+  status: 'COMPLETED' | 'PENDING';
+  createdAt: string;
+}
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly coinsService: CoinsService,
   ) {}
+
+  private loadReferralClaims(): { claims: ReferralClaimRecord[] } {
+    try {
+      if (fs.existsSync(REFERRALS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(REFERRALS_FILE, 'utf-8'));
+        return { claims: Array.isArray(parsed?.claims) ? parsed.claims : [] };
+      }
+    } catch {}
+    return { claims: [] };
+  }
+
+  private saveReferralClaims(data: { claims: ReferralClaimRecord[] }) {
+    try {
+      const dir = path.dirname(REFERRALS_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(REFERRALS_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    } catch {}
+  }
+
+  private computeCustomerCode(fullName?: string | null, phone?: string | null): string {
+    const firstWord =
+      String(fullName || 'USER')
+        .trim()
+        .split(/\s+/)[0]
+        .replace(/[^A-Za-z0-9]/g, '')
+        .toUpperCase() || 'USER';
+    const last4 = String(phone || '').replace(/\D/g, '').slice(-4);
+    return last4 ? `FDO-${firstWord}-${last4}` : '';
+  }
+
+  private computePartnerCode(name?: string | null, id?: string | null): string {
+    const firstWord =
+      String(name || 'PARTNER')
+        .trim()
+        .split(/\s+/)[0]
+        .replace(/[^A-Za-z0-9]/g, '')
+        .toUpperCase() || 'PARTNER';
+    const digits = String(id || '').replace(/\D/g, '').slice(-3) || '77X';
+    return `FEEDO-${firstWord}-${digits}`;
+  }
 
   async register(dto: RegisterDto) {
     const emailNorm = dto.email.trim().toLowerCase();
@@ -251,6 +318,8 @@ export class AuthService {
     const emailNorm = (dto.email || `${cleanPhone.replace(/\D/g, '')}@feedo.local`).trim().toLowerCase();
     const fullName = (dto.fullName || dto.name || 'Feedo Customer').trim();
 
+    const referralCode = String(dto.referralCode || dto.referral_code || '').trim().toUpperCase();
+
     if (this.prisma.isDbAvailable) {
       let user = await this.prisma.user.findFirst({
         where: {
@@ -261,6 +330,8 @@ export class AuthService {
         },
         select: { id: true, email: true, phone: true, fullName: true, role: true, createdAt: true },
       });
+
+      const isNewUser = !user;
 
       if (user) {
         user = await this.prisma.user.update({
@@ -302,13 +373,38 @@ export class AuthService {
         }).catch(() => {});
       }
 
+      let referralResult: any = null;
+      if (referralCode && isNewUser) {
+        referralResult = await this.applyReferralReward({
+          refereeId: user.id,
+          refereeName: user.fullName,
+          refereePhone: cleanPhone,
+          referralCode,
+        });
+      }
+
       const tokens = this.generateTokens(user.id, user.email, user.role);
-      return { success: true, user, ...tokens };
+      return { success: true, user, isNewUser, referralResult, ...tokens };
     }
 
+    const phone10 = cleanPhone.replace(/\D/g, '').slice(-10);
+    const existedOffline = sharedUsers.some(
+      (u) =>
+        (phone10 && String(u.phone || '').replace(/\D/g, '').slice(-10) === phone10) ||
+        (emailNorm && u.email.toLowerCase() === emailNorm),
+    );
     const shared = upsertSharedUser({ fullName, email: emailNorm, phone: cleanPhone, role: 'CUSTOMER', loginMethod: 'REGISTRATION' });
+    let referralResult: any = null;
+    if (referralCode && !existedOffline) {
+      referralResult = await this.applyReferralReward({
+        refereeId: shared.id,
+        refereeName: shared.fullName,
+        refereePhone: cleanPhone,
+        referralCode,
+      });
+    }
     const tokens = this.generateTokens(shared.id, shared.email, Role.CUSTOMER);
-    return { success: true, user: shared, ...tokens };
+    return { success: true, user: shared, isNewUser: !existedOffline, referralResult, ...tokens };
   }
 
   async refreshTokens(refreshToken: string) {
@@ -339,47 +435,87 @@ export class AuthService {
       return { valid: false, error: 'Please enter a referral code.' };
     }
 
-    const computeCode = (fullName?: string | null, phone?: string | null): string => {
-      const firstWord = String(fullName || 'USER')
-        .trim()
-        .split(/\s+/)[0]
-        .replace(/[^A-Za-z0-9]/g, '')
-        .toUpperCase() || 'USER';
-      const last4 = String(phone || '').replace(/\D/g, '').slice(-4);
-      return last4 ? `FDO-${firstWord}-${last4}` : '';
-    };
-
     const currentLast10 = String(currentPhone || '').replace(/\D/g, '').slice(-10);
-    let candidates: Array<{ id: string; fullName: string; phone: string }> = [];
+
+    // Prevent duplicate referral claim for the same mobile number
+    if (currentLast10) {
+      const store = this.loadReferralClaims();
+      const alreadyClaimed = store.claims.find((c) => c.refereePhone10 === currentLast10);
+      if (alreadyClaimed) {
+        return {
+          valid: false,
+          alreadyClaimed: true,
+          error: 'Referral reward has already been claimed for this mobile number.',
+        };
+      }
+    }
+
+    let candidates: Array<{ id: string; fullName: string; phone: string; userId?: string }> = [];
 
     if (this.prisma.isDbAvailable) {
       try {
-        const dbUsers = await this.prisma.user.findMany({
-          select: { id: true, fullName: true, phone: true },
-          take: 1000,
-        });
-        candidates = dbUsers.map((u) => ({
-          id: u.id,
-          fullName: u.fullName || 'Feedo User',
-          phone: u.phone || '',
-        }));
+        const [dbUsers, dbPartners] = await Promise.all([
+          this.prisma.user.findMany({
+            select: { id: true, fullName: true, phone: true },
+            take: 1000,
+          }),
+          this.prisma.deliveryPartner.findMany({
+            select: { id: true, name: true, phone: true },
+            take: 500,
+          }),
+        ]);
+        candidates = [
+          ...dbUsers.map((u) => ({
+            id: u.id,
+            userId: u.id,
+            fullName: u.fullName || 'Feedo User',
+            phone: u.phone || '',
+          })),
+          ...dbPartners.map((p) => {
+            const pPhone10 = String(p.phone || '').replace(/\D/g, '').slice(-10);
+            const linkedUser = dbUsers.find(
+              (u) => String(u.phone || '').replace(/\D/g, '').slice(-10) === pPhone10,
+            );
+            return {
+              id: p.id,
+              userId: linkedUser?.id,
+              fullName: p.name || 'Feedo Partner',
+              phone: p.phone || '',
+            };
+          }),
+        ];
       } catch {
         // Fallback below
       }
     }
 
     if (candidates.length === 0) {
-      const { sharedUsers } = await import('../admin/shared-platform-store');
-      candidates = sharedUsers.map((u) => ({
-        id: u.id,
-        fullName: u.fullName || 'Feedo User',
-        phone: u.phone || '',
-      }));
+      candidates = [
+        ...sharedUsers.map((u) => ({
+          id: u.id,
+          userId: u.id,
+          fullName: u.fullName || 'Feedo User',
+          phone: u.phone || '',
+        })),
+        ...sharedDeliveryPartners.map((p) => {
+          const pPhone10 = String(p.phone || '').replace(/\D/g, '').slice(-10);
+          const linkedUser = sharedUsers.find(
+            (u) => String(u.phone || '').replace(/\D/g, '').slice(-10) === pPhone10,
+          );
+          return {
+            id: p.id,
+            userId: linkedUser?.id,
+            fullName: p.name || 'Feedo Partner',
+            phone: p.phone || '',
+          };
+        }),
+      ];
     }
 
     const matchedFriend = candidates.find((u) => {
-      const generated = computeCode(u.fullName, u.phone);
-      return generated === cleanCode || u.id.toUpperCase() === cleanCode;
+      const custCode = this.computeCustomerCode(u.fullName, u.phone);
+      const partnerCode = this.computePartnerCode(u.fullName, u.id);
+      return custCode === cleanCode || partnerCode === cleanCode || u.id.toUpperCase() === cleanCode;
     });
 
     if (!matchedFriend) {
@@ -400,9 +536,161 @@ export class AuthService {
     return {
       valid: true,
       referral_code: cleanCode,
-      referrer_id: matchedFriend.id,
+      referrer_id: matchedFriend.userId || matchedFriend.id,
+      referrer_partner_id: matchedFriend.id,
       referrer_name: matchedFriend.fullName,
+      referrer_phone: matchedFriend.phone,
+      coins_reward: REFERRAL_REWARD_COINS,
       message: `Verified! Referral from ${matchedFriend.fullName} applied.`,
+    };
+  }
+
+  /**
+   * Validates and applies a referral reward once per new user mobile number,
+   * crediting FEEDO Coins to the eligible user(s) without duplication.
+   */
+  async applyReferralReward(input: {
+    refereeId: string;
+    refereeName: string;
+    refereePhone: string;
+    referralCode: string;
+  }) {
+    const cleanCode = String(input.referralCode || '').trim().toUpperCase();
+    const phone10 = String(input.refereePhone || '').replace(/\D/g, '').slice(-10);
+    if (!cleanCode || !phone10) {
+      return { success: false, error: 'Invalid referral details.' };
+    }
+
+    const store = this.loadReferralClaims();
+    const existingClaim = store.claims.find(
+      (c) => c.refereePhone10 === phone10 || (input.refereeId && c.refereeId === input.refereeId),
+    );
+    if (existingClaim) {
+      return {
+        success: false,
+        alreadyClaimed: true,
+        error: 'Referral reward has already been applied for this account.',
+      };
+    }
+
+    const validation = await this.validateReferralCode(cleanCode, input.refereePhone);
+    if (!validation.valid || !validation.referrer_id) {
+      return {
+        success: false,
+        error: validation.error || 'Invalid referral code.',
+      };
+    }
+
+    const referrerUserId = validation.referrer_id;
+    const rewardKeyReferrer = `REFERRAL_REFERRER_${phone10}`;
+    const rewardKeyReferee = `REFERRAL_JOIN_${phone10}`;
+
+    const referrerCredit = await this.coinsService.creditReferralCoins(
+      referrerUserId,
+      rewardKeyReferrer,
+      REFERRAL_REWARD_COINS,
+      `Referral reward: ${input.refereeName || 'Friend'} joined using code ${cleanCode} (+${REFERRAL_REWARD_COINS} Feedo Coins)`,
+    );
+
+    const refereeCredit = input.refereeId
+      ? await this.coinsService.creditReferralCoins(
+          input.refereeId,
+          rewardKeyReferee,
+          REFERRAL_REWARD_COINS,
+          `Welcome referral bonus with code ${cleanCode} (+${REFERRAL_REWARD_COINS} Feedo Coins)`,
+        )
+      : { credited: false, coins: 0 };
+
+    const claim: ReferralClaimRecord = {
+      id: `ref-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      referralCode: cleanCode,
+      referrerId: referrerUserId,
+      referrerName: validation.referrer_name || 'Feedo User',
+      referrerPhone: validation.referrer_phone || '',
+      refereeId: input.refereeId,
+      refereeName: input.refereeName || 'New User',
+      refereePhone: input.refereePhone,
+      refereePhone10: phone10,
+      coinsAwarded: REFERRAL_REWARD_COINS,
+      status: 'COMPLETED',
+      createdAt: new Date().toISOString(),
+    };
+
+    store.claims.unshift(claim);
+    this.saveReferralClaims(store);
+
+    recordSharedActivity({
+      actorId: input.refereeId || phone10,
+      actorName: input.refereeName || 'New User',
+      actorRole: 'CUSTOMER',
+      action: 'REFERRAL_REWARD_APPLIED',
+      targetType: 'USER',
+      targetId: referrerUserId,
+      details: {
+        referralCode: cleanCode,
+        referrerCoinsCredited: referrerCredit.coins,
+        refereeCoinsCredited: refereeCredit.coins,
+      },
+    });
+
+    return {
+      success: true,
+      claim,
+      referrerCoinsCredited: referrerCredit.coins,
+      refereeCoinsCredited: refereeCredit.coins,
+    };
+  }
+
+  getReferralProfileSummary(customerId: string, phone: string, name: string) {
+    const code = this.computeCustomerCode(name, phone) || `FDO-USER-${String(phone || '0000').replace(/\D/g, '').slice(-4)}`;
+    const store = this.loadReferralClaims();
+    const myReferrals = store.claims.filter(
+      (c) => c.referrerId === customerId || c.referralCode === code,
+    );
+    return {
+      customer_id: customerId,
+      customer_name: name,
+      phone,
+      referral_code: code,
+      first_order_free_delivery_used: false,
+      first_order_free_delivery_eligible: true,
+      available_referral_rewards: myReferrals.length,
+      used_referral_rewards: 0,
+      total_referrals_count: myReferrals.length,
+      successful_referrals_count: myReferrals.filter((r) => r.status === 'COMPLETED').length,
+      pending_referrals_count: myReferrals.filter((r) => r.status === 'PENDING').length,
+      referrals_list: myReferrals.map((r) => ({
+        id: r.id,
+        referral_code: r.referralCode,
+        status: r.status,
+        created_at: r.createdAt,
+        completed_at: r.createdAt,
+        referee_name: r.refereeName,
+        referee_phone: r.refereePhone,
+      })),
+      rewards_history: myReferrals.map((r) => ({
+        id: `rew_${r.id}`,
+        reward_type: 'REFERRAL',
+        status: 'AVAILABLE',
+        description: `Earned +${r.coinsAwarded} Feedo Coins when ${r.refereeName} joined with your referral code.`,
+        created_at: r.createdAt,
+      })),
+    };
+  }
+
+  getPartnerReferralStats(partnerId: string, referralCode?: string) {
+    const store = this.loadReferralClaims();
+    const cleanCode = String(referralCode || '').trim().toUpperCase();
+    const matched = store.claims.filter(
+      (c) =>
+        (partnerId && c.referrerId === partnerId) ||
+        (cleanCode && c.referralCode === cleanCode),
+    );
+    return {
+      totalInvited: matched.length,
+      registeredCount: matched.length,
+      completedCount: matched.filter((m) => m.status === 'COMPLETED').length,
+      totalCoinsEarned: matched.reduce((sum, m) => sum + Number(m.coinsAwarded || 0), 0),
     };
   }
 

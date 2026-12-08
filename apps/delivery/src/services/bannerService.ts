@@ -62,7 +62,7 @@ export const INITIAL_FIVE_BANNERS: BannerItemData[] = [
     description: 'On-duty accident protection and complimentary telehealth consultations for active riders.',
     iconName: 'HeartPulse',
     ctaText: 'View Care Policy',
-    actionDestination: 'profile',
+    actionDestination: 'care',
     accentColor: '#E11D48',
     tagColor: 'bg-rose-50 text-rose-900 border-rose-300',
     illustrationBg: 'from-rose-50/90 via-rose-100/30 to-white',

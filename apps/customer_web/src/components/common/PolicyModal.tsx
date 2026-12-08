@@ -3,6 +3,27 @@ import { X, Shield, FileText, Lock, Smartphone, Check } from 'lucide-react';
 
 export type PolicyTab = 'terms' | 'privacy' | 'user-agreement' | 'permissions';
 
+export const FEEDO_CUSTOMER_TERMS: string[] = [
+  'Customers must provide accurate personal details, mobile numbers and delivery addresses while placing orders.',
+  'All orders are subject to product availability and serviceable delivery locations.',
+  'Customers must check their order details carefully before confirming the order.',
+  'Once an order is placed and confirmed, customers cannot cancel the order.',
+  'For any assistance or queries, customers can contact the Feedo Help Centre.',
+  "If an order cancellation or issue occurs due to Feedo's fault, customers must contact the Feedo Helpline for assistance.",
+  "Feedo's support team will review and resolve eligible issues within 24 hours.",
+  'Customers must provide the correct delivery address and contact number.',
+  'Customers must be available to receive their orders at the specified location.',
+  'All payments must be completed through the online payment methods available in the Feedo app. Cash on Delivery is not available Currently.',
+  'Customers must check the delivered items and report any issues to the Help Centre within the specified time.',
+  "Refunds and replacements will be processed according to Feedo's refund policy.",
+  'Free delivery offers are applicable only when the specified minimum order value is met.',
+  'Customers must not misuse promotional codes, referral programs or Feedo services.',
+  'Feedo is not responsible for delays caused by traffic, weather or other circumstances beyond its reasonable control.',
+  'Feedo reserves the right to update these terms and conditions whenever necessary, with updates communicated through appropriate channels.',
+];
+
+export const FEEDO_CUSTOMER_TERMS_TAGLINE = 'FEEDO – Your Food, Your Convenience!';
+
 interface PolicyModalProps {
   isOpen: boolean;
   initialTab?: PolicyTab;
@@ -76,41 +97,21 @@ export const PolicyModal: React.FC<PolicyModalProps> = ({
           {activeTab === 'terms' && (
             <div className="space-y-3.5">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider text-feedo-gold">
-                1. FEEDO Customer Terms & Conditions
+                1. FEEDO Customer Terms &amp; Conditions
               </h4>
-              <p>
-                Welcome to <strong>FEEDO</strong>. By accessing or using the FEEDO platform, mobile application, or web application, you enter into a binding agreement with FEEDO Logistics & Technologies Pvt. Ltd.
+              <ol className="space-y-2.5 leading-relaxed">
+                {FEEDO_CUSTOMER_TERMS.map((term, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="font-bold text-feedo-gold shrink-0 tabular-nums">
+                      {idx + 1}.
+                    </span>
+                    <span>{term}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="pt-2 border-t border-white/10 font-extrabold text-white">
+                {FEEDO_CUSTOMER_TERMS_TAGLINE}
               </p>
-              <div>
-                <h5 className="font-bold text-white mb-1">1.1 Eligibility & Account Registration</h5>
-                <p>
-                  You must be at least 18 years old or under adult supervision to register. Registration requires a verified mobile number via OTP. You agree that all information supplied is truthful and updated.
-                </p>
-              </div>
-              <div>
-                <h5 className="font-bold text-white mb-1">1.2 Discovery Perimeter & Geodesic Restrictions</h5>
-                <p>
-                  FEEDO operates within a strict maximum <strong>20 KM radius</strong> from your selected GPS location. Merchants, restaurants, and cloud kitchens located outside 20 KM are strictly excluded to maintain food freshness and delivery timeliness.
-                </p>
-              </div>
-              <div>
-                <h5 className="font-bold text-white mb-1">1.3 Pricing, Taxes & Platform Charges</h5>
-                <p>
-                  All menu item and product prices are displayed in Indian Rupees (₹) and include applicable taxes (GST). An itemized bill detailing subtotal, 5% GST, platform fee (₹5), delivery fee, and optional driver tips is provided prior to payment confirmation.
-                </p>
-              </div>
-              <div>
-                <h5 className="font-bold text-white mb-1">1.4 Single-Merchant & Single-Category Cart Policy</h5>
-                <p>
-                  To guarantee order integrity, a customer order may only contain items from a single restaurant or merchant per food delivery, and items from exactly one primary category (FOOD, FEEDOMART, MEAT, or SEA FOOD) per transaction.
-                </p>
-              </div>
-              <div>
-                <h5 className="font-bold text-white mb-1">1.5 Cancellations & Refunds</h5>
-                <p>
-                  Orders can be cancelled before kitchen acceptance. Once cooking commences or fresh butchery cutting starts, cancellations are subject to merchant approval. Defective or damaged items reported with photographic evidence in Help & Support are eligible for immediate refund.
-                </p>
-              </div>
             </div>
           )}
 

@@ -224,7 +224,7 @@ export const ActiveDeliveryWorkflow: React.FC<ActiveDeliveryWorkflowProps> = ({
         </div>
 
         <div className="text-right">
-          <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total Trip Earning</div>
+          <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total Trip Feedo Pay</div>
           <div className="text-2xl font-black text-slate-900">₹{order.estimatedEarnings.toFixed(2)}</div>
           <div className="text-[10px] text-emerald-600 font-bold mt-0.5">
             {order.earningsBreakdown.tip > 0 ? `+₹${order.earningsBreakdown.tip.toFixed(2)} Tip` : 'No tip'}

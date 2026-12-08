@@ -3,7 +3,6 @@ import { useApp } from '../../context/AppContext';
 import {
   Star,
   MessageSquare,
-  Sparkles,
   TrendingUp,
   ThumbsUp,
   Award,
@@ -298,17 +297,6 @@ export const ReviewsScreen: React.FC = () => {
                 </button>
               </form>
             )}
-          </div>
-
-          {/* Reputation Booster Card (Gradient orange to rose) */}
-          <div className="bg-gradient-to-br from-feedo-500 to-rose-500 rounded-3xl p-6 text-white shadow-lg space-y-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-amber-200" />
-              <h3 className="text-base font-black">Reputation Booster Badge</h3>
-            </div>
-            <p className="text-xs text-rose-100 leading-relaxed">
-              You maintain a 4.8★ rating with &gt;90% response rate! Your dishes are boosted by 1.4× in FEEDO search recommendations.
-            </p>
           </div>
         </div>
       </div>

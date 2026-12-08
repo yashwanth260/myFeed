@@ -1,18 +1,24 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import {
   Check,
-  ChevronRight,
   Sparkles,
   Clock,
   CheckCircle2,
   AlertTriangle,
   ShieldCheck,
-  Calendar,
   Target,
-  Zap,
   Loader2,
 } from 'lucide-react';
 import { useDelivery } from '../../context/DeliveryContext';
+import { useAuth } from '../../context/AuthContext';
+import {
+  CONFIRMED_DAYS_STORAGE_KEY,
+  DELIVERY_SLOT_WINDOWS,
+  WEEKLY_SLOTS_STORAGE_KEY,
+  hasActiveBookedSlot,
+  isSlotEndedForToday,
+  toLocalDateKey,
+} from '../../utils/slotSchedule';
 
 interface BookSlotViewProps {
   onBookedAndGoOnline: () => void;
@@ -26,29 +32,13 @@ interface ShiftSlot {
   badgeText: string;
 }
 
-const DAILY_SLOTS: ShiftSlot[] = [
-  {
-    id: 'slot-morning',
-    group: 'Morning / Lunch',
-    timeRange: '7:00 AM – 12:30 PM',
-    highDemandCount: 1,
-    badgeText: 'HIGH',
-  },
-  {
-    id: 'slot-afternoon',
-    group: 'Afternoon / Evening',
-    timeRange: '12:30 PM – 6:00 PM',
-    highDemandCount: 2,
-    badgeText: 'HIGH',
-  },
-  {
-    id: 'slot-dinner',
-    group: 'Dinner',
-    timeRange: '6:00 PM – 11:30 PM',
-    highDemandCount: 1,
-    badgeText: 'HIGH',
-  },
-];
+const DAILY_SLOTS: ShiftSlot[] = DELIVERY_SLOT_WINDOWS.map((w, idx) => ({
+  id: w.id,
+  group: w.group,
+  timeRange: w.timeRange,
+  highDemandCount: idx === 1 ? 2 : 1,
+  badgeText: 'HIGH',
+}));
 
 const DAILY_INCENTIVE_TIERS = [
   { orders: 14, reward: 149 },
@@ -56,15 +46,11 @@ const DAILY_INCENTIVE_TIERS = [
   { orders: 22, reward: 299 },
 ];
 
-const WEEKLY_SLOTS_STORAGE_KEY = 'feedo_delivery_weekly_slots_v3';
 const TARGET_SLOT_MINUTES = 180; // 3 hours per slot
 const TARGET_TOTAL_MINUTES = 360; // 6 hours across 2 slots
 
 function toDateKey(d: Date): string {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+  return toLocalDateKey(d);
 }
 
 function formatHoursMins(totalMins: number): string {
@@ -75,15 +61,24 @@ function formatHoursMins(totalMins: number): string {
 }
 
 export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline }) => {
+  const { partner } = useAuth();
+  const partnerId = partner?.id || partner?.applicationId || 'usr-delivery-01';
   const {
     isOnline,
     bookedSlots,
+    rememberBookedSlots,
     setOnlineWithSlots,
     rejectedOrdersToday,
     penaltyOrders,
     qualifyingOrders,
     dailyMetrics,
   } = useDelivery();
+
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const days = useMemo(() => {
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -95,12 +90,11 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
       const dayOfWeek = d.getDay();
       return {
         idx,
+        dayOfWeek,
+        monCol: dayOfWeek === 0 ? 6 : dayOfWeek - 1,
         dateKey: toDateKey(d),
         label: idx === 0 ? 'Today' : dayNames[dayOfWeek],
-        fullLabel:
-          idx === 0
-            ? `Today, ${d.getDate()} ${monthNames[d.getMonth()]}`
-            : `${dayNames[dayOfWeek]}, ${d.getDate()} ${monthNames[d.getMonth()]}`,
+        fullLabel: `${dayNames[dayOfWeek]} ${d.getDate()} ${monthNames[d.getMonth()]}`,
         dateNum: d.getDate(),
         earnMore: dayOfWeek === 0 || dayOfWeek === 5 || dayOfWeek === 6 || idx === 1 || idx === 2,
       };
@@ -120,16 +114,31 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
         }
       }
     } catch {}
-    if (isOnline && bookedSlots.length >= 2) {
+    if (bookedSlots.length >= 1) {
       return { [todayKey]: bookedSlots };
     }
     return {};
   });
   const [confirmedDays, setConfirmedDays] = useState<Record<string, boolean>>(() => {
     const todayKey = toDateKey(new Date());
-    return isOnline && bookedSlots.length >= 2 ? { [todayKey]: true } : {};
+    try {
+      const raw = localStorage.getItem(CONFIRMED_DAYS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return parsed;
+        }
+      }
+    } catch {}
+    return isOnline && bookedSlots.length >= 1 ? { [todayKey]: true } : {};
   });
-  const [showLiveOffers, setShowLiveOffers] = useState<boolean>(true);
+
+  const persistConfirmedDays = (nextMap: Record<string, boolean>) => {
+    setConfirmedDays(nextMap);
+    try {
+      localStorage.setItem(CONFIRMED_DAYS_STORAGE_KEY, JSON.stringify(nextMap));
+    } catch {}
+  };
 
   const getApiBaseUrl = () => {
     const viteUrl = (import.meta as any)?.env?.VITE_API_BASE_URL;
@@ -143,7 +152,7 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${getApiBaseUrl()}/delivery/slots/weekly?partnerId=usr-delivery-01`)
+    fetch(`${getApiBaseUrl()}/delivery/slots/weekly?partnerId=${encodeURIComponent(partnerId)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
         const data = json?.data ?? json;
@@ -155,18 +164,35 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
             } catch {}
             return merged;
           });
+          setConfirmedDays((prev) => {
+            const next = { ...prev };
+            for (const [k, v] of Object.entries(data)) {
+              if (Array.isArray(v) && v.length > 0) next[k] = true;
+            }
+            try {
+              localStorage.setItem(CONFIRMED_DAYS_STORAGE_KEY, JSON.stringify(next));
+            } catch {}
+            return next;
+          });
         }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [partnerId]);
 
   const activeDay = days[selectedDayIdx] || days[0];
-  const selectedSlots = weeklySlots[activeDay.dateKey] || [];
-  const isDayBooked = Boolean(confirmedDays[activeDay.dateKey]) && selectedSlots.length >= 2;
   const isToday = activeDay.idx === 0;
+  const availableSlotsForDay = useMemo(
+    () => (isToday ? DAILY_SLOTS.filter((s) => !isSlotEndedForToday(s.id, nowTick)) : DAILY_SLOTS),
+    [isToday, nowTick]
+  );
+  const rawSelectedSlots = weeklySlots[activeDay.dateKey] || [];
+  const selectedSlots = isToday
+    ? rawSelectedSlots.filter((id) => !isSlotEndedForToday(id, nowTick))
+    : rawSelectedSlots;
+  const isDayBooked = Boolean(confirmedDays[activeDay.dateKey]) && selectedSlots.length >= 1;
 
   // Live slot completion progress (for Today)
   const completedMinutesToday = isToday
@@ -219,12 +245,13 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
   };
 
   const toggleSlot = (slotId: string) => {
+    if (isToday && isSlotEndedForToday(slotId, nowTick)) return;
     setSavedNotice(null);
-    const current = weeklySlots[activeDay.dateKey] || [];
+    const current = selectedSlots;
     const updated = current.includes(slotId)
       ? current.filter((id) => id !== slotId)
       : [...current, slotId];
-    setConfirmedDays((prev) => ({ ...prev, [activeDay.dateKey]: false }));
+    persistConfirmedDays({ ...confirmedDays, [activeDay.dateKey]: false });
     persistWeeklySlots({
       ...weeklySlots,
       [activeDay.dateKey]: updated,
@@ -234,30 +261,40 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
   const qualifiesForIncentive = selectedSlots.length >= 2;
 
   const handleBookForDay = () => {
-    if (selectedSlots.length < 2) return;
+    const validSelected = isToday
+      ? selectedSlots.filter((id) => !isSlotEndedForToday(id, nowTick))
+      : selectedSlots;
+    if (validSelected.length < 1) return;
     persistWeeklySlots({
       ...weeklySlots,
-      [activeDay.dateKey]: selectedSlots,
+      [activeDay.dateKey]: validSelected,
     });
-    setConfirmedDays((prev) => ({ ...prev, [activeDay.dateKey]: true }));
+    persistConfirmedDays({ ...confirmedDays, [activeDay.dateKey]: true });
     fetch(`${getApiBaseUrl()}/delivery/slots/weekly`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        partnerId: 'usr-delivery-01',
+        partnerId,
         bookingDate: activeDay.dateKey,
-        slotIds: selectedSlots,
+        slotIds: validSelected,
       }),
     }).catch(() => {});
     if (isToday) {
-      setOnlineWithSlots(selectedSlots);
-      onBookedAndGoOnline();
+      if (hasActiveBookedSlot(validSelected, new Date())) {
+        setOnlineWithSlots(validSelected);
+        onBookedAndGoOnline();
+      } else {
+        rememberBookedSlots(validSelected);
+        setSavedNotice(
+          `Booked ${validSelected.length} Feedo Prime Hours for Today! You can go Online during your booked Feedo Prime Hours timing.`
+        );
+      }
     } else {
-      setSavedNotice(`Booked ${selectedSlots.length}/3 slots for ${activeDay.fullLabel}!`);
+      setSavedNotice(`Booked ${validSelected.length}/3 Feedo Prime Hours for ${activeDay.fullLabel}!`);
     }
   };
 
-  const totalWeeklyBookedDays = days.filter((d) => (weeklySlots[d.dateKey] || []).length >= 2).length;
+  const totalWeeklyBookedDays = days.filter((d) => (weeklySlots[d.dateKey] || []).length >= 1).length;
 
   return (
     <div className="space-y-4 pb-28 max-w-xl mx-auto w-full font-sans animate-fade-in">
@@ -266,66 +303,85 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
         <div>
           <h1 className="text-xl font-black text-slate-900 tracking-tight">My Weekly Shifts</h1>
           <p className="text-xs text-slate-500 font-medium">
-            Plan &amp; book slots for the week ({totalWeeklyBookedDays}/7 days booked)
+            Plan &amp; book Feedo Prime Hours for the week ({totalWeeklyBookedDays}/7 days booked)
           </p>
         </div>
       </div>
 
-      {/* Any Two Slots • 6 Hours Banner with FULL-WIDTH Completion Bar */}
-      <div className="bg-slate-900 text-white rounded-2xl border border-amber-400/70 p-4 shadow-sm space-y-3">
+      {/* Any Two Feedo Prime Hours • 6 Hours Banner with FULL-WIDTH Completion Bar */}
+      <div className="px-1 pt-1 pb-4 border-b border-slate-200/80 space-y-3">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-400/40 text-amber-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
             <Target size={20} />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="text-sm sm:text-base font-black tracking-tight text-white">
-                Any Two Slots <span className="text-amber-400">• 6 Hours</span>
+              <h2 className="text-sm sm:text-base font-black tracking-tight text-slate-900">
+                Any Two Feedo Prime Hours <span className="text-amber-700">• 6 Hours</span>
               </h2>
-              <span className="text-xs font-extrabold text-emerald-400 tabular-nums">
+              <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
                 {formatHoursMins(completedMinutesToday)} / 6h ({progressPercent}%)
               </span>
             </div>
-            <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
-              Login from any 2 slots (3h each compulsory) to be eligible for daily incentive.
+            <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+              Login from any 2 Feedo Prime Hours (3h each compulsory) to be eligible for daily incentive.
             </p>
           </div>
         </div>
 
         {/* Full-Width Completion Bar */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
+          <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
             <span>Your Progress</span>
-            <span className="text-white font-extrabold tabular-nums">
+            <span className="text-slate-900 font-extrabold tabular-nums">
               {progressPercent}% Completed
             </span>
           </div>
-          <div className="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+          <div className="w-full h-3 bg-slate-200/80 rounded-full overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full transition-all duration-500"
+              className="h-full bg-emerald-500 rounded-full transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
         </div>
       </div>
 
-      {/* 7-Day Weekly Interactive Calendar Strip */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-2.5 shadow-xs space-y-2">
-        <div className="flex items-center justify-between px-1 text-[11px]">
-          <span className="font-extrabold text-slate-700 flex items-center gap-1.5">
-            <Calendar size={13} className="text-orange-500" />
-            <span>{activeDay.fullLabel}</span>
-          </span>
-          <span className="font-bold text-slate-500">
-            {selectedSlots.length}/3 slots selected
+      {/* Work Schedule Calendar Card */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3.5 text-slate-900">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight leading-none">
+              Work Schedule
+            </h2>
+            <p className="text-xs font-semibold text-slate-500 mt-1">
+              {activeDay.fullLabel}
+            </p>
+          </div>
+          <span className="text-[11px] font-bold text-amber-800 bg-[#FFFBF0] border border-amber-200 px-2.5 py-1 rounded-full">
+            {selectedSlots.length}/3 Feedo Prime Hours
           </span>
         </div>
 
-        <div className="grid grid-cols-7 gap-1">
+        <div className="border-t border-slate-100" />
+
+        {/* MON – SUN Header */}
+        <div className="grid grid-cols-7 items-center text-center">
+          {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((wd) => (
+            <div key={wd} className="text-[10px] font-bold tracking-wider text-slate-400">
+              {wd}
+            </div>
+          ))}
+        </div>
+
+        {/* Aligned Calendar Grid */}
+        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+          {Array.from({ length: days[0]?.monCol || 0 }, (_, emptyIdx) => (
+            <div key={`empty-${emptyIdx}`} />
+          ))}
+
           {days.map((d) => {
             const isSelected = selectedDayIdx === d.idx;
             const dayCount = (weeklySlots[d.dateKey] || []).length;
-            const dayReady = dayCount >= 2;
             return (
               <button
                 key={d.dateKey}
@@ -334,38 +390,28 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
                   setSelectedDayIdx(d.idx);
                   setSavedNotice(null);
                 }}
-                className="flex flex-col items-center gap-1 cursor-pointer"
+                className={`h-12 rounded-xl flex flex-col items-center justify-center gap-1 transition-all cursor-pointer border ${
+                  isSelected
+                    ? 'bg-[#FACC15] border-amber-400 text-slate-950 shadow-xs'
+                    : 'bg-slate-50/80 hover:bg-[#FFFBF0] border-slate-200/70 hover:border-amber-200 text-slate-800'
+                }`}
+                aria-label={`${d.fullLabel}, ${dayCount} of 3 Feedo Prime Hours`}
               >
-                <span
-                  className={`text-[8px] font-extrabold px-1 py-0.5 rounded-full whitespace-nowrap ${
-                    d.earnMore ? 'bg-emerald-100 text-emerald-700' : 'invisible'
-                  }`}
-                >
-                  Earn+
+                <span className="text-sm font-extrabold tabular-nums leading-none">
+                  {d.dateNum}
                 </span>
-                <div
-                  className={`w-full py-1.5 px-0.5 rounded-xl border text-center transition-all ${
+
+                <span
+                  className={`w-1.5 h-1.5 rounded-full transition-colors ${
                     isSelected
-                      ? 'bg-orange-50 border-orange-400 text-orange-700 shadow-2xs'
-                      : 'bg-white border-slate-100 text-slate-600 hover:bg-slate-50'
+                      ? 'bg-slate-900'
+                      : dayCount >= 2
+                        ? 'bg-emerald-500'
+                        : dayCount === 1
+                          ? 'bg-amber-500'
+                          : 'bg-slate-300'
                   }`}
-                >
-                  <span className="block text-[10px] font-bold">{d.label}</span>
-                  <span className="block text-sm font-black text-slate-900 leading-tight">
-                    {d.dateNum}
-                  </span>
-                  <span
-                    className={`mt-1 inline-block text-[9px] font-extrabold px-1 rounded-full ${
-                      dayReady
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : dayCount > 0
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-slate-100 text-slate-400'
-                    }`}
-                  >
-                    {dayCount}/3
-                  </span>
-                </div>
+                />
               </button>
             );
           })}
@@ -379,37 +425,13 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
         </div>
       )}
 
-      {/* "Know the LIVE offers for you" Banner */}
-      <button
-        type="button"
-        onClick={() => setShowLiveOffers((prev) => !prev)}
-        className="w-full bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center justify-between transition-colors cursor-pointer"
-      >
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-full bg-amber-400 text-white flex items-center justify-center font-black text-xs shadow-2xs">
-            ₹
-          </div>
-          <span className="text-xs sm:text-sm font-extrabold text-slate-800">
-            Know the LIVE offers for you
-          </span>
-        </div>
-        <div
-          className={`w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center transition-transform ${
-            showLiveOffers ? 'rotate-90' : ''
-          }`}
-        >
-          <ChevronRight size={14} />
-        </div>
-      </button>
-
       {/* Daily Incentive Tiers & Rules */}
-      {showLiveOffers && (
-        <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-xs space-y-3">
+      <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Sparkles size={16} className="text-amber-600" />
               <h2 className="text-xs font-black uppercase tracking-wider text-slate-800">
-                Daily Incentive Tiers
+                Daily Bonus Offer
               </h2>
             </div>
           </div>
@@ -431,14 +453,14 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2 text-[11px] text-slate-700">
             <div className="flex items-center gap-1.5 font-extrabold text-slate-900 text-xs">
               <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
-              <span>How Daily Slots &amp; Incentives Work (Read Carefully)</span>
+              <span>How Daily Feedo Prime Hours &amp; Incentives Work (Read Carefully)</span>
             </div>
             <ul className="space-y-1.5 list-disc pl-4 leading-relaxed">
               <li>
-                <strong>2 Slots Compulsory:</strong> Select at least <strong>2 out of 3 daily slots</strong> before going online.
+                <strong>2 Feedo Prime Hours Compulsory:</strong> Select at least <strong>2 out of 3 daily Feedo Prime Hours</strong> before going online.
               </li>
               <li>
-                <strong>3 Hours per Slot (Compulsory):</strong> You must stay online and complete at least <strong>3 hours in each of your 2 slots</strong> (minimum <strong>6 hours</strong> total).
+                <strong>3 Hours per Feedo Prime Hour (Compulsory):</strong> You must stay online and complete at least <strong>3 hours in each of your 2 Feedo Prime Hours</strong> (minimum <strong>6 hours</strong> total).
               </li>
               <li>
                 <strong>Order Rejection Rule (Max 2):</strong> Do <strong>not reject more than 2 orders</strong> in a day. If you reject <strong>more than 2 orders</strong>, <strong>2 completed orders will be reduced</strong> out of 14 orders (e.g., 14 completed orders will count as 12, so you will need 2 extra orders to get the ₹149 incentive).
@@ -469,12 +491,20 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
               Counted: {qualifyingOrders}/{dailyMetrics?.ordersCompleted || 0}
             </span>
           </div>
-        </div>
-      )}
+      </div>
 
-      {/* 3 Daily Shift Cards with Status & Selection (No sun/moon icons) */}
+      {/* Daily Shift Cards with Status & Selection (No sun/moon icons) */}
       <div className="space-y-3">
-        {DAILY_SLOTS.map((slot) => {
+        {availableSlotsForDay.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 text-center space-y-1.5">
+            <p className="text-xs font-extrabold text-slate-800">
+              All Feedo Prime Hours for today have ended.
+            </p>
+            <p className="text-[11px] text-slate-500 font-medium">
+              Select an upcoming day above to book tomorrow&apos;s available Feedo Prime Hours.
+            </p>
+          </div>
+        ) : availableSlotsForDay.map((slot) => {
           const isChecked = selectedSlots.includes(slot.id);
           const status = getSlotStatus(slot.id);
 
@@ -515,10 +545,6 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
               {/* Bottom Row: Time Range | Completion Time / Select Button */}
               <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
                 <div className="space-y-1 min-w-0">
-                  <div className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full text-[10px] font-extrabold">
-                    <Zap size={10} className="fill-indigo-600 text-indigo-600" />
-                    <span>{slot.badgeText}</span>
-                  </div>
                   <p className="text-xs sm:text-sm font-black text-slate-900 truncate">
                     {slot.timeRange}
                   </p>
@@ -561,7 +587,7 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
                           <span>Selected</span>
                         </>
                       ) : (
-                        <span>Select Slot</span>
+                        <span>Select Feedo Prime Hours</span>
                       )}
                     </button>
                   )}
@@ -572,35 +598,39 @@ export const BookSlotView: React.FC<BookSlotViewProps> = ({ onBookedAndGoOnline 
         })}
       </div>
 
-      {/* Slot Selection Status + Book & Go Online CTA */}
+      {/* Feedo Prime Hours Selection Status + Book & Go Online CTA */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between text-xs">
           <span className="font-bold text-slate-700">
-            {activeDay.label} Slots: <strong>{selectedSlots.length} / 3</strong>
+            {activeDay.label} Feedo Prime Hours: <strong>{selectedSlots.length} / 3</strong>
           </span>
           {qualifiesForIncentive ? (
             <span className="inline-flex items-center gap-1 font-extrabold text-emerald-700">
               <CheckCircle2 size={14} />
-              <span>2+ Slots Selected (3 hrs each compulsory)</span>
+              <span>2+ Feedo Prime Hours Selected (Incentive Eligible)</span>
+            </span>
+          ) : selectedSlots.length === 1 ? (
+            <span className="font-bold text-amber-700">
+              Single Feedo Prime Hour (Book 2+ for Incentive)
             </span>
           ) : (
-            <span className="font-bold text-rose-600">
-              Compulsory: Select at least 2 slots
+            <span className="font-bold text-slate-500">
+              Select at least 1 Feedo Prime Hour to book
             </span>
           )}
         </div>
 
         <button
           type="button"
-          disabled={selectedSlots.length < 2}
+          disabled={selectedSlots.length < 1}
           onClick={handleBookForDay}
           className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#FACC15] to-amber-500 hover:from-amber-400 hover:to-amber-600 disabled:opacity-50 text-slate-950 font-black text-sm shadow-sm transition-all active:scale-[0.99] cursor-pointer"
         >
-          {selectedSlots.length < 2
-            ? `Select at least 2 Slots for ${activeDay.label}`
+          {selectedSlots.length < 1
+            ? `Select Feedo Prime Hours for ${activeDay.label}`
             : isToday
-              ? `Book ${selectedSlots.length} Slots (3 hrs each) & Go Online`
-              : `Save ${selectedSlots.length} Slots for ${activeDay.fullLabel}`}
+              ? `Book ${selectedSlots.length} Feedo Prime Hours & Go Online`
+              : `Save ${selectedSlots.length} Feedo Prime Hours for ${activeDay.fullLabel}`}
         </button>
       </div>
     </div>

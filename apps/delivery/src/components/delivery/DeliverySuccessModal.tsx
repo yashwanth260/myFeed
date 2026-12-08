@@ -40,13 +40,13 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
 
         <h2 className="text-2xl font-extrabold text-slate-900 mb-1">Delivery Fulfilled!</h2>
         <p className="text-xs text-slate-500 mb-5">
-          Order completed and OTP validated. Earnings have been automatically credited to your Feedo balance.
+          Order completed and OTP validated. Feedo Pay has been automatically credited to your Feedo balance.
         </p>
 
         {/* Big Earnings Breakdown Box */}
         <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 sm:p-5 mb-6 text-left space-y-3">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-            <span className="text-xs text-slate-400 font-bold uppercase tracking-wider">Total Partner Earning</span>
+            <span className="text-xs text-slate-400 font-bold uppercase tracking-wider">Total Partner Feedo Pay</span>
             <div className="flex items-baseline gap-1 text-slate-950 font-black">
               <span className="text-lg text-amber-600">₹</span>
               <span className="text-3xl">{earningAmount.toFixed(2)}</span>
@@ -55,7 +55,7 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
 
           <div className="space-y-2 text-xs text-slate-600">
             <div className="flex justify-between">
-              <span className="font-medium text-slate-600">Delivery Earning</span>
+              <span className="font-medium text-slate-600">Delivery Feedo Pay</span>
               <span className="text-slate-900 font-bold">₹{finalDeliveryEarning.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-emerald-600">

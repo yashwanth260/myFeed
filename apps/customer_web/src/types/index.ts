@@ -254,6 +254,7 @@ export interface CustomerRegistrationData {
   termsAccepted: boolean;
   termsAcceptedAt: string;
   policyVersion: string;
+  referralCode?: string;
 }
 
 export interface NotificationItem {

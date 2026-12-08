@@ -3,6 +3,7 @@ import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
+import { ReferralsController } from './referrals.controller';
 import { OtpService } from './otp.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { envConfig } from '../../config/env.config';
@@ -15,7 +16,7 @@ import { envConfig } from '../../config/env.config';
       signOptions: { expiresIn: envConfig.jwt.expiresIn as any },
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, ReferralsController],
   providers: [AuthService, OtpService, JwtStrategy],
   exports: [AuthService, OtpService, JwtStrategy, PassportModule],
 })

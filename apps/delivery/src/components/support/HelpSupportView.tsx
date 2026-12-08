@@ -7,6 +7,8 @@ import {
   ShieldCheck,
   ChevronRight,
   Search,
+  Phone,
+  Mail,
 } from 'lucide-react';
 import { LiveSupportChat } from './LiveSupportChat';
 
@@ -17,7 +19,7 @@ export const HelpSupportView: React.FC = () => {
   const faqCategories = [
     { title: 'Store & Pickup Issues', desc: 'Order not ready, merchant closed, wrong pickup code', icon: HelpCircle },
     { title: 'Customer Delivery Issues', desc: 'Unreachable customer, locked gate, wrong address', icon: ShieldCheck },
-    { title: 'Earnings & Wednesday Payouts', desc: 'Weekly automatic bank deposit, tips & surge bonuses', icon: PhoneCall },
+    { title: 'Feedo Pay & Wednesday Payouts', desc: 'Weekly automatic bank deposit, tips & surge bonuses', icon: PhoneCall },
     { title: 'Vehicle & Safety Assistance', desc: 'Breakdown help, flat tyre, accident claims', icon: AlertTriangle },
   ];
 
@@ -59,6 +61,54 @@ export const HelpSupportView: React.FC = () => {
           <MessageSquare size={16} />
           <span>Start Live Chat</span>
         </button>
+      </div>
+
+      {/* Direct Helpline & Customer Support Contacts */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <a
+          href="tel:8123999769"
+          className="bg-white hover:bg-slate-50/80 border border-slate-100 hover:border-amber-200 p-4 rounded-2xl transition-all flex items-center gap-3 shadow-[0_2px_8px_rgba(0,0,0,0.02)] group"
+        >
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center justify-center flex-shrink-0">
+            <PhoneCall size={18} />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-slate-500">Helpline Number</div>
+            <div className="text-sm font-black font-mono text-slate-900 group-hover:text-amber-800 truncate">
+              8123999769
+            </div>
+          </div>
+        </a>
+
+        <a
+          href="tel:8123999769"
+          className="bg-white hover:bg-slate-50/80 border border-slate-100 hover:border-amber-200 p-4 rounded-2xl transition-all flex items-center gap-3 shadow-[0_2px_8px_rgba(0,0,0,0.02)] group"
+        >
+          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/70 flex items-center justify-center flex-shrink-0">
+            <Phone size={18} />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-slate-500">Customer Support Number</div>
+            <div className="text-sm font-black font-mono text-slate-900 group-hover:text-amber-800 truncate">
+              8123999769
+            </div>
+          </div>
+        </a>
+
+        <a
+          href="mailto:feedodelivery@gmail.com"
+          className="bg-white hover:bg-slate-50/80 border border-slate-100 hover:border-amber-200 p-4 rounded-2xl transition-all flex items-center gap-3 shadow-[0_2px_8px_rgba(0,0,0,0.02)] group"
+        >
+          <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 border border-sky-200/70 flex items-center justify-center flex-shrink-0">
+            <Mail size={18} />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-slate-500">Customer Support Email</div>
+            <div className="text-xs font-extrabold text-slate-900 group-hover:text-amber-800 truncate">
+              feedodelivery@gmail.com
+            </div>
+          </div>
+        </a>
       </div>
 
       {/* Search FAQ Bar */}
