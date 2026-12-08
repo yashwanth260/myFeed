@@ -104,7 +104,7 @@ export const Sidebar: React.FC = () => {
           />
 
           {/* Slide-out White Sidebar */}
-          <aside className="fixed inset-y-0 left-0 z-50 w-[85vw] sm:w-80 md:w-80 max-w-[340px] min-w-[280px] h-full bg-white flex flex-col shadow-2xl animate-in slide-in-from-left duration-250 ease-out">
+          <aside className="fixed inset-y-0 right-0 z-50 w-[85vw] sm:w-80 md:w-80 max-w-[340px] min-w-[280px] h-full bg-white flex flex-col shadow-2xl animate-in slide-in-from-right duration-250 ease-out">
             {/* Header (Fixed) */}
             <div className="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2">
@@ -114,7 +114,7 @@ export const Sidebar: React.FC = () => {
                   className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0"
                 />
                 <span className="text-xl font-black tracking-tight text-slate-900 font-heading">
-                  FEEDO
+                  Feed<span className="text-[#D4AF37]">o</span>
                 </span>
                 <span className={`text-[10px] font-black uppercase tracking-wider border px-2 py-0.5 rounded-md ml-1 ${panelMeta.badgeClass}`}>
                   {panelMeta.shortLabel}

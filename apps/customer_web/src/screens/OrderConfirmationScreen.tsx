@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { useOrders } from '../context/OrderContext';
+import { FeedoCoinIcon } from '../components/common/FeedoCoinIcon';
 import {
   CheckCircle2,
   Clock,
@@ -10,7 +11,7 @@ import {
   Sparkles,
   ShoppingBag,
   Share2,
-  Coins
+  ArrowLeft
 } from 'lucide-react';
 
 interface OrderConfirmationScreenProps {
@@ -44,6 +45,17 @@ export const OrderConfirmationScreen: React.FC<OrderConfirmationScreenProps> = (
       
       {/* Top Animation & Heading */}
       <div className="w-full max-w-md space-y-4">
+        <div className="flex items-center justify-start">
+          <button
+            type="button"
+            onClick={onBackToHome}
+            aria-label="Go Back"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-200 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+        </div>
         {/* Animated Feedo Logo Badge with Success Indicator */}
         <div className="relative w-28 h-28 mx-auto flex items-center justify-center">
           <div className="absolute inset-0 bg-feedo-gold/30 rounded-full blur-xl animate-pulse" />
@@ -101,7 +113,7 @@ export const OrderConfirmationScreen: React.FC<OrderConfirmationScreenProps> = (
             {order?.coinsRedeemed && order.coinsRedeemed > 0 && (
               <div className="flex justify-between text-feedo-gold font-bold">
                 <span className="flex items-center gap-1">
-                  <Coins className="w-3.5 h-3.5 fill-feedo-gold text-black" />
+                  <FeedoCoinIcon className="w-4 h-4" />
                   Feedo Coins Redeemed:
                 </span>
                 <span>-{order.coinsRedeemed}c (-₹{order.coinDiscount?.toFixed(2) || '0.00'})</span>
@@ -129,7 +141,7 @@ export const OrderConfirmationScreen: React.FC<OrderConfirmationScreenProps> = (
         <div className="bg-gradient-to-r from-amber-500/15 via-[#1A1A22] to-amber-500/15 border border-feedo-gold/30 rounded-2xl p-3.5 flex items-center justify-between text-left">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-gold-gradient flex items-center justify-center text-black font-black shadow-gold-sm">
-              <Coins className="w-4 h-4 fill-black" />
+              <FeedoCoinIcon className="w-5 h-5" />
             </div>
             <div>
               <p className="text-xs font-black text-white">

@@ -44,7 +44,6 @@ export const FoodListingScreen: React.FC<FoodListingScreenProps> = ({
   const [selectedSubcategory, setSelectedSubcategory] = useState('All');
   const { dietaryFilter, setDietaryFilter } = useDietary();
 
-  // If no restaurants deliver to this location within 20 KM, display Service Unavailable screen
   if (restaurants.length === 0) {
     return (
       <div className="pb-28">
@@ -57,16 +56,22 @@ export const FoodListingScreen: React.FC<FoodListingScreenProps> = ({
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h1 className="text-xl font-black text-white">Food Delivery</h1>
-            <p className="text-xs text-feedo-muted">Area service status</p>
+            <h1 className="text-xl font-black text-white">Food</h1>
           </div>
         </div>
 
-        <ServiceUnavailableView
-          category="food"
-          selectedAddress={selectedAddress}
-          onChangeLocation={onChangeLocation}
-        />
+        <div className="text-center py-16 bg-feedo-card border border-white/10 rounded-3xl px-4">
+          <p className="text-base font-bold text-white">No restaurants available right now</p>
+          <p className="text-xs text-feedo-muted mt-1.5 max-w-xs mx-auto">
+            Registered food restaurants will appear here as soon as they are open.
+          </p>
+          <button
+            onClick={onBack}
+            className="mt-5 py-2.5 px-5 rounded-xl bg-feedo-gold text-black font-extrabold text-xs"
+          >
+            Back to Home
+          </button>
+        </div>
       </div>
     );
   }
@@ -121,13 +126,7 @@ export const FoodListingScreen: React.FC<FoodListingScreenProps> = ({
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-xl font-black text-white flex items-center gap-2">
-            <span>Food Delivery</span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-feedo-gold/20 text-feedo-gold font-bold">
-              {filteredRestaurants.length} Restaurants within 20 KM
-            </span>
-          </h1>
-          <p className="text-xs text-feedo-muted">Order from the finest restaurants & cloud kitchens</p>
+          <h1 className="text-xl font-black text-white">Food</h1>
         </div>
       </div>
 

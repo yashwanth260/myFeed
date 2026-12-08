@@ -5,11 +5,19 @@ import { mockOrders, mockBatchedOffer } from '../data/mockOrders';
 import { todayEarningsSummary } from '../data/mockEarnings';
 import { orderAlertService } from '../services/orderAlertService';
 import { deliveryApiBridge } from '../services/apiBridge';
+import { getCurrentDeviceGpsLocation } from '../utils/geolocation';
+import { recordLoginHistoryEvent } from '../services/loginHistoryService';
 import { useAuth } from './AuthContext';
 
 interface DeliveryContextType {
   isOnline: boolean;
   toggleOnline: () => void;
+  bookedSlots: string[];
+  setOnlineWithSlots: (slotIds: string[]) => void;
+  goOffline: () => void;
+  rejectedOrdersToday: number;
+  penaltyOrders: number;
+  qualifyingOrders: number;
   activeOrder: Order | null;
   activeOrders: Order[];
   activeOrderId: string | null;
@@ -62,10 +70,33 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   const driverId = partner?.id || 'usr-delivery-01';
   const [isOnline, setIsOnline] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('feedo_delivery_online_status');
-      return saved !== null ? saved === 'true' : false; // Default Offline on first load
+      return localStorage.getItem('feedo_delivery_online_status') === 'true' && partner?.accountStatus === 'APPROVED';
     } catch {
       return false;
+    }
+  });
+
+  useEffect(() => {
+    if (isOnline && partner?.accountStatus === 'APPROVED') {
+      deliveryApiBridge.setDutyStatus(true, driverId).catch(() => {});
+    }
+  }, [driverId]);
+  const [bookedSlots, setBookedSlots] = useState<string[]>(() => {
+    try {
+      const saved = sessionStorage.getItem('feedo_delivery_booked_slots');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [rejectedOrdersToday, setRejectedOrdersToday] = useState<number>(() => {
+    try {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const savedDate = localStorage.getItem('feedo_delivery_reject_date');
+      if (savedDate !== todayKey) return 0;
+      return Number(localStorage.getItem('feedo_delivery_reject_count') || '0') || 0;
+    } catch {
+      return 0;
     }
   });
 
@@ -85,7 +116,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
       const updated = new Set(prev).add(orderId);
       try {
         sessionStorage.setItem('feedo_handled_offers', JSON.stringify(Array.from(updated)));
-      } catch {}
+      } catch { }
       return updated;
     });
   };
@@ -100,14 +131,14 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch {}
+    } catch { }
     return mockOrders;
   });
 
   useEffect(() => {
     try {
       localStorage.setItem('feedo_delivery_history', JSON.stringify(ordersHistory));
-    } catch {}
+    } catch { }
   }, [ordersHistory]);
 
   useEffect(() => {
@@ -200,7 +231,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       const saved = localStorage.getItem(todayMetricsKey);
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch { }
     return {
       earnings: 0,
       ordersCompleted: 0,
@@ -214,7 +245,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   useEffect(() => {
     try {
       localStorage.setItem(todayMetricsKey, JSON.stringify(dailyMetrics));
-    } catch {}
+    } catch { }
   }, [dailyMetrics, todayMetricsKey]);
 
   useEffect(() => {
@@ -231,15 +262,33 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     activeOrders.find((o) => o.id === activeOrderId) || (activeOrders.length > 0 ? activeOrders[0] : null);
 
   useEffect(() => {
-    if (!isOnline || !activeOrder || typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
+    if (!isOnline) return;
+    let cancelled = false;
     let lastSentAt = 0;
+
+    // Immediately detect current rider location on login / Go Online (with IP/backend fallback)
+    getCurrentDeviceGpsLocation()
+      .then((loc) => {
+        if (cancelled) return;
+        deliveryApiBridge.recordLocation(
+          activeOrder?.id || '',
+          { lat: loc.latitude, lng: loc.longitude },
+          driverId,
+        );
+      })
+      .catch(() => {});
+
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      return () => { cancelled = true; };
+    }
+
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const now = Date.now();
         if (now - lastSentAt < 5000) return;
         lastSentAt = now;
         deliveryApiBridge.recordLocation(
-          activeOrder.id,
+          activeOrder?.id || '',
           {
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
@@ -249,10 +298,24 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
           driverId,
         );
       },
-      () => {},
+      () => {
+        getCurrentDeviceGpsLocation()
+          .then((loc) => {
+            if (cancelled) return;
+            deliveryApiBridge.recordLocation(
+              activeOrder?.id || '',
+              { lat: loc.latitude, lng: loc.longitude },
+              driverId,
+            );
+          })
+          .catch(() => {});
+      },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
     );
-    return () => navigator.geolocation.clearWatch(watchId);
+    return () => {
+      cancelled = true;
+      navigator.geolocation.clearWatch(watchId);
+    };
   }, [isOnline, activeOrder?.id, driverId]);
 
   const refreshCancellationStatus = async () => {
@@ -265,8 +328,12 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     let isCancelled = false;
 
     const checkOffers = async () => {
-      // NEVER trigger or display when Offline, or when rider already has active deliveries, or pending offer
-      if (!isOnline || activeOrders.length > 0 || !!activeOrder || !!offeredOrder) {
+      // NEVER trigger or display when Offline, unauthenticated, or when rider already has active deliveries, or pending offer
+      const token =
+        typeof window !== 'undefined'
+          ? window.localStorage.getItem('feedo_delivery_token') || window.localStorage.getItem('feedo_token')
+          : null;
+      if (!token || !isOnline || activeOrders.length > 0 || !!activeOrder || !!offeredOrder) {
         return;
       }
 
@@ -282,11 +349,11 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
             const offerId = bo.orderId || bo.assignmentId || 'ORD-CC-8821';
             const mappedItems = Array.isArray(bo.items) && bo.items.length > 0
               ? bo.items.map((it: any, idx: number) => ({
-                  id: it.id || `item-${idx}`,
-                  name: it.name || 'Menu Item',
-                  quantity: it.quantity || 1,
-                  price: typeof it.price === 'number' ? it.price : Math.round((it.pricePaise || 15000) / 100),
-                }))
+                id: it.id || `item-${idx}`,
+                name: it.name || 'Menu Item',
+                quantity: it.quantity || 1,
+                price: typeof it.price === 'number' ? it.price : Math.round((it.pricePaise || 15000) / 100),
+              }))
               : [{ id: 'i1', name: bo.itemsSummary || 'Order Items', quantity: bo.itemsCount || 1, price: 199 }];
             const mappedOffer: Order = {
               id: offerId,
@@ -336,40 +403,85 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     };
 
     checkOffers();
-    const token = typeof window !== 'undefined'
-      ? (window.localStorage.getItem('feedo_delivery_token') || window.localStorage.getItem('feedo_token'))
-      : null;
-    const apiBase = (import.meta as any).env?.VITE_API_URL || 'http://localhost:4000/api/v1';
-    const wsBase = apiBase.replace(/\/api\/v1\/?$/, '');
-    const socket = isOnline && token
-      ? io(`${wsBase}/orders`, { auth: { token }, transports: ['websocket', 'polling'] })
-      : null;
-    if (socket) {
+    const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+    const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+    const apiBase = (import.meta as any).env?.VITE_API_URL || (import.meta as any).env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
+    const wsBase = apiBase === '/api/v1' ? '' : apiBase.replace(/\/api\/v1\/?$/, '');
+    let socket: ReturnType<typeof io> | null = null;
+
+    const connectSocket = () => {
+      socket?.disconnect();
+      const token =
+        typeof window !== 'undefined'
+          ? window.localStorage.getItem('feedo_delivery_token') || window.localStorage.getItem('feedo_token')
+          : null;
+      if (!isOnline || !token) {
+        socket = null;
+        return;
+      }
+      socket = io(`${wsBase}/orders`, { auth: { token }, transports: ['websocket', 'polling'] });
       socket.on('delivery:offers_updated', () => { checkOffers(); });
       socket.on('order:status_updated', () => { checkOffers(); });
-    }
+      socket.on('kitchen:ready_for_pickup', () => { checkOffers(); });
+      socket.on('courier:dispatch_offered', () => { checkOffers(); });
+    };
+
+    connectSocket();
+    const handleAuthOrFocus = () => {
+      connectSocket();
+      if (!document.hidden) checkOffers();
+    };
+    window.addEventListener('feedo-delivery-auth-changed', handleAuthOrFocus);
+    window.addEventListener('focus', handleAuthOrFocus);
     const pollTimer = isOnline
       ? setInterval(() => {
-          if (!document.hidden) checkOffers();
-        }, 30_000)
+        if (!document.hidden) checkOffers();
+      }, 4_000)
       : null;
     return () => {
       isCancelled = true;
       if (pollTimer) clearInterval(pollTimer);
+      window.removeEventListener('feedo-delivery-auth-changed', handleAuthOrFocus);
+      window.removeEventListener('focus', handleAuthOrFocus);
       socket?.disconnect();
     };
   }, [isOnline, activeOrders.length, activeOrder, offeredOrder, handledOfferIds, driverId]);
 
+  const setOnlineWithSlots = (slotIds: string[]) => {
+    setBookedSlots(slotIds);
+    try {
+      sessionStorage.setItem('feedo_delivery_booked_slots', JSON.stringify(slotIds));
+      localStorage.setItem('feedo_delivery_online_status', 'true');
+    } catch {}
+    setIsOnline(true);
+    deliveryApiBridge.setDutyStatus(true, driverId);
+    recordLoginHistoryEvent({
+      eventType: 'GO_ONLINE',
+      location: partner?.currentZone || 'Bengaluru • Active Zone',
+      details: `Booked ${slotIds.length} slot${slotIds.length === 1 ? '' : 's'} • Went Online`,
+    });
+  };
+
+  const goOffline = () => {
+    setIsOnline(false);
+    try {
+      localStorage.setItem('feedo_delivery_online_status', 'false');
+    } catch {}
+    deliveryApiBridge.setDutyStatus(false, driverId);
+    orderAlertService.stopAlert();
+    setOfferedOrder(null);
+    recordLoginHistoryEvent({
+      eventType: 'GO_OFFLINE',
+      location: partner?.currentZone || 'Bengaluru • Active Zone',
+    });
+  };
+
   const toggleOnline = () => {
     const nextState = !isOnline;
-    setIsOnline(nextState);
-    try {
-      localStorage.setItem('feedo_delivery_online_status', String(nextState));
-    } catch {}
-    deliveryApiBridge.setDutyStatus(nextState, driverId);
-    if (!nextState) {
-      orderAlertService.stopAlert();
-      setOfferedOrder(null);
+    if (nextState) {
+      setOnlineWithSlots(bookedSlots);
+    } else {
+      goOffline();
     }
   };
 
@@ -445,6 +557,14 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     if (offeredOrder?.id) {
       markOfferHandled(offeredOrder.id);
     }
+    setRejectedOrdersToday((prev) => {
+      const next = prev + 1;
+      try {
+        localStorage.setItem('feedo_delivery_reject_date', new Date().toISOString().slice(0, 10));
+        localStorage.setItem('feedo_delivery_reject_count', String(next));
+      } catch {}
+      return next;
+    });
     orderAlertService.stopAlert();
     setOfferedOrder(null);
   };
@@ -461,6 +581,9 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
         return ord;
       })
     );
+    if (newState === 'GOING_TO_CUSTOMER') {
+      deliveryApiBridge.advanceDeliveryStep(targetId, 'START_DELIVERY', driverId);
+    }
   };
 
   /**
@@ -646,44 +769,44 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     const newOffer: Order = unhandled
       ? { ...unhandled, status: 'OFFERED' }
       : {
-          id: `FD${randomSuffix}`,
-          category: cat,
-          store: {
-            name: sampleNames[cat],
-            address: '100 Feet Rd, Indiranagar, Bengaluru',
-            phone: '+91 98765 99887',
-            lat: 12.9784,
-            lng: 77.6408,
-            preparationStatus: 'Package Ready for Dispatch',
-          },
-          customer: {
-            name: 'Siddharth V.',
-            address: 'Tower 4, Apt 301, Century Saras, Yelahanka',
-            phone: '+91 98111 22334',
-            lat: 13.0982,
-            lng: 77.596,
-            instructions: 'Hand over to security at main gate.',
-          },
-          distanceToPickup: 1.4,
-          deliveryDistance: 5.0,
-          totalDistance: 6.4,
-          estimatedEarnings: 46.5,
-          earningsBreakdown: {
-            deliveryEarning: 26.5,
-            basePay: 0.0,
-            distancePay: 26.5,
-            surgeBonus: 0,
-            tip: 20.0,
-          },
-          estimatedTime: 22,
-          items: [{ id: 'di1', name: `Express ${cat} Package`, quantity: 1, price: 499 }],
-          itemCount: 1,
-          zone: 'Indiranagar',
-          pickupCode: '4821',
-          deliveryOtp: '9102',
-          status: 'OFFERED',
-          createdAt: 'Just now',
-        };
+        id: `FD${randomSuffix}`,
+        category: cat,
+        store: {
+          name: sampleNames[cat],
+          address: '100 Feet Rd, Indiranagar, Bengaluru',
+          phone: '+91 98765 99887',
+          lat: 12.9784,
+          lng: 77.6408,
+          preparationStatus: 'Package Ready for Dispatch',
+        },
+        customer: {
+          name: 'Siddharth V.',
+          address: 'Tower 4, Apt 301, Century Saras, Yelahanka',
+          phone: '+91 98111 22334',
+          lat: 13.0982,
+          lng: 77.596,
+          instructions: 'Hand over to security at main gate.',
+        },
+        distanceToPickup: 1.4,
+        deliveryDistance: 5.0,
+        totalDistance: 6.4,
+        estimatedEarnings: 46.5,
+        earningsBreakdown: {
+          deliveryEarning: 26.5,
+          basePay: 0.0,
+          distancePay: 26.5,
+          surgeBonus: 0,
+          tip: 20.0,
+        },
+        estimatedTime: 22,
+        items: [{ id: 'di1', name: `Express ${cat} Package`, quantity: 1, price: 499 }],
+        itemCount: 1,
+        zone: 'Indiranagar',
+        pickupCode: '4821',
+        deliveryOtp: '9102',
+        status: 'OFFERED',
+        createdAt: 'Just now',
+      };
 
     setOfferedOrder(newOffer);
   };
@@ -698,7 +821,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     setHandledOfferIds(new Set<string>());
     try {
       sessionStorage.removeItem('feedo_handled_offers');
-    } catch {}
+    } catch { }
     clearErrors();
     setDailyMetrics({
       earnings: todayEarningsSummary.total,
@@ -715,11 +838,20 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     setShowSuccessModal(false);
   };
 
+  const penaltyOrders = rejectedOrdersToday > 2 ? 2 : 0;
+  const qualifyingOrders = Math.max(0, (dailyMetrics?.ordersCompleted || 0) - penaltyOrders);
+
   return (
     <DeliveryContext.Provider
       value={{
         isOnline,
         toggleOnline,
+        bookedSlots,
+        setOnlineWithSlots,
+        goOffline,
+        rejectedOrdersToday,
+        penaltyOrders,
+        qualifyingOrders,
         activeOrder,
         activeOrders,
         activeOrderId,

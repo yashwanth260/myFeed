@@ -6,7 +6,9 @@ import {
 } from '../types';
 
 const API_BASE =
-  typeof window !== 'undefined' && window.location?.hostname
+  typeof window !== 'undefined' && window.location?.protocol === 'https:'
+    ? `${window.location.origin}/api/v1/coins`
+    : typeof window !== 'undefined' && window.location?.hostname
     ? `http://${window.location.hostname}:4000/api/v1/coins`
     : 'http://localhost:4000/api/v1/coins';
 const LOCAL_WALLET_KEY = 'feedo_coins_wallet_v1';
@@ -24,14 +26,15 @@ const DEFAULT_CONFIG: FeedoCoinConfig = {
   redemption_enabled: true
 };
 
-// Helper: 100 coins = ₹1 => ₹0.01 per coin
-export const coinsToRupees = (coins: number): number => {
-  return Number((coins / 100).toFixed(2));
+// Helper: default 100 coins = ₹1 => ₹0.01 per coin (adaptable to configured coinsPerRupee)
+export const coinsToRupees = (coins: number, coinsPerRupee: number = 100): number => {
+  const rate = Math.max(1, Number(coinsPerRupee) || 100);
+  return Number((coins / rate).toFixed(2));
 };
 
-export const rupeesToMaxCoins = (rupees: number): number => {
-  // ₹1 = 100 coins
-  return Math.floor(rupees * 100);
+export const rupeesToMaxCoins = (rupees: number, coinsPerRupee: number = 100): number => {
+  const rate = Math.max(1, Number(coinsPerRupee) || 100);
+  return Math.floor(rupees * rate);
 };
 
 // Local storage fallback state
@@ -180,8 +183,8 @@ class CoinService {
       transactions,
       conversion_rate: {
         coins: config.conversion_coins_per_two_rupees,
-        rupees: 2,
-        text: `${config.conversion_coins_per_two_rupees} Feedo Coins = ₹2`
+        rupees: 1,
+        text: `${config.conversion_coins_per_two_rupees} Feedo Coins = ₹1`
       },
       rules: {
         min_order_threshold: config.min_order_threshold,

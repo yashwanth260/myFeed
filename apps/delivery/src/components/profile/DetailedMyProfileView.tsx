@@ -95,15 +95,34 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
       }
     };
 
+    const tryIpFallback = async () => {
+      try {
+        const ipRes = await fetch('https://ipwho.is/');
+        if (ipRes.ok) {
+          const ipData = await ipRes.json();
+          if (ipData?.success && typeof ipData.latitude === 'number' && typeof ipData.longitude === 'number') {
+            await onSuccess({ coords: { latitude: ipData.latitude, longitude: ipData.longitude } } as GeolocationPosition);
+            return;
+          }
+        }
+      } catch {}
+      setIsDetectingGps(false);
+      setLocationError('Unable to detect GPS location. Please allow location permission or type your city & zone.');
+    };
+
+    if (!('geolocation' in navigator)) {
+      tryIpFallback();
+      return;
+    }
+
     navigator.geolocation.getCurrentPosition(
       onSuccess,
       () => {
-        // Fallback without high accuracy
+        // Fallback without high accuracy, then IP geolocation fallback
         navigator.geolocation.getCurrentPosition(
           onSuccess,
           () => {
-            setIsDetectingGps(false);
-            setLocationError('Unable to detect GPS location. Please allow location permission or type your city & zone.');
+            tryIpFallback();
           },
           { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
         );

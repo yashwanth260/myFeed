@@ -6,6 +6,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
+import { AdminWriteGuard } from '../admin/admin-rbac.guard';
 
 @Controller()
 export class SettingsController {
@@ -39,7 +40,7 @@ export class SettingsController {
   }
 
   @Patch('admin/settings')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, AdminWriteGuard)
   @Roles(Role.ADMIN)
   async updateAdminSettings(@Body() body: any, @CurrentUser() admin: AuthenticatedUser) {
     return this.settingsService.updateConfig(body, admin.id);

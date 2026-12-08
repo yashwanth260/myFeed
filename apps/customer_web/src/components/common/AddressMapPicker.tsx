@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Map as MapLibreMap, NavigationControl, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { MapPin, Navigation, Search } from 'lucide-react';
+import { MapPin, Navigation, Search, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { getCurrentDeviceGpsLocation } from '../../utils/geolocation';
+import { useMapPinServiceability } from '../../hooks/useMapPinServiceability';
 
 interface AddressMapPickerProps {
   latitude: number;
   longitude: number;
   onLocationChange: (lat: number, lng: number) => void;
   interactive?: boolean;
+  vertical?: 'FOOD' | 'MART' | 'MEAT' | 'SEAFOOD' | 'ALL';
+  onSwitchToFood?: () => void;
 }
 
 const SERVICE_BOUNDS: [[number, number], [number, number]] = [
@@ -44,7 +48,10 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
   longitude,
   onLocationChange,
   interactive = true,
+  vertical = 'ALL',
+  onSwitchToFood,
 }) => {
+  const serviceability = useMapPinServiceability(latitude, longitude, vertical);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const onLocationChangeRef = useRef(onLocationChange);
@@ -58,16 +65,15 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const initLat = latitude && isInServiceArea(latitude, longitude || 77.7198) ? latitude : 13.3414;
-    const initLng = longitude && isInServiceArea(latitude || 13.3414, longitude) ? longitude : 77.7198;
+    const initLat = latitude || 13.3414;
+    const initLng = longitude || 77.7198;
 
     const map = new MapLibreMap({
       container: containerRef.current,
       style: STREET_MAP_STYLE,
       center: [initLng, initLat],
       zoom: 13.5,
-      minZoom: 10,
-      maxBounds: SERVICE_BOUNDS,
+      minZoom: 3,
       interactive,
       attributionControl: false,
     });
@@ -116,8 +122,12 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
     const timer = setTimeout(async () => {
       try {
         const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+        const mapsBase =
+          typeof window !== 'undefined' && window.location?.protocol === 'https:'
+            ? `${window.location.origin}/api/v1/maps`
+            : `http://${host}:4000/api/v1/maps`;
         const apiRes = await fetch(
-          `http://${host}:4000/api/v1/maps/geocode?q=${encodeURIComponent(q)}&lat=${latitude || 12.9716}&lng=${longitude || 77.5946}`,
+          `${mapsBase}/geocode?q=${encodeURIComponent(q)}&lat=${latitude || 12.9716}&lng=${longitude || 77.5946}`,
         );
         if (apiRes.ok) {
           const json = await apiRes.json();
@@ -130,13 +140,13 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
       } catch {}
       try {
         const res = await fetch(
-          `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lat=13.3414&lon=77.7198&bbox=77.58,13.15,77.88,13.55`,
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lat=${latitude || 13.3414}&lon=${longitude || 77.7198}`,
         );
         if (res.ok) {
           const json = await res.json();
           const filtered = (Array.isArray(json?.features) ? json.features : []).filter((f: any) => {
             const c = f?.geometry?.coordinates;
-            return Array.isArray(c) && c.length >= 2 && isInServiceArea(Number(c[1]), Number(c[0]));
+            return Array.isArray(c) && c.length >= 2;
           });
           setSearchResults(filtered);
         }
@@ -145,49 +155,22 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const handleLocateMe = () => {
+  const handleLocateMe = async () => {
     setIsLocating(true);
-    const applyCoords = (rawLat: number, rawLng: number) => {
-      setIsLocating(false);
-      const lat = Number(rawLat.toFixed(6));
-      const lng = Number(rawLng.toFixed(6));
+    try {
+      const { latitude, longitude } = await getCurrentDeviceGpsLocation();
+      const lat = Number(latitude.toFixed(6));
+      const lng = Number(longitude.toFixed(6));
       onLocationChange(lat, lng);
       if (mapRef.current) {
         isProgrammaticMoveRef.current = true;
-        const targetLat = isInServiceArea(lat, lng) ? lat : 13.3414;
-        const targetLng = isInServiceArea(lat, lng) ? lng : 77.7198;
-        mapRef.current.flyTo({ center: [targetLng, targetLat], zoom: 15, duration: 600 });
+        mapRef.current.flyTo({ center: [lng, lat], zoom: 17, duration: 600 });
       }
-    };
-    const tryIp = async () => {
-      try {
-        const r = await fetch('https://ipwho.is/');
-        if (r.ok) {
-          const j = await r.json();
-          if (j?.success && typeof j.latitude === 'number' && typeof j.longitude === 'number') {
-            applyCoords(j.latitude, j.longitude);
-            return;
-          }
-        }
-      } catch {}
+    } catch {
+      // Keep current pin if detection failed
+    } finally {
       setIsLocating(false);
-    };
-
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      tryIp();
-      return;
     }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => applyCoords(pos.coords.latitude, pos.coords.longitude),
-      () => {
-        navigator.geolocation.getCurrentPosition(
-          (pos2) => applyCoords(pos2.coords.latitude, pos2.coords.longitude),
-          () => tryIp(),
-          { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
-        );
-      },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 },
-    );
   };
 
   return (
@@ -264,6 +247,45 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
           </button>
         )}
       </div>
+
+      {/* Non-blocking Pin Serviceability & Ghost Discovery Banner */}
+      {interactive && (
+        <div
+          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-[11px] ${
+            serviceability.serviceable
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+              : serviceability.zoneStatus === 'OUTSIDE_MART_ZONE'
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {serviceability.serviceable ? (
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+            ) : (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span className="truncate">
+              {serviceability.loading
+                ? 'Checking serviceability at pin...'
+                : serviceability.serviceable
+                ? `Serviceable • ${serviceability.vendors.length} vendor(s) within radius`
+                : serviceability.bannerMessage || 'Not serviceable yet'}
+            </span>
+          </div>
+          {!serviceability.serviceable &&
+            serviceability.zoneStatus === 'OUTSIDE_MART_ZONE' &&
+            onSwitchToFood && (
+              <button
+                type="button"
+                onClick={onSwitchToFood}
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold text-[10px] hover:bg-amber-300 cursor-pointer"
+              >
+                Switch to Food
+              </button>
+            )}
+        </div>
+      )}
     </div>
   );
 };

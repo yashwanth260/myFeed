@@ -42,81 +42,119 @@ import { Address, Restaurant, MartProduct, MeatProduct } from './types';
 
 const MART_PRODUCTS: MartProduct[] = [];
 const MEAT_PRODUCTS: MeatProduct[] = [];
-import { Smartphone, Monitor } from 'lucide-react';
 
 const AppContent: React.FC = () => {
   const { isAuthenticated, logout, selectedAddress } = useAuth();
   const { restaurantId, category } = useCart();
 
-  const [currentScreen, setCurrentScreen] = useState<string>('splash');
-  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>('');
-  const [confirmedOrderId, setConfirmedOrderId] = useState<string>('');
-  const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
+  const savedNavState = (() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_customer_nav_state') : null;
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const [showIntroSplash, setShowIntroSplash] = useState<boolean>(true);
+  const [currentScreen, setCurrentScreen] = useState<string>(() => {
+    const saved = savedNavState?.currentScreen;
+    if (saved && saved !== 'splash') return saved;
+    return isAuthenticated ? 'home' : 'auth';
+  });
+  const [screenHistory, setScreenHistory] = useState<string[]>(() =>
+    Array.isArray(savedNavState?.screenHistory) ? savedNavState.screenHistory : []
+  );
+  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>(
+    savedNavState?.selectedRestaurantId || ''
+  );
+  const [confirmedOrderId, setConfirmedOrderId] = useState<string>(
+    savedNavState?.confirmedOrderId || ''
+  );
+  const [trackingOrderId, setTrackingOrderId] = useState<string | null>(
+    savedNavState?.trackingOrderId ?? null
+  );
   const [liveRestaurants, setLiveRestaurants] = useState<Restaurant[]>([]);
+  const [searchQuery, setSearchQuery] = useState<string>(savedNavState?.searchQuery || '');
+
+  useEffect(() => {
+    try {
+      if (currentScreen && currentScreen !== 'splash') {
+        window.localStorage.setItem(
+          'feedo_customer_nav_state',
+          JSON.stringify({
+            currentScreen,
+            screenHistory: screenHistory.slice(-15),
+            selectedRestaurantId,
+            confirmedOrderId,
+            trackingOrderId,
+            searchQuery,
+          })
+        );
+      }
+    } catch {}
+  }, [currentScreen, screenHistory, selectedRestaurantId, confirmedOrderId, trackingOrderId, searchQuery]);
 
   // Fetch only real registered & approved restaurants (and their menus) from backend/PostgreSQL
   useEffect(() => {
     let cancelled = false;
-    let lastFetchedAt = 0;
     const loadRestaurants = async () => {
       try {
-        lastFetchedAt = Date.now();
         const list = await RestaurantService.getAllRestaurants();
         if (!cancelled) {
           setLiveRestaurants(list);
         }
       } catch {}
     };
-    const handleVisibility = () => {
-      if (!document.hidden && Date.now() - lastFetchedAt > 15_000) {
+    const handleFocusOrVisibility = () => {
+      if (!document.hidden) {
         loadRestaurants();
       }
     };
     loadRestaurants();
     const timer = setInterval(() => {
       if (!document.hidden) loadRestaurants();
-    }, 60_000);
-    document.addEventListener('visibilitychange', handleVisibility);
+    }, 15_000);
+    window.addEventListener('focus', handleFocusOrVisibility);
+    document.addEventListener('visibilitychange', handleFocusOrVisibility);
     return () => {
       cancelled = true;
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocusOrVisibility);
+      document.removeEventListener('visibilitychange', handleFocusOrVisibility);
     };
   }, []);
-
-  // Device frame preview toggle (Mobile frame vs Full desktop width)
-  const [isMobileFrameMode, setIsMobileFrameMode] = useState(false);
 
   // Delivery location selection modal state
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
   // Compute location-based service availability across all 4 categories independently
   const locationAvailability = useMemo(() => {
-    const userLat = selectedAddress?.latitude ?? 12.9716;
-    const userLon = selectedAddress?.longitude ?? 77.5946;
+    const userLat = selectedAddress?.latitude ?? 13.2473;
+    const userLon = selectedAddress?.longitude ?? 77.7126;
     const label = selectedAddress
       ? `${selectedAddress.areaLocality || selectedAddress.street}, ${selectedAddress.city}`
-      : 'Bengaluru Central';
+      : 'Devanahalli, Bengaluru';
     return AvailabilityService.checkLocationAvailability(userLat, userLon, label, liveRestaurants);
   }, [selectedAddress, liveRestaurants]);
 
-  // Compute nearby restaurants within strict category radius from customer's current GPS location
+  // Compute nearby restaurants within 25.0 km radius from customer's current GPS location
   const nearbyRestaurants = useMemo(() => {
-    const userLat = selectedAddress?.latitude ?? 12.9716;
-    const userLon = selectedAddress?.longitude ?? 77.5946;
+    const userLat = selectedAddress?.latitude ?? 13.2473;
+    const userLon = selectedAddress?.longitude ?? 77.7126;
     const foodOnly = liveRestaurants.filter((r: any) => !r.businessCategory || r.businessCategory === 'FOOD');
-    return filterRestaurantsWithinRadius(foodOnly, userLat, userLon, 15.0);
+    return filterRestaurantsWithinRadius(foodOnly, userLat, userLon, 25.0);
   }, [selectedAddress, liveRestaurants]);
 
   // Direct Grocery products (shop name hidden from customer, restaurantId kept internally)
   const martProducts = useMemo<MartProduct[]>(() => {
-    const userLat = selectedAddress?.latitude ?? 12.9716;
-    const userLon = selectedAddress?.longitude ?? 77.5946;
+    const userLat = selectedAddress?.latitude ?? 13.2473;
+    const userLon = selectedAddress?.longitude ?? 77.7126;
     const groceryShops = filterRestaurantsWithinRadius(
       liveRestaurants.filter((r: any) => r.businessCategory === 'GROCERIES'),
       userLat,
       userLon,
-      6.0
+      25.0
     );
     const dynamicProducts: MartProduct[] = [];
     for (const shop of groceryShops) {
@@ -142,13 +180,13 @@ const AppContent: React.FC = () => {
 
   // Strictly isolate Meat (shop name hidden) and Seafood from approved category shops
   const meatOnlyProducts = useMemo<MeatProduct[]>(() => {
-    const userLat = selectedAddress?.latitude ?? 12.9716;
-    const userLon = selectedAddress?.longitude ?? 77.5946;
+    const userLat = selectedAddress?.latitude ?? 13.2473;
+    const userLon = selectedAddress?.longitude ?? 77.7126;
     const meatShops = filterRestaurantsWithinRadius(
       liveRestaurants.filter((r: any) => r.businessCategory === 'MEAT'),
       userLat,
       userLon,
-      10.0
+      25.0
     );
     const dynamicMeat: MeatProduct[] = [];
     for (const shop of meatShops) {
@@ -176,13 +214,13 @@ const AppContent: React.FC = () => {
   }, [selectedAddress, liveRestaurants]);
 
   const seafoodProducts = useMemo<MeatProduct[]>(() => {
-    const userLat = selectedAddress?.latitude ?? 12.9716;
-    const userLon = selectedAddress?.longitude ?? 77.5946;
+    const userLat = selectedAddress?.latitude ?? 13.2473;
+    const userLon = selectedAddress?.longitude ?? 77.7126;
     const seaShops = filterRestaurantsWithinRadius(
       liveRestaurants.filter((r: any) => r.businessCategory === 'SEAFOOD'),
       userLat,
       userLon,
-      10.0
+      25.0
     );
     const dynamicSea: MeatProduct[] = [];
     for (const shop of seaShops) {
@@ -210,11 +248,25 @@ const AppContent: React.FC = () => {
       : MEAT_PRODUCTS.filter((p) => p.category === 'seafood' || ['Fish', 'Seafood', 'Crab', 'Prawns'].includes(p.subcategory));
   }, [selectedAddress, liveRestaurants]);
 
-  // Hardware / browser back button navigates to Home cleanly without losing cart/checkout state
+  const goBack = (fallback: string = 'home') => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setScreenHistory((prev) => {
+      if (prev.length === 0) {
+        setCurrentScreen(fallback);
+        return prev;
+      }
+      const nextStack = prev.slice(0, -1);
+      const previousScreen = prev[prev.length - 1] || fallback;
+      setCurrentScreen(previousScreen);
+      return nextStack;
+    });
+  };
+
+  // Hardware / browser back button navigates back through screen history cleanly
   useEffect(() => {
     const onPopState = () => {
-      if (currentScreen !== 'home') {
-        setCurrentScreen('home');
+      if (currentScreen !== 'home' && currentScreen !== 'splash' && currentScreen !== 'auth') {
+        goBack('home');
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -224,7 +276,8 @@ const AppContent: React.FC = () => {
   // Navigation handler
   const handleNavigate = (screen: string, params?: any) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (screen !== 'home' && screen !== currentScreen) {
+    if (screen !== currentScreen && currentScreen !== 'splash' && currentScreen !== 'auth') {
+      setScreenHistory((prev) => [...prev, currentScreen]);
       window.history.pushState({ screen }, '', `#${screen}`);
     }
 
@@ -262,55 +315,24 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#070709] text-white flex flex-col items-center">
-      {/* Top Device Preview Bar */}
-      <div className="w-full bg-[#0F0F14] border-b border-white/5 py-1.5 px-3 sm:px-4 text-xs text-gray-400 flex items-center justify-between gap-2 z-50">
-        <div className="flex items-center gap-2 min-w-0">
-          <img src="/images/feedo-logo.png" alt="Feedo" className="w-5 h-5 object-contain flex-shrink-0" />
-          <span className="font-semibold text-white truncate max-w-[170px] xs:max-w-none">Feedo Customer Platform</span>
-          <span className="hidden md:inline text-gray-500">• 20 KM GPS Delivery Availability System</span>
-        </div>
-
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            onClick={() => setIsMobileFrameMode(!isMobileFrameMode)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white transition-colors border border-white/5"
-            title="Toggle Mobile Simulator vs Full Width"
-          >
-            {isMobileFrameMode ? (
-              <>
-                <Monitor className="w-3.5 h-3.5 text-feedo-gold" />
-                <span className="hidden sm:inline">Desktop Mode</span>
-              </>
-            ) : (
-              <>
-                <Smartphone className="w-3.5 h-3.5 text-feedo-gold" />
-                <span className="hidden sm:inline">Mobile Frame</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
       {/* Main Container */}
-      <div
-        className={`w-full flex-1 flex flex-col transition-all duration-300 ${
-          isMobileFrameMode
-            ? 'max-w-[420px] my-2 sm:my-4 rounded-3xl sm:rounded-[40px] border-2 sm:border-4 border-[#2A2A38] shadow-2xl overflow-hidden bg-[#0A0A0D]'
-            : 'max-w-2xl bg-[#0A0A0D]'
-        }`}
-      >
+      <div className="w-full flex-1 flex flex-col max-w-2xl bg-[#0A0A0D]">
         {/* Top Navbar */}
         {showNavbar && (
           <Navbar
             currentScreen={currentScreen}
             onNavigate={(screen, params) => handleNavigate(screen, params)}
-            onOpenLocationModal={() => setIsLocationModalOpen(true)}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
           />
         )}
 
         {/* Screen Content */}
-        <main className="flex-1 px-3 sm:px-4 pt-2 w-full max-w-full overflow-x-hidden">
-          {currentScreen === 'splash' && (
+        <main className="flex-1 px-3 sm:px-4 pt-2 w-full max-w-full overflow-x-clip">
+          {showIntroSplash && (
+            <SplashScreen onComplete={() => setShowIntroSplash(false)} />
+          )}
+          {!showIntroSplash && currentScreen === 'splash' && (
             <SplashScreen onComplete={() => setCurrentScreen(isAuthenticated ? 'home' : 'auth')} />
           )}
 
@@ -327,14 +349,13 @@ const AppContent: React.FC = () => {
               martProducts={martProducts}
               meatProducts={meatOnlyProducts}
               onSelectCategory={(cat) => {
-                if (cat === 'food') setCurrentScreen('food-listing');
-                else if (cat === 'feedomart') setCurrentScreen('feedomart');
-                else if (cat === 'meat') setCurrentScreen('meat-listing');
-                else if (cat === 'seafood') setCurrentScreen('seafood-listing');
+                if (cat === 'food') handleNavigate('food-listing');
+                else if (cat === 'feedomart') handleNavigate('feedomart');
+                else if (cat === 'meat') handleNavigate('meat-listing');
+                else if (cat === 'seafood') handleNavigate('seafood-listing');
               }}
               onSelectRestaurant={(id) => {
-                setSelectedRestaurantId(id);
-                setCurrentScreen('restaurant-detail');
+                handleNavigate('restaurant-detail', { restaurantId: id });
               }}
               onNavigate={(s) => handleNavigate(s)}
               availability={locationAvailability}
@@ -347,10 +368,9 @@ const AppContent: React.FC = () => {
             <FoodListingScreen
               restaurants={nearbyRestaurants}
               onSelectRestaurant={(id) => {
-                setSelectedRestaurantId(id);
-                setCurrentScreen('restaurant-detail');
+                handleNavigate('restaurant-detail', { restaurantId: id });
               }}
-              onBack={() => setCurrentScreen('home')}
+              onBack={() => goBack('home')}
               selectedAddress={selectedAddress || undefined}
               onChangeLocation={() => setIsLocationModalOpen(true)}
             />
@@ -362,14 +382,14 @@ const AppContent: React.FC = () => {
               isAvailable={locationAvailability.feedomart.isAvailable}
               selectedAddress={selectedAddress || undefined}
               onChangeLocation={() => setIsLocationModalOpen(true)}
-              onBack={() => setCurrentScreen('home')}
+              onBack={() => goBack('home')}
             />
           )}
 
           {currentScreen === 'meat-listing' && (
             <MeatListingScreen
               products={meatOnlyProducts}
-              onBack={() => setCurrentScreen('home')}
+              onBack={() => goBack('home')}
               isAvailable={locationAvailability.meat.isAvailable}
               selectedAddress={selectedAddress || undefined}
               onChangeLocation={() => setIsLocationModalOpen(true)}
@@ -379,45 +399,50 @@ const AppContent: React.FC = () => {
           {currentScreen === 'seafood-listing' && (
             <SeafoodListingScreen
               products={seafoodProducts}
-              onBack={() => setCurrentScreen('home')}
+              onBack={() => goBack('home')}
               isAvailable={locationAvailability.seafood.isAvailable}
               selectedAddress={selectedAddress || undefined}
               onChangeLocation={() => setIsLocationModalOpen(true)}
             />
           )}
 
-          {currentScreen === 'restaurant-detail' && selectedRestaurant && (
-            <RestaurantDetailScreen
-              restaurant={selectedRestaurant}
-              onBack={() => setCurrentScreen('food-listing')}
-              onViewCart={() => setCurrentScreen('cart')}
-            />
+          {currentScreen === 'restaurant-detail' && (
+            selectedRestaurant ? (
+              <RestaurantDetailScreen
+                restaurant={selectedRestaurant}
+                onBack={() => goBack('food-listing')}
+                onViewCart={() => handleNavigate('cart')}
+              />
+            ) : (
+              <div className="py-20 text-center text-sm text-gray-400">Loading restaurant menu...</div>
+            )
           )}
 
           {currentScreen === 'cart' && (
             <CartScreen
-              onBack={() => setCurrentScreen('home')}
-              onProceedToCheckout={() => setCurrentScreen('checkout')}
+              onBack={() => goBack('home')}
+              onGoHome={() => handleNavigate('home')}
+              onProceedToCheckout={() => handleNavigate('checkout')}
               onAddMoreItems={handleAddMoreItems}
             />
           )}
 
           {currentScreen === 'checkout' && (
             <CheckoutScreen
-              onBack={() => setCurrentScreen('cart')}
-              onProceedToPayment={() => setCurrentScreen('payment')}
+              onBack={() => goBack('cart')}
+              onProceedToPayment={() => handleNavigate('payment')}
               onAddMoreItems={handleAddMoreItems}
-              onEditCart={() => setCurrentScreen('cart')}
+              onEditCart={() => handleNavigate('cart')}
             />
           )}
 
           {currentScreen === 'payment' && (
             <PaymentScreen
-              onBack={() => setCurrentScreen('checkout')}
+              onBack={() => goBack('checkout')}
               onPaymentSuccess={(orderId) => {
                 setConfirmedOrderId(orderId);
                 setTrackingOrderId(orderId);
-                setCurrentScreen('order-confirmation');
+                handleNavigate('order-confirmation');
               }}
             />
           )}
@@ -426,17 +451,16 @@ const AppContent: React.FC = () => {
             <OrderConfirmationScreen
               orderId={confirmedOrderId}
               onTrackOrder={(orderId) => {
-                setTrackingOrderId(orderId);
-                setCurrentScreen('live-tracking');
+                handleNavigate('live-tracking', { orderId });
               }}
-              onBackToHome={() => setCurrentScreen('home')}
+              onBackToHome={() => goBack('home')}
             />
           )}
 
           {currentScreen === 'live-tracking' && (
             <LiveTrackingScreen
               orderId={trackingOrderId}
-              onBack={() => setCurrentScreen('home')}
+              onBack={() => goBack('home')}
             />
           )}
 
@@ -444,18 +468,22 @@ const AppContent: React.FC = () => {
             <FavouritesScreen
               restaurants={nearbyRestaurants}
               onSelectRestaurant={(id) => {
-                setSelectedRestaurantId(id);
-                setCurrentScreen('restaurant-detail');
+                handleNavigate('restaurant-detail', { restaurantId: id });
               }}
-              onBack={() => setCurrentScreen('home')}
+              onBack={() => goBack('home')}
             />
           )}
 
           {currentScreen === 'profile' && (
             <ProfileScreen
               onNavigate={(s) => handleNavigate(s)}
+              onBack={() => goBack('home')}
               onLogout={() => {
                 logout();
+                setScreenHistory([]);
+                try {
+                  window.localStorage.removeItem('feedo_customer_nav_state');
+                } catch {}
                 setCurrentScreen('auth');
               }}
             />
@@ -463,65 +491,64 @@ const AppContent: React.FC = () => {
 
           {currentScreen === 'my-orders' && (
             <MyOrdersScreen
-              onBack={() => setCurrentScreen('home')}
+              onBack={() => goBack('home')}
               onTrackOrder={(orderId) => {
-                setTrackingOrderId(orderId);
-                setCurrentScreen('live-tracking');
+                handleNavigate('live-tracking', { orderId });
               }}
-              onNavigateToCart={() => setCurrentScreen('cart')}
+              onNavigateToCart={() => handleNavigate('cart')}
             />
           )}
 
           {currentScreen === 'notifications' && (
             <NotificationsScreen
-              onBack={() => setCurrentScreen('home')}
+              onBack={() => goBack('home')}
               onTrackOrder={(orderId) => {
-                setTrackingOrderId(orderId);
-                setCurrentScreen('live-tracking');
+                handleNavigate('live-tracking', { orderId });
               }}
             />
           )}
 
           {currentScreen === 'help-support' && (
-            <HelpSupportScreen onBack={() => setCurrentScreen('home')} />
+            <HelpSupportScreen onBack={() => goBack('home')} />
           )}
 
           {currentScreen === 'explore' && (
             <ExploreScreen
               restaurants={nearbyRestaurants}
-              martProducts={MART_PRODUCTS}
-              meatProducts={MEAT_PRODUCTS}
+              martProducts={martProducts}
+              meatProducts={[...meatOnlyProducts, ...seafoodProducts]}
+              searchQuery={searchQuery}
+              onSearchQueryChange={setSearchQuery}
               onSelectRestaurant={(id) => {
-                setSelectedRestaurantId(id);
-                setCurrentScreen('restaurant-detail');
+                handleNavigate('restaurant-detail', { restaurantId: id });
               }}
               onSelectCategory={(cat) => {
-                if (cat === 'food') setCurrentScreen('food-listing');
-                else if (cat === 'feedomart') setCurrentScreen('feedomart');
-                else if (cat === 'meat') setCurrentScreen('meat-listing');
-                else if (cat === 'seafood') setCurrentScreen('seafood-listing');
+                if (cat === 'food') handleNavigate('food-listing');
+                else if (cat === 'feedomart') handleNavigate('feedomart');
+                else if (cat === 'meat') handleNavigate('meat-listing');
+                else if (cat === 'seafood') handleNavigate('seafood-listing');
               }}
-              onBack={() => setCurrentScreen('home')}
+              onBack={() => goBack('home')}
             />
           )}
 
           {currentScreen === 'coins-wallet' && (
             <CoinsWalletScreen
-              onBack={() => setCurrentScreen('profile')}
-              onExploreFood={() => setCurrentScreen('home')}
+              onBack={() => goBack('profile')}
+              onExploreFood={() => handleNavigate('home')}
             />
           )}
 
           {currentScreen === 'admin-coins' && (
             <AdminCoinsScreen
-              onBack={() => setCurrentScreen('profile')}
+              onBack={() => goBack('profile')}
             />
           )}
 
           {currentScreen === 'refer-earn' && (
             <ReferEarnScreen
-              onBack={() => setCurrentScreen('profile')}
-              onExploreFood={() => setCurrentScreen('home')}
+              onBack={() => goBack('profile')}
+              onExploreFood={() => handleNavigate('home')}
             />
           )}
         </main>

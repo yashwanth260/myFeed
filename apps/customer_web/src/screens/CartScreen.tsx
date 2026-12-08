@@ -18,12 +18,14 @@ import {
 
 interface CartScreenProps {
   onBack: () => void;
+  onGoHome?: () => void;
   onProceedToCheckout: () => void;
   onAddMoreItems: () => void; // Must return to same restaurant/store
 }
 
 export const CartScreen: React.FC<CartScreenProps> = ({
   onBack,
+  onGoHome,
   onProceedToCheckout,
   onAddMoreItems
 }) => {
@@ -53,57 +55,6 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
   const [couponInput, setCouponInput] = useState('');
   const [couponFeedback, setCouponFeedback] = useState<{ success: boolean; message: string } | null>(null);
-
-  const handleApplyCoupon = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!couponInput.trim()) return;
-    const res = applyCoupon(couponInput);
-    setCouponFeedback(res);
-    if (res.success) setCouponInput('');
-  };
-
-  if (items.length === 0) {
-    const [liveQuote, setLiveQuote] = useState<any | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const mappedCat =
-      category === 'feedomart' ? 'GROCERIES' : category === 'meat' ? 'MEAT' : category === 'seafood' ? 'SEAFOOD' : 'FOOD';
-    PlatformSettingsClient.getDeliveryQuote(mappedCat, 3, Math.round(subtotal * 100)).then((q) => {
-      if (!cancelled && q) setLiveQuote(q);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [category, subtotal]);
-
-  const effectiveThreshold = liveQuote?.minOrderForFreeDeliveryPaise
-    ? Math.round(liveQuote.minOrderForFreeDeliveryPaise / 100)
-    : freeDeliveryThreshold;
-  const effectiveShortfall = liveQuote?.shortfallForFreeDeliveryPaise !== undefined
-    ? Math.ceil(liveQuote.shortfallForFreeDeliveryPaise / 100)
-    : Math.max(0, effectiveThreshold - subtotal);
-
-  return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center text-center p-6 pb-28">
-        <div className="w-20 h-20 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-gray-500 mb-4 shadow-inner">
-          <ShoppingBag className="w-10 h-10 text-feedo-gold/70" />
-        </div>
-        <h2 className="text-xl font-bold text-white">Your Feedo Cart is Empty</h2>
-        <p className="text-xs text-gray-400 max-w-xs mt-1 mb-6">
-          Explore delicious food from top restaurants, 10-minute fresh groceries, or prime meats.
-        </p>
-        <button
-          onClick={onBack}
-          className="py-3 px-6 rounded-2xl bg-gold-gradient text-black font-extrabold text-xs shadow-gold-glow hover:opacity-95 transition-all flex items-center gap-2"
-        >
-          <span>Start Ordering</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
-      </div>
-    );
-  }
-
   const [liveQuote, setLiveQuote] = useState<any | null>(null);
 
   useEffect(() => {
@@ -125,6 +76,36 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     ? Math.ceil(liveQuote.shortfallForFreeDeliveryPaise / 100)
     : Math.max(0, effectiveThreshold - subtotal);
 
+  const handleApplyCoupon = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!couponInput.trim()) return;
+    const res = applyCoupon(couponInput);
+    setCouponFeedback(res);
+    if (res.success) setCouponInput('');
+  };
+
+  if (items.length === 0) {
+    return (
+      <div className="min-h-[70vh] flex flex-col items-center justify-center text-center p-6 pb-28">
+        <div className="w-20 h-20 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-gray-500 mb-4 shadow-inner">
+          <ShoppingBag className="w-10 h-10 text-feedo-gold/70" />
+        </div>
+        <h2 className="text-xl font-bold text-white">Your Feedo Cart is Empty</h2>
+        <p className="text-xs text-gray-400 max-w-xs mt-1 mb-6">
+          Explore delicious food from top restaurants, 10-minute fresh groceries, or prime meats.
+        </p>
+        <button
+          type="button"
+          onClick={onGoHome || onBack}
+          className="py-3 px-6 rounded-2xl bg-gold-gradient text-black font-extrabold text-xs shadow-gold-glow hover:opacity-95 transition-all flex items-center gap-2"
+        >
+          <span>Start Ordering</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="pb-32">
       {/* Header */}
@@ -139,12 +120,6 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           </button>
           <div>
             <h1 className="text-lg font-black text-white">Your Cart</h1>
-            <p className="text-xs text-feedo-gold font-semibold">
-              {restaurantName || 'Feedo Delivery'} •{' '}
-              <span className="uppercase text-[10px] bg-white/10 px-1.5 py-0.5 rounded text-gray-300">
-                {category}
-              </span>
-            </p>
           </div>
         </div>
 
@@ -178,28 +153,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           {items.map((item) => {
             const itemTotal = item.price * item.quantity;
 
-            const [liveQuote, setLiveQuote] = useState<any | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const mappedCat =
-      category === 'feedomart' ? 'GROCERIES' : category === 'meat' ? 'MEAT' : category === 'seafood' ? 'SEAFOOD' : 'FOOD';
-    PlatformSettingsClient.getDeliveryQuote(mappedCat, 3, Math.round(subtotal * 100)).then((q) => {
-      if (!cancelled && q) setLiveQuote(q);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [category, subtotal]);
-
-  const effectiveThreshold = liveQuote?.minOrderForFreeDeliveryPaise
-    ? Math.round(liveQuote.minOrderForFreeDeliveryPaise / 100)
-    : freeDeliveryThreshold;
-  const effectiveShortfall = liveQuote?.shortfallForFreeDeliveryPaise !== undefined
-    ? Math.ceil(liveQuote.shortfallForFreeDeliveryPaise / 100)
-    : Math.max(0, effectiveThreshold - subtotal);
-
-  return (
+            return (
               <div key={item.id} className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2 sm:gap-3">
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                   <img
@@ -370,14 +324,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                   🎁 Referral free delivery reward applied to this order
                 </span>
               )}
-              {deliveryBenefit === 'STANDARD_FREE' && (
+              {deliveryBenefit === 'FIRST_ORDER' && (
                 <span className="block text-[10px] text-emerald-400 font-medium mt-0.5">
-                  Free delivery on orders above ₹{freeDeliveryThreshold}
-                </span>
-              )}
-              {deliveryBenefit === 'STANDARD_PAID' && (
-                <span className="block text-[10px] text-feedo-gold font-medium mt-0.5">
-                  Add ₹{freeDeliveryThreshold - subtotal} more for FREE delivery
+                  🎉 Free delivery on your 1st order!
                 </span>
               )}
             </div>
@@ -392,24 +341,14 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
           {/* 3. Platform Fee – ₹0 */}
           <div className="flex justify-between items-center">
-            <div className="flex items-center gap-1.5">
-              <span>Platform Fee</span>
-              <span className="text-[9px] font-extrabold text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full border border-emerald-500/20">
-                FREE
-              </span>
-            </div>
-            <span className="font-semibold text-emerald-400">₹0</span>
+            <span>Platform Fee</span>
+            <span className="font-semibold text-feedo-gold">₹{platformFee}</span>
           </div>
 
           {/* 4. Packaging Charges – ₹0 */}
           <div className="flex justify-between items-center">
-            <div className="flex items-center gap-1.5">
-              <span>Packaging Charges</span>
-              <span className="text-[9px] font-extrabold text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full border border-emerald-500/20">
-                FREE
-              </span>
-            </div>
-            <span className="font-semibold text-emerald-400">₹0</span>
+            <span>Packaging Charges</span>
+            <span className="font-semibold text-feedo-gold">₹{packagingFee}</span>
           </div>
 
           {/* 5. Delivery Partner Tip (optional) */}
@@ -444,7 +383,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       {/* Brand Message */}
       <div className="mb-6 p-3 rounded-2xl bg-feedo-gold/10 border border-feedo-gold/25 flex items-center justify-center text-center shadow-sm">
         <p className="text-xs font-bold text-feedo-gold">
-          Feedo Promise ❤️ No Platform Fee. No Packaging Fee. No Hidden Charges.
+          Feedo Promise ❤️ No Packaging Fee. No Hidden Charges.
         </p>
       </div>
 

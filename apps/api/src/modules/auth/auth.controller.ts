@@ -26,10 +26,37 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(@Body('refreshToken') refreshToken: string) {
+    return this.authService.refreshTokens(refreshToken);
+  }
+
   @Post('customer-register')
   @HttpCode(HttpStatus.CREATED)
   async registerCustomer(@Body() body: any) {
     return this.authService.registerCustomerProfile(body);
+  }
+
+  @Post('restaurant-session')
+  @HttpCode(HttpStatus.OK)
+  async ensureRestaurantSession(@Body() body: any) {
+    const cleanPhone = String(body?.phone || '+919876543210').trim();
+    return this.authService.verifyOtpAndLogin(
+      cleanPhone,
+      'RESTAURANT_OWNER',
+      body?.fullName || body?.restaurantName || 'Restaurant Partner',
+    );
+  }
+
+  @Post('referral/validate')
+  @HttpCode(HttpStatus.OK)
+  async validateReferral(
+    @Body('referral_code') referralCode: string,
+    @Body('referralCode') referralCodeCamel?: string,
+    @Body('current_phone') currentPhone?: string,
+  ) {
+    return this.authService.validateReferralCode(referralCode || referralCodeCamel || '', currentPhone);
   }
 
   @Post('otp/send')
@@ -47,7 +74,7 @@ export class AuthController {
     @Body('fullName') fullName?: string,
   ) {
     const cleanPhone = phone || '+919876543210';
-    this.otpService.verifyOtp(cleanPhone, otp);
+    await this.otpService.verifyOtp(cleanPhone, otp);
     return this.authService.verifyOtpAndLogin(cleanPhone, role, fullName);
   }
 

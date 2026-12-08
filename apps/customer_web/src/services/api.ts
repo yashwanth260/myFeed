@@ -6,7 +6,9 @@ import { filterRestaurantsWithinRadius } from '../utils/distance';
 // Base API configuration (connected to unified NestJS Core Backend on port 4000)
 const API_BASE_URL =
   (import.meta as any).env?.VITE_API_BASE_URL ||
-  (typeof window !== 'undefined' && window.location?.hostname
+  (typeof window !== 'undefined' && window.location?.protocol === 'https:'
+    ? `${window.location.origin}/api/v1`
+    : typeof window !== 'undefined' && window.location?.hostname
     ? `http://${window.location.hostname}:4000/api/v1`
     : 'http://localhost:4000/api/v1');
 
@@ -33,6 +35,57 @@ function hashOtp(phone: string, code: string): string {
 }
 
 const activeOtpSessions: Map<string, OtpSession> = new Map();
+
+function storeCustomerTokens(accessToken?: string | null, refreshToken?: string | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (accessToken) {
+      window.localStorage.setItem('feedo_customer_token', accessToken);
+    }
+    if (refreshToken) {
+      window.localStorage.setItem('feedo_customer_refresh_token', refreshToken);
+    }
+    if (accessToken || refreshToken) {
+      window.dispatchEvent(new Event('feedo-customer-auth-changed'));
+    }
+  } catch {}
+}
+
+export function isJwtExpiredOrExpiring(token: string | null): boolean {
+  if (!token) return true;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (!payload?.exp) return false;
+    return Date.now() >= payload.exp * 1000 - 30_000;
+  } catch {
+    return false;
+  }
+}
+
+export async function refreshCustomerTokenIfNeeded(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const current = window.localStorage.getItem('feedo_customer_token');
+  if (current && !isJwtExpiredOrExpiring(current)) return current;
+  const refreshToken = window.localStorage.getItem('feedo_customer_refresh_token');
+  if (!refreshToken) return current;
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) return current;
+    const json = await res.json();
+    const payload = json?.data ?? json;
+    if (payload?.accessToken) {
+      storeCustomerTokens(payload.accessToken, payload.refreshToken || refreshToken);
+      return payload.accessToken;
+    }
+  } catch {}
+  return current;
+}
 
 export class AuthService {
   /**
@@ -101,9 +154,29 @@ export class AuthService {
       };
     }
 
-    // In development / demo, use standard predictable test code or random 4-digit code
-    const generatedCode = '4281';
-    const codeHash = hashOtp(cleanPhone, generatedCode);
+    let generatedCode: string | undefined = '4281';
+    let smsSent = false;
+    try {
+      const otpRes = await fetch(`${API_BASE_URL}/auth/otp/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: `+91${cleanPhone}` }),
+      });
+      if (otpRes.ok) {
+        const otpJson = await otpRes.json();
+        const payload = otpJson?.data ?? otpJson;
+        if (payload?.smsSent) {
+          smsSent = true;
+          generatedCode = undefined;
+        } else if (payload?.debugOtp) {
+          generatedCode = String(payload.debugOtp);
+        }
+      }
+    } catch {
+      // Fallback to local test code if API is temporarily unreachable
+    }
+
+    const codeHash = generatedCode ? hashOtp(cleanPhone, generatedCode) : '';
 
     activeOtpSessions.set(cleanPhone, {
       phone: cleanPhone,
@@ -114,17 +187,11 @@ export class AuthService {
       verified: false
     });
 
-    await new Promise((res) => setTimeout(res, 200));
-
-    fetch(`${API_BASE_URL}/auth/otp/send`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: `+91${cleanPhone}` }),
-    }).catch(() => {});
-
     return {
       success: true,
-      message: `OTP sent successfully to +91 ${cleanPhone}. Valid for 5 minutes.`,
+      message: smsSent
+        ? `6-digit SMS OTP sent to +91 ${cleanPhone}. Valid for 5 minutes.`
+        : `OTP sent successfully to +91 ${cleanPhone}. Valid for 5 minutes.`,
       testOtp: generatedCode,
       isExistingCustomer: check.isExisting,
       customerName: check.customer?.name
@@ -159,10 +226,13 @@ export class AuthService {
 
     const session = activeOtpSessions.get(cleanPhone);
 
-    // Accept standard fallback demo OTP '4281' or 4-digit/6-digit session match
-    const isValidTestCode = cleanOtp === '4281' || (session && hashOtp(cleanPhone, cleanOtp) === session.codeHash);
+    // When real SMS was sent (codeHash === ''), verify directly on backend /auth/otp/verify
+    const isRealSmsSession = Boolean(session && !session.codeHash);
+    const isValidTestCode =
+      !isRealSmsSession &&
+      (cleanOtp === '4281' || (session && hashOtp(cleanPhone, cleanOtp) === session.codeHash));
 
-    if (session) {
+    if (session && !isRealSmsSession) {
       if (Date.now() > session.expiresAt) {
         activeOtpSessions.delete(cleanPhone);
         return { success: false, error: 'OTP has expired. Please tap Resend OTP to receive a new code.' };
@@ -182,7 +252,7 @@ export class AuthService {
       }
 
       session.verified = true;
-    } else if (!isValidTestCode) {
+    } else if (!isRealSmsSession && !isValidTestCode) {
       return { success: false, error: 'Invalid verification code. Please check and retry.' };
     }
 
@@ -195,10 +265,11 @@ export class AuthService {
       });
       if (res.ok) {
         const json = await res.json();
-        const jwt = json?.data?.accessToken || json?.accessToken;
+        const payload = json?.data ?? json;
+        const jwt = payload?.accessToken;
         if (jwt) {
           token = jwt;
-          localStorage.setItem('feedo_customer_token', jwt);
+          storeCustomerTokens(jwt, payload?.refreshToken);
         }
       }
     } catch {}
@@ -256,12 +327,14 @@ export class AuthService {
       };
     }
 
-    // 3. Alternate Mobile Number validation (Mandatory per requirement)
-    if (!cleanAltPhone || !/^[6-9]\d{9}$/.test(cleanAltPhone)) {
-      return { success: false, error: 'Alternate mobile number is mandatory and must be a valid 10-digit Indian number.' };
-    }
-    if (cleanAltPhone === cleanPhone) {
-      return { success: false, error: 'Alternate mobile number cannot be the same as your primary mobile number.' };
+    // 3. Alternate Mobile Number validation (Optional)
+    if (cleanAltPhone) {
+      if (!/^[6-9]\d{9}$/.test(cleanAltPhone)) {
+        return { success: false, error: 'Alternate mobile number must be a valid 10-digit Indian number.' };
+      }
+      if (cleanAltPhone === cleanPhone) {
+        return { success: false, error: 'Alternate mobile number cannot be the same as your primary mobile number.' };
+      }
     }
 
     // 4. Email Address validation (Mandatory, no OTP needed)
@@ -345,8 +418,8 @@ export class AuthService {
         const json = await apiRes.json();
         const payload = json?.data ?? json;
         if (payload?.user?.id) newUser.id = payload.user.id;
-        if (payload?.accessToken && typeof window !== 'undefined') {
-          window.localStorage.setItem('feedo_customer_token', payload.accessToken);
+        if (payload?.accessToken) {
+          storeCustomerTokens(payload.accessToken, payload.refreshToken);
         }
       }
     } catch {}
@@ -426,7 +499,7 @@ export class RestaurantService {
 
             return {
               id: r.id,
-              name: r.name,
+              name: r.displayName || r.name,
               image: img,
               coverImage: img,
               cuisine: r.cuisineTypes || ['Biryani', 'Indian'],
@@ -435,14 +508,14 @@ export class RestaurantService {
               deliveryTime: `${r.estimatedPrepTimeMinutes || 25}-${(r.estimatedPrepTimeMinutes || 25) + 10} mins`,
               distance: '2.4 km',
               distanceKm: 2.4,
-              address: r.address || 'Bengaluru',
+              address: r.address || 'Devanahalli, Bengaluru',
               priceForTwo: 400,
               hasVeg: true,
               hasNonVeg: true,
               discountBadge: 'LIVE PARTNER',
               isOpen: r.isOpen !== false,
-              latitude: r.latitude || 12.9716,
-              longitude: r.longitude || 77.5946,
+              latitude: r.latitude || 13.2473,
+              longitude: r.longitude || 77.7126,
               businessCategory: r.businessCategory || 'FOOD',
               hideShopNameFromCustomer: Boolean(r.hideShopNameFromCustomer),
               menu: dbMenu,
@@ -456,7 +529,7 @@ export class RestaurantService {
     }
 
     if (customerLocation) {
-      return filterRestaurantsWithinRadius(combined, customerLocation.latitude, customerLocation.longitude, 6.0);
+      return filterRestaurantsWithinRadius(combined, customerLocation.latitude, customerLocation.longitude, 25.0);
     }
     return combined;
   }
@@ -514,7 +587,7 @@ export class OrderService {
     const restaurantName =
       orderPayload.restaurantName ||
       (orderPayload.category === 'feedomart'
-        ? 'Feedomart Dark Store'
+        ? 'Feedomart'
         : orderPayload.category === 'seafood'
           ? 'Feedo Fresh Seafood Market'
           : orderPayload.category === 'meat'
@@ -542,9 +615,10 @@ export class OrderService {
           });
           if (!authRes.ok) return null;
           const authJson = await authRes.json();
-          const jwt = authJson?.data?.accessToken || authJson?.accessToken || null;
-          if (jwt && typeof window !== 'undefined') {
-            window.localStorage.setItem('feedo_customer_token', jwt);
+          const payload = authJson?.data ?? authJson;
+          const jwt = payload?.accessToken || null;
+          if (jwt) {
+            storeCustomerTokens(jwt, payload?.refreshToken);
           }
           return jwt;
         } catch {
@@ -552,7 +626,7 @@ export class OrderService {
         }
       };
 
-      let token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_customer_token') : null;
+      let token = await refreshCustomerTokenIfNeeded();
       if (!token) {
         token = await refreshCustomerJwt();
       }
@@ -568,8 +642,8 @@ export class OrderService {
         paymentMethod: orderPayload.paymentMethod || 'UPI',
         subtotalPaise: Math.round((orderPayload.itemTotal || 0) * 100),
         deliveryFeePaise: Math.round((orderPayload.deliveryFee || 0) * 100),
-        platformFeePaise: Math.round((orderPayload.platformFee || 0) * 100),
-        taxPaise: Math.round((orderPayload.taxes || 0) * 100),
+        platformFeePaise: Math.round((orderPayload.platformFee ?? 10) * 100),
+        taxPaise: 0,
         discountPaise: Math.round((orderPayload.discount || 0) * 100),
         coinsToRedeem: (orderPayload as any).coinsToRedeem || 0,
         totalAmountPaise: Math.round((orderPayload.finalAmount || orderPayload.itemTotal || 0) * 100),
@@ -628,7 +702,7 @@ export class OrderService {
       items: orderPayload.items || [],
       itemTotal: orderPayload.itemTotal || 0,
       deliveryFee: orderPayload.deliveryFee || 0,
-      platformFee: 0,
+      platformFee: orderPayload.platformFee ?? 10,
       taxes: 0,
       discount: orderPayload.discount || 0,
       deliveryTip: orderPayload.deliveryTip || 0,

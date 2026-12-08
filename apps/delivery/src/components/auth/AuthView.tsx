@@ -4,6 +4,7 @@ import { AccountStatus } from '../../types';
 import { ApplicationStatusScreens } from './ApplicationStatusScreens';
 import { PartnerRegistrationWizard } from './PartnerRegistrationWizard';
 import { AdminDemoPortal } from '../admin/AdminDemoPortal';
+import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback } from '../../utils/supabaseGoogleAuth';
 import {
   ArrowRight,
   ShieldCheck,
@@ -141,7 +142,8 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
     } catch {}
   }, [viewState]);
   const [phone, setPhone] = useState<string>('9999999999');
-  const [otp, setOtp] = useState<string>('123456');
+  const [otp, setOtp] = useState<string>('');
+  const [otpInfoMessage, setOtpInfoMessage] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [unregisteredError, setUnregisteredError] = useState<string>('');
   const [blockedStatus, setBlockedStatus] = useState<AccountStatus>('APPROVED');
@@ -186,6 +188,24 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
 
     return () => clearInterval(timer);
   }, [viewState]);
+
+  useEffect(() => {
+    consumeSupabaseGoogleCallback().then(async (gUser) => {
+      if (!gUser) return;
+      try {
+        localStorage.setItem('feedo_delivery_google_user', JSON.stringify({ name: gUser.name, email: gUser.email }));
+      } catch {}
+      await loginWithPhone(partner.phone || '+91 9876543210');
+      onSuccessLogin();
+    });
+  }, []);
+
+  // Automatically unlock dashboard when Admin approves partner while on STATUS_SCREEN
+  useEffect(() => {
+    if (viewState === 'STATUS_SCREEN' && partner.accountStatus === 'APPROVED') {
+      onSuccessLogin();
+    }
+  }, [viewState, partner.accountStatus, onSuccessLogin]);
 
   // Carousel touch swipe handling
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -273,6 +293,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
 
       // Navigate to OTP verification screen
       setOtp('');
+      setOtpInfoMessage(res.message || '');
       setViewState('OTP');
     } catch (err: any) {
       setIsSubmitting(false);
@@ -320,6 +341,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
       const res = await sendRealOtp(cleanPhone, 'recaptcha-container');
       setIsSubmitting(false);
       if (res.success) {
+        setOtpInfoMessage(res.message || '');
         setResendCooldown(30);
         setCanResend(false);
       } else {
@@ -643,6 +665,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={startSupabaseGoogleSignIn}
+              className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <span>Continue with Google</span>
+            </button>
+
             {/* ======================================================== */}
             {/* 5. "Apply & Register as Delivery Partner" Option         */}
             {/* ======================================================== */}
@@ -693,10 +723,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
                 autoFocus
               />
 
-              {/* Demo OTP Helper */}
+              {/* Live OTP Helper / SMS Notice */}
               <div className="text-[11px] text-slate-600 bg-amber-50/70 p-2.5 rounded-xl border border-amber-200 text-center flex items-center justify-center gap-1.5 font-medium">
-                <span>Demo OTP Code:</span>
-                <span className="text-amber-950 font-mono font-black text-xs">123456</span>
+                <span>{otpInfoMessage || 'Enter the 6-digit OTP sent to your mobile'}</span>
               </div>
             </div>
 

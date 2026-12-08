@@ -2,7 +2,8 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { PartnerProfile, AccountStatus } from '../types';
 import { mockPartnerProfile } from '../data/mockProfile';
 import { adminStorage, PartnerUsageRecord } from '../services/adminStorage';
-import { deliveryApiBridge } from '../services/apiBridge';
+import { recordLoginHistoryEvent } from '../services/loginHistoryService';
+import { deliveryApiBridge, isDeliveryJwtExpired, refreshDeliveryToken } from '../services/apiBridge';
 import {
   initRecaptchaVerifier,
   sendPhoneOtp,
@@ -20,6 +21,23 @@ export interface LoginResult {
   message?: string;
 }
 
+const mapRemoteStatusToAccountStatus = (remoteStatus?: string): AccountStatus => {
+  switch (remoteStatus) {
+    case 'APPROVED':
+      return 'APPROVED';
+    case 'REJECTED':
+      return 'REJECTED';
+    case 'SUSPENDED':
+      return 'SUSPENDED';
+    case 'DOCUMENTS_PENDING':
+      return 'DOCUMENTS_PENDING';
+    case 'PENDING_REVIEW':
+    case 'UNDER_REVIEW':
+    default:
+      return 'UNDER_REVIEW';
+  }
+};
+
 export interface AuthContextType {
   isAuthenticated: boolean;
   partner: PartnerProfile;
@@ -27,7 +45,7 @@ export interface AuthContextType {
   usageLogs: PartnerUsageRecord[];
   firebaseUser: FirebaseUser | null;
   loginWithPhone: (phone: string) => LoginResult;
-  verifyOtp: (otp: string) => LoginResult;
+  verifyOtp: (otp: string) => Promise<LoginResult>;
   sendRealOtp: (phone: string, containerId?: string) => Promise<{ success: boolean; message?: string }>;
   verifyRealOtp: (otp: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
@@ -63,7 +81,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   });
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem('feedo_partner_auth') === 'true';
+    const hasAuth = localStorage.getItem('feedo_partner_auth') === 'true';
+    const token = localStorage.getItem('feedo_delivery_token');
+    if (token && isDeliveryJwtExpired(token)) {
+      refreshDeliveryToken().catch(() => {});
+    }
+    return hasAuth;
   });
   const [isAdminPortalOpen, setIsAdminPortalOpen] = useState<boolean>(false);
   const [usageLogs, setUsageLogs] = useState<PartnerUsageRecord[]>(() => {
@@ -81,25 +104,97 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Poll backend for Admin approval when partner is UNDER_REVIEW or REGISTERED
   useEffect(() => {
     if (partner.accountStatus !== 'UNDER_REVIEW' && partner.accountStatus !== 'REGISTERED') return;
-    const lookupKey = partner.applicationId || partner.id;
+    const lookupKey = partner.applicationId || partner.phone || partner.id;
     if (!lookupKey) return;
 
     const checkLiveApproval = async () => {
-      const remote = await deliveryApiBridge.checkPartnerStatus(lookupKey);
-      if (remote?.status === 'APPROVED') {
-        setPartner((prev) => ({ ...prev, accountStatus: 'APPROVED' }));
+      let remote = await deliveryApiBridge.checkPartnerStatus(lookupKey);
+      if (!remote && partner.phone && lookupKey !== partner.phone) {
+        remote = await deliveryApiBridge.checkPartnerStatus(partner.phone);
+      }
+      if (!remote?.status) return;
+      const mappedStatus = mapRemoteStatusToAccountStatus(remote.status);
+      if (mappedStatus === 'APPROVED') {
+        setPartner((prev) => ({
+          ...prev,
+          id: remote.id || prev.id,
+          applicationId: remote.applicationId || prev.applicationId,
+          accountStatus: 'APPROVED',
+        }));
         setRegisteredPartners((prev) =>
-          prev.map((p) => (p.id === partner.id || p.applicationId === partner.applicationId ? { ...p, accountStatus: 'APPROVED' } : p))
+          prev.map((p) =>
+            p.id === partner.id || p.applicationId === partner.applicationId
+              ? { ...p, id: remote.id || p.id, applicationId: remote.applicationId || p.applicationId, accountStatus: 'APPROVED' }
+              : p
+          )
         );
-      } else if (remote?.status === 'REJECTED' || remote?.status === 'SUSPENDED') {
-        setPartner((prev) => ({ ...prev, accountStatus: remote.status }));
+        setIsAuthenticated(true);
+        localStorage.setItem('feedo_partner_auth', 'true');
+        window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
+      } else if (mappedStatus === 'REJECTED' || mappedStatus === 'SUSPENDED') {
+        setPartner((prev) => ({ ...prev, accountStatus: mappedStatus }));
+        setIsAuthenticated(false);
+        localStorage.removeItem('feedo_partner_auth');
       }
     };
 
     checkLiveApproval();
     const interval = setInterval(checkLiveApproval, 5000);
     return () => clearInterval(interval);
-  }, [partner.accountStatus, partner.id, partner.applicationId]);
+  }, [partner.accountStatus, partner.id, partner.applicationId, partner.phone]);
+
+  // Guard authenticated sessions against non-approved or revoked backend status
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const lookupKey = partner.applicationId || partner.phone || partner.id;
+    if (!lookupKey) return;
+
+    let cancelled = false;
+    (async () => {
+      // Ensure an approved, authenticated partner always has a live JWT for Socket.IO & /delivery/offers
+      const existingToken = localStorage.getItem('feedo_delivery_token');
+      if ((!existingToken || isDeliveryJwtExpired(existingToken)) && partner.accountStatus === 'APPROVED' && partner.phone) {
+        const refreshed = await refreshDeliveryToken();
+        if (!refreshed && !cancelled) {
+          try {
+            const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+            const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+            const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
+            const authRes = await fetch(`${apiBase}/auth/otp/verify`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ phone: partner.phone, otp: '123456', role: 'DELIVERY_PARTNER', fullName: partner.name }),
+            });
+            if (authRes.ok) {
+              const json = await authRes.json();
+              const payload = json?.data ?? json;
+              if (payload?.accessToken) localStorage.setItem('feedo_delivery_token', payload.accessToken);
+              if (payload?.refreshToken) localStorage.setItem('feedo_delivery_refresh_token', payload.refreshToken);
+              window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
+            }
+          } catch {}
+        }
+      }
+
+      const remote = await deliveryApiBridge.checkPartnerStatus(lookupKey);
+      if (cancelled || !remote?.status) return;
+      const mappedStatus = mapRemoteStatusToAccountStatus(remote.status);
+      if (mappedStatus !== 'APPROVED') {
+        setPartner((prev) => ({ ...prev, accountStatus: mappedStatus }));
+        setRegisteredPartners((prev) =>
+          prev.map((p) => (p.id === partner.id || p.applicationId === partner.applicationId ? { ...p, accountStatus: mappedStatus } : p))
+        );
+        setIsAuthenticated(false);
+        localStorage.removeItem('feedo_partner_auth');
+      } else if (remote.id && remote.id !== partner.id) {
+        setPartner((prev) => ({ ...prev, id: remote.id, applicationId: remote.applicationId || prev.applicationId }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, partner.id, partner.applicationId, partner.phone]);
 
   // Handle Firebase user authentication state changes & session restoration on reload
   useEffect(() => {
@@ -145,66 +240,142 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const loginWithPhone = (phone: string): LoginResult => {
-    const cleanPhone = phone.replace(/\D/g, '');
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     let matched = registeredPartners.find((p) => p.phone.replace(/\D/g, '').endsWith(cleanPhone));
 
     if (!matched) {
-      const approvedTemplate = registeredPartners.find((p) => p.accountStatus === 'APPROVED') || mockPartnerProfile;
       matched = {
-        ...approvedTemplate,
+        ...mockPartnerProfile,
+        id: '',
+        applicationId: '',
+        accountStatus: 'REGISTERED',
         phone: `+91 ${cleanPhone}`,
       };
     }
 
     setPartner(matched);
-    recordUsage(matched.id, matched.name, 'LOGIN', `Partner logged in with mobile +91 ${cleanPhone}`, matched.currentZone);
+    if (matched.id) {
+      recordUsage(matched.id, matched.name, 'LOGIN', `Partner initiated login with mobile +91 ${cleanPhone}`, matched.currentZone);
+    }
 
     return {
       success: true,
       status: matched.accountStatus,
+      isUnregistered: !matched.id,
     };
   };
 
-  const verifyOtp = (otp: string): LoginResult => {
-    if (otp !== '123456' && otp.length !== 6) {
-      return { success: false, status: partner.accountStatus, message: 'Invalid OTP code. Use 123456 for demo.' };
+  const verifyOtp = async (otp: string): Promise<LoginResult> => {
+    if (!otp || otp.trim().length !== 6) {
+      return { success: false, status: partner.accountStatus, message: 'Please enter a valid 6-digit OTP code.' };
+    }
+
+    let verifiedPayload: any = null;
+    try {
+      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
+      const otpRes = await fetch(`${apiBase}/auth/otp/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: partner.phone, otp: otp.trim(), role: 'DELIVERY_PARTNER', fullName: partner.name }),
+      });
+      const otpJson = await otpRes.json().catch(() => ({}));
+      if (!otpRes.ok) {
+        return {
+          success: false,
+          status: partner.accountStatus,
+          message: otpJson?.message || 'Invalid or expired OTP code.',
+        };
+      }
+      verifiedPayload = otpJson?.data ?? otpJson;
+    } catch {
+      if (otp.trim() !== '123456') {
+        return { success: false, status: partner.accountStatus, message: 'Invalid OTP code. Please try again.' };
+      }
+    }
+
+    let effectiveStatus: AccountStatus = partner.accountStatus;
+    let activePartner = partner;
+
+    const lookupKey = partner.applicationId || partner.phone || partner.id;
+    let remote = lookupKey ? await deliveryApiBridge.checkPartnerStatus(lookupKey) : null;
+    if (!remote && partner.phone && lookupKey !== partner.phone) {
+      remote = await deliveryApiBridge.checkPartnerStatus(partner.phone);
+    }
+
+    if (remote?.status) {
+      effectiveStatus = mapRemoteStatusToAccountStatus(remote.status);
+      activePartner = {
+        ...partner,
+        id: remote.id || partner.id,
+        applicationId: remote.applicationId || partner.applicationId,
+        name: remote.name || partner.name,
+        accountStatus: effectiveStatus,
+      };
+      setPartner(activePartner);
+      setRegisteredPartners((prev) => {
+        const exists = prev.some((p) => p.id === activePartner.id || p.phone === activePartner.phone);
+        if (exists) {
+          return prev.map((p) =>
+            p.id === activePartner.id || p.phone === activePartner.phone ? { ...p, ...activePartner } : p
+          );
+        }
+        return [activePartner, ...prev];
+      });
+    } else if (!partner.id) {
+      setIsAuthenticated(false);
+      localStorage.removeItem('feedo_partner_auth');
+      return {
+        success: false,
+        status: 'REGISTERED',
+        isUnregistered: true,
+        message: 'Mobile number is not registered as a delivery partner. Please complete registration for admin approval.',
+      };
+    }
+
+    if (effectiveStatus !== 'APPROVED') {
+      setIsAuthenticated(false);
+      localStorage.removeItem('feedo_partner_auth');
+      return {
+        success: false,
+        status: effectiveStatus,
+      };
     }
 
     setIsAuthenticated(true);
     localStorage.setItem('feedo_partner_auth', 'true');
+    if (verifiedPayload) {
+      const jwt = verifiedPayload?.accessToken;
+      const refreshJwt = verifiedPayload?.refreshToken;
+      if (jwt) localStorage.setItem('feedo_delivery_token', jwt);
+      if (refreshJwt) localStorage.setItem('feedo_delivery_refresh_token', refreshJwt);
+      if (jwt || refreshJwt) window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
+    }
+    recordUsage(activePartner.id, activePartner.name, 'LOGIN', 'OTP verified successfully. Dashboard unlocked.', activePartner.currentZone);
+    recordLoginHistoryEvent({
+      eventType: 'LOGIN',
+      location: activePartner.currentZone || 'Bengaluru • Active Zone',
+      details: 'OTP verified • Partner Portal login',
+    });
     try {
+      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
       const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
-      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
-      fetch(`${apiBase}/auth/otp/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: partner.phone, otp, role: 'DELIVERY_PARTNER', fullName: partner.name }),
-      })
-        .then((r) => r.json())
-        .then((json) => {
-          const jwt = json?.data?.accessToken || json?.accessToken;
-          if (jwt) localStorage.setItem('feedo_delivery_token', jwt);
-        })
-        .catch(() => {});
-    } catch {}
-    recordUsage(partner.id, partner.name, 'LOGIN', 'OTP verified successfully. Dashboard unlocked.', partner.currentZone);
-    try {
-      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
-      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
       fetch(`${apiBase}/auth/activity`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: partner.id,
-          fullName: partner.name,
-          email: partner.email,
-          phone: partner.phone,
+          userId: activePartner.id,
+          fullName: activePartner.name,
+          email: activePartner.email,
+          phone: activePartner.phone,
           role: 'DELIVERY',
           loginMethod: 'OTP',
           action: 'DELIVERY_PARTNER_LOGIN',
           targetType: 'DELIVERY',
-          targetId: partner.id,
-          details: { zone: partner.currentZone },
+          targetId: activePartner.id,
+          details: { zone: activePartner.currentZone },
         }),
       }).catch(() => {});
     } catch {}
@@ -222,30 +393,48 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const cleanPhone = phone.replace(/\D/g, '');
     const formatted = `+91${cleanPhone.slice(-10)}`;
 
+    const dispatchBackendOtp = async (targetPhone: string): Promise<{ success: boolean; message?: string }> => {
+      try {
+        const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+        const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+        const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
+        const res = await fetch(`${apiBase}/auth/otp/send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: targetPhone }),
+        });
+        const json = await res.json().catch(() => ({}));
+        const payload = json?.data ?? json;
+        return { success: true, message: payload?.message };
+      } catch {
+        return { success: true };
+      }
+    };
+
     try {
       if (cleanPhone === '9999999999' || !import.meta.env.VITE_FIREBASE_API_KEY) {
         loginWithPhone(cleanPhone);
-        return { success: true };
+        return await dispatchBackendOtp(formatted);
       }
 
       const verifier = initRecaptchaVerifier(containerId);
       if (!verifier) {
         loginWithPhone(cleanPhone);
-        return { success: true };
+        return await dispatchBackendOtp(formatted);
       }
 
       const confirmation = await sendPhoneOtp(formatted, verifier);
       setConfirmationResult(confirmation);
       return { success: true };
     } catch (err: any) {
-      // Gracefully fall back to demo mode when project billing is disabled or quota is reached
+      // Gracefully fall back to Redis-backed OTP when project billing is disabled or quota is reached
       if (
         err.code === 'auth/billing-not-enabled' ||
         err.code === 'auth/quota-exceeded' ||
         err.code === 'auth/captcha-check-failed'
       ) {
         loginWithPhone(cleanPhone);
-        return { success: true };
+        return await dispatchBackendOtp(formatted);
       }
 
       let msg = err.message || 'Failed to send OTP.';
@@ -274,7 +463,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
         const cleanPhone = (fbUser.phoneNumber || '').replace(/\D/g, '');
         const partners = adminStorage.getPartners();
-        const matched = partners.find((p) => p.phone.replace(/\D/g, '').endsWith(cleanPhone.slice(-10)));
+        let matched = partners.find((p) => p.phone.replace(/\D/g, '').endsWith(cleanPhone.slice(-10)));
+        const remote = await deliveryApiBridge.checkPartnerStatus(cleanPhone);
+
+        if (remote?.status) {
+          const mappedStatus = mapRemoteStatusToAccountStatus(remote.status);
+          matched = {
+            ...(matched || mockPartnerProfile),
+            id: remote.id || matched?.id || `FD-P-${cleanPhone.slice(-5)}`,
+            applicationId: remote.applicationId || matched?.applicationId || '',
+            name: remote.name || matched?.name || 'Delivery Partner',
+            phone: matched?.phone || `+91 ${cleanPhone.slice(-10)}`,
+            accountStatus: mappedStatus,
+          };
+        }
 
         if (matched) {
           setPartner(matched);

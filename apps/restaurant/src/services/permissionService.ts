@@ -1,5 +1,6 @@
 // src/services/permissionService.ts
 import { getSupabaseClient, isSupabaseConfigured } from '../utils/supabase';
+import { getCurrentDeviceGpsLocation } from '../utils/geolocation';
 
 export type PermissionKey =
   | 'notifications'
@@ -304,36 +305,36 @@ export const permissionService = {
       }
 
       case 'location': {
-        if (!('geolocation' in navigator)) {
-          return { success: false, status: 'unsupported', message: 'Geolocation is not supported.' };
+        try {
+          const coords = await getCurrentDeviceGpsLocation();
+          try {
+            localStorage.setItem(
+              'feedo_restaurant_gps_coords',
+              JSON.stringify({
+                lat: coords.latitude,
+                lng: coords.longitude,
+                source: coords.source,
+                updatedAt: new Date().toISOString(),
+              })
+            );
+          } catch {}
+          this.markGranted('location');
+          return { success: true, status: 'granted', message: 'Premises location verified!' };
+        } catch {
+          const newStatus: PermissionStatus = 'denied';
+          this.saveRecord({
+            key,
+            status: newStatus,
+            userDecision: 'allowed',
+            remindOnNextVisit: true,
+            lastUpdated: new Date().toISOString(),
+          });
+          return {
+            success: false,
+            status: newStatus,
+            message: 'Location permission denied or unavailable.',
+          };
         }
-        return new Promise((resolve) => {
-          navigator.geolocation.getCurrentPosition(
-            () => {
-              this.markGranted('location');
-              resolve({ success: true, status: 'granted', message: 'Premises location verified!' });
-            },
-            (err) => {
-              const isBlocked = err.code === 1; // PERMISSION_DENIED
-              const newStatus: PermissionStatus = isBlocked ? 'blocked' : 'denied';
-              this.saveRecord({
-                key,
-                status: newStatus,
-                userDecision: 'allowed',
-                remindOnNextVisit: true,
-                lastUpdated: new Date().toISOString(),
-              });
-              resolve({
-                success: false,
-                status: newStatus,
-                message: isBlocked
-                  ? 'Location blocked in site settings. Enable via browser address bar.'
-                  : 'Location request timed out.',
-              });
-            },
-            { timeout: 8000, enableHighAccuracy: true }
-          );
-        });
       }
 
       case 'photos': {

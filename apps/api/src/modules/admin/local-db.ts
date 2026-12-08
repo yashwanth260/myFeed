@@ -10,6 +10,7 @@ export interface LocalDbSnapshot {
   deliveryPartners: any[];
   restaurants: any[];
   orders: any[];
+  bankVerifications: any[];
 }
 
 let cachedSnapshot: LocalDbSnapshot | null = null;
@@ -32,6 +33,7 @@ export function loadLocalDb(): LocalDbSnapshot {
               updatedAt: o.updatedAt ? new Date(o.updatedAt) : new Date(),
             }))
           : [],
+        bankVerifications: Array.isArray(parsed.bankVerifications) ? parsed.bankVerifications : [],
       };
       return cachedSnapshot;
     }
@@ -44,6 +46,7 @@ export function loadLocalDb(): LocalDbSnapshot {
     deliveryPartners: [],
     restaurants: [],
     orders: [],
+    bankVerifications: [],
   };
   return cachedSnapshot;
 }
@@ -56,6 +59,7 @@ export function saveLocalDb(partial?: Partial<LocalDbSnapshot>): void {
     if (partial.deliveryPartners) snap.deliveryPartners = partial.deliveryPartners;
     if (partial.restaurants) snap.restaurants = partial.restaurants;
     if (partial.orders) snap.orders = partial.orders;
+    if (partial.bankVerifications) snap.bankVerifications = partial.bankVerifications;
   }
   try {
     if (!fs.existsSync(DATA_DIR)) {

@@ -115,8 +115,10 @@ export const FinanceScreen: React.FC = () => {
   const settlementBreakdown = useMemo(() => {
     return calculateSettlementBreakdown({
       grossOrderRevenue: liveGrossRevenue,
-      commissionRate: 0.20, // 20% (agreed commission tier within 20%–25% range)
-      merchantIncentives: 150, // Contractual merchant promotion bonus
+      commissionRate: 0.25, // 25% platform commission
+      gstRateOnCharges: 0,
+      tcsTdsRate: 0,
+      merchantIncentives: 0,
     });
   }, [liveGrossRevenue]);
 
@@ -545,7 +547,7 @@ export const FinanceScreen: React.FC = () => {
               </h4>
             </div>
             <span className="text-[11px] font-mono font-medium text-slate-500">
-              FEEDO Commission: 20%–25% • Razorpay Gateway: 2%
+              FEEDO Commission: 25% • Razorpay Gateway: 2%
             </span>
           </div>
 
@@ -564,14 +566,14 @@ export const FinanceScreen: React.FC = () => {
                 </span>
               </div>
 
-              {/* 2. FEEDO Platform Commission (20%–25%) */}
+              {/* 2. FEEDO Platform Commission (25%) */}
               <div className="flex items-center justify-between pt-2">
                 <div>
                   <span className="font-bold text-slate-800">
                     2. FEEDO Platform Commission ({settlementBreakdown.commissionRatePercent}%)
                   </span>
                   <span className="text-[10px] text-slate-400 block">
-                    Calculated on net food bill within agreed 20%–25% tier (excl. taxes & delivery)
+                    Calculated on net food bill at 25% rate (excl. taxes & delivery)
                   </span>
                 </div>
                 <span className="font-mono font-semibold text-rose-600">
@@ -594,54 +596,11 @@ export const FinanceScreen: React.FC = () => {
                 </span>
               </div>
 
-              {/* 4. Applicable GST on charges */}
-              <div className="flex items-center justify-between pt-2">
-                <div>
-                  <span className="font-bold text-slate-800">
-                    4. Applicable GST on Charges ({settlementBreakdown.gstRatePercent}%)
-                  </span>
-                  <span className="text-[10px] text-slate-400 block">
-                    Statutory GST charged on FEEDO commission & Razorpay gateway charges (eligible for ITC)
-                  </span>
-                </div>
-                <span className="font-mono font-semibold text-rose-600">
-                  −₹{settlementBreakdown.gstOnCharges.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </span>
-              </div>
-
-              {/* 5. Applicable statutory TCS/TDS deductions */}
-              <div className="flex items-center justify-between pt-2">
-                <div>
-                  <span className="font-bold text-slate-800">
-                    5. Applicable Statutory TCS/TDS Deductions ({settlementBreakdown.tcsTdsRatePercent}%)
-                  </span>
-                  <span className="text-[10px] text-slate-400 block">
-                    Sec 52 CGST Act / Sec 194-O statutory withholdings deposited with Govt
-                  </span>
-                </div>
-                <span className="font-mono font-semibold text-rose-600">
-                  −₹{settlementBreakdown.statutoryTcsTds.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </span>
-              </div>
-
-              {/* 6. Contractual Merchant Incentives/Credits */}
-              <div className="flex items-center justify-between pt-2">
-                <div>
-                  <span className="font-bold text-slate-800">6. Contractual Merchant Incentives/Credits</span>
-                  <span className="text-[10px] text-slate-400 block">
-                    Contractual performance credits, marketing bonus & kitchen subsidies
-                  </span>
-                </div>
-                <span className="font-mono font-bold text-emerald-600">
-                  +₹{settlementBreakdown.merchantIncentives.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </span>
-              </div>
-
-              {/* 7. Final Net Restaurant Payout */}
+              {/* 4. Final Net Restaurant Payout */}
               <div className="flex items-center justify-between pt-3 border-t-2 border-slate-200">
                 <div>
                   <span className="font-bold font-heading text-sm text-slate-900">
-                    7. Final Net Restaurant Payout
+                    4. Final Net Restaurant Payout
                   </span>
                   <span className="text-[11px] text-emerald-700 font-medium block">
                     Direct credit to verified bank account by {settlementSchedule.formattedDate}
@@ -665,7 +624,7 @@ export const FinanceScreen: React.FC = () => {
                 <span>Statutory Settlement Formula:</span>
               </div>
               <p className="font-mono text-[10px] text-slate-700 leading-relaxed bg-white p-2 rounded-lg border border-slate-200/60">
-                Final Net Restaurant Payout = Gross Food Order Revenue − FEEDO Platform Commission (20%–25%) − Razorpay Payment Gateway Charge (2%) − Applicable GST on charges − Applicable Statutory TCS/TDS deductions + Contractual Merchant Incentives/Credits
+                Final Net Restaurant Payout = Gross Food Order Revenue − FEEDO Platform Commission (25%) − Razorpay Payment Gateway Charge (2%)
               </p>
               <p className="text-[10px] text-slate-500">
                 GST and other applicable statutory taxes are charged on FEEDO platform service commission and payment gateway charges as legally applicable. FEEDO provides appropriate invoices with applicable tax details and input tax credit information wherever eligible under applicable GST laws.
@@ -969,9 +928,16 @@ export const FinanceScreen: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={newBankDetails.ifscCode}
                     onChange={(e) =>
-                      setNewBankDetails({ ...newBankDetails, ifscCode: e.target.value.toUpperCase() })
+                      setNewBankDetails({ ...newBankDetails, ifscCode: e.target.value })
+                    }
+                    onBlur={(e) =>
+                      setNewBankDetails({ ...newBankDetails, ifscCode: e.target.value.toUpperCase().trim() })
                     }
                     placeholder="e.g. HDFC0001234"
                     maxLength={11}

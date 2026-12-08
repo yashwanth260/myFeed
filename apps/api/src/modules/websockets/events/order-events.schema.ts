@@ -16,6 +16,7 @@ import {
 export enum WsOrderEvent {
   // Client to Server (Inbound Triggers)
   CLIENT_SUBSCRIBE = 'subscribe:order',
+  CLIENT_SUBSCRIBE_RESTAURANT = 'subscribe:restaurant',
   CLIENT_UNSUBSCRIBE = 'unsubscribe:order',
   RESTAURANT_ACTION = 'restaurant:order_action',
   KITCHEN_UPDATE = 'kitchen:status_update',
@@ -41,13 +42,19 @@ export enum WsOrderEvent {
 // ==========================================
 
 export class WsSubscribeOrderDto {
-  @IsUUID('4', { message: 'orderId must be a valid UUID' })
+  @IsString()
   @IsNotEmpty()
   orderId!: string;
 }
 
+export class WsSubscribeRestaurantDto {
+  @IsString()
+  @IsNotEmpty()
+  restaurantId!: string;
+}
+
 export class WsRestaurantOrderActionDto {
-  @IsUUID('4')
+  @IsString()
   @IsNotEmpty()
   orderId!: string;
 
@@ -67,7 +74,7 @@ export class WsRestaurantOrderActionDto {
 }
 
 export class WsKitchenStatusUpdateDto {
-  @IsUUID('4')
+  @IsString()
   @IsNotEmpty()
   orderId!: string;
 
@@ -81,7 +88,7 @@ export class WsKitchenStatusUpdateDto {
 }
 
 export class WsCourierLocationPingDto {
-  @IsUUID('4')
+  @IsString()
   @IsNotEmpty()
   orderId!: string;
 

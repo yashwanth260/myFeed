@@ -1,7 +1,7 @@
 import React from 'react';
-import { Home, Wallet, Bike, User } from 'lucide-react';
+import { Home, Wallet, CalendarCheck, User } from 'lucide-react';
 
-export type NavTab = 'home' | 'earnings' | 'orders' | 'profile';
+export type NavTab = 'home' | 'earnings' | 'shifts' | 'profile';
 
 interface BottomNavProps {
   activeTab: NavTab;
@@ -29,12 +29,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       id: 'earnings' as NavTab,
       label: 'Earnings',
       icon: Wallet,
+      badge: activeOrderCount,
     },
     {
-      id: 'orders' as NavTab,
-      label: 'Online Trips',
-      icon: Bike,
-      badge: activeOrderCount,
+      id: 'shifts' as NavTab,
+      label: 'Book Slot',
+      icon: CalendarCheck,
     },
     {
       id: 'profile' as NavTab,

@@ -61,7 +61,7 @@ export const envConfig: AppEnvConfig = {
     process.env.DATABASE_URL ||
     'postgresql://postgres:postgres@localhost:5432/cravecart?schema=public&connection_limit=25&pool_timeout=20',
   databasePool: {
-    connectionLimit: parseInt(process.env.DATABASE_CONNECTION_LIMIT || '25', 10),
+    connectionLimit: parseInt(process.env.DATABASE_CONNECTION_LIMIT || '5', 10),
     poolTimeout: parseInt(process.env.DATABASE_POOL_TIMEOUT || '20', 10), // seconds
     idleTimeout: parseInt(process.env.DATABASE_IDLE_TIMEOUT || '10', 10),
   },
@@ -81,7 +81,7 @@ export const envConfig: AppEnvConfig = {
   },
   jwt: {
     secret: process.env.JWT_SECRET || 'super-secure-production-jwt-secret-2026-feedo',
-    expiresIn: process.env.JWT_EXPIRES_IN || '15m',
+    expiresIn: process.env.JWT_EXPIRES_IN || '24h',
     refreshSecret: process.env.JWT_REFRESH_SECRET || 'super-secure-production-refresh-secret-2026',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   },

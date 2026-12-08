@@ -6,9 +6,12 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { QueuesService } from '../queues/queues.service';
 import { OrderLifecycleGateway } from '../websockets/gateways/order-lifecycle.gateway';
+import { TrackingGateway } from '../websockets/gateways/tracking.gateway';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { CoinsService } from '../coins/coins.service';
+import { MapsService } from '../maps/maps.service';
+import { RedisPubSubService } from '../redis-pubsub/redis-pubsub.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrderStatus, PaymentStatus, Role } from '@prisma/client';
@@ -24,10 +27,15 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly queuesService: QueuesService,
     private readonly wsGateway: OrderLifecycleGateway,
+    private readonly trackingGateway: TrackingGateway,
     private readonly auditService: AuditService,
     private readonly settingsService: SettingsService,
     private readonly coinsService: CoinsService,
+    private readonly mapsService: MapsService,
+    private readonly redisPubSubService: RedisPubSubService,
   ) { }
+
+  private readonly activeDispatchTimers = new Map<string, NodeJS.Timeout>();
 
   async createOrder(customerId: string, dto: any) {
     if (!this.prisma.isDbAvailable) {
@@ -52,8 +60,8 @@ export class OrdersService {
         paymentStatus: PaymentStatus.COMPLETED,
         paymentMethod: (dto as any).paymentMethod || 'UPI / Razorpay',
         deliveryFeePaise: (dto as any).deliveryFeePaise || 3500,
-        platformFeePaise: (dto as any).platformFeePaise || 1000,
-        taxPaise: (dto as any).taxPaise || 2500,
+        platformFeePaise: (dto as any).platformFeePaise ?? 1000,
+        taxPaise: 0,
         discountPaise: (dto as any).discountPaise || 0,
         subtotalPaise,
         finalTotalPaise,
@@ -110,6 +118,10 @@ export class OrdersService {
       });
 
       await this.wsGateway.broadcastToRoom(`restaurant:${dto.restaurantId}`, WsOrderEvent.ORDER_PLACED, mockCreated);
+      await this.wsGateway.broadcastToRoom('couriers:all', 'delivery:offers_updated', {
+        orderId: mockCreated.id,
+        status: mockCreated.orderStatus,
+      });
       return mockCreated;
     }
 
@@ -210,15 +222,6 @@ export class OrdersService {
       };
     }
 
-    // Enforce Chikkaballapur & Devanahalli service area
-    if (
-      typeof address.latitude === 'number' &&
-      typeof address.longitude === 'number' &&
-      (address.latitude < 13.15 || address.latitude > 13.55 || address.longitude < 77.58 || address.longitude > 77.88)
-    ) {
-      throw new BadRequestException('Delivery is currently available only in Chikkaballapur and Devanahalli.');
-    }
-
     // 3. Fetch or ensure menu items and compute server-verified prices (Paise)
     const incomingItems = Array.isArray(dto.items) ? dto.items : [];
     const normalizeItemId = (raw?: string) => (raw ? String(raw).replace(/^(?:cart_)+/, '') : '');
@@ -294,31 +297,52 @@ export class OrdersService {
       );
     }
 
-    // 5. Server-verified Distance, Category Limit, Free Delivery & Commission Breakdown
+    // 5. Server-verified Road Distance, Category Limit, Free Delivery & Commission Breakdown
     const cfg = await this.settingsService.getConfig();
     const businessCategory = (restaurant as any).businessCategory || 'FOOD';
-    const distanceKm =
-      typeof dto.distanceKm === 'number' && dto.distanceKm >= 0
-        ? Number(dto.distanceKm)
-        : this.settingsService.calculateDistanceKm(
-            restaurant.latitude,
-            restaurant.longitude,
-            address.latitude,
-            address.longitude,
-          );
+    const customRadiusKm = (restaurant as any).customRadiusKm ?? null;
+    let distanceKm: number;
+    if (typeof dto.distanceKm === 'number' && dto.distanceKm >= 0) {
+      distanceKm = Number(dto.distanceKm);
+    } else {
+      const route = await this.mapsService.getRoute(
+        restaurant.latitude,
+        restaurant.longitude,
+        address.latitude,
+        address.longitude,
+      );
+      distanceKm = route.distanceKm;
+    }
     const deliveryQuote = this.settingsService.evaluateFreeDelivery(
       cfg,
       businessCategory as any,
       distanceKm,
       subtotalPaise,
+      customRadiusKm,
     );
     if (!deliveryQuote.allowed) {
       throw new BadRequestException(deliveryQuote.message);
     }
 
-    const deliveryFeePaise = deliveryQuote.deliveryFeePaise;
-    const serviceFeePaise = restaurant.packagingFeePaise;
-    const taxPaise = Math.round(subtotalPaise * 0.05); // 5% GST
+    const priorOrdersCount = await this.prisma.order
+      .count({
+        where: {
+          userId: customerId,
+          orderStatus: { notIn: [OrderStatus.CANCELLED, OrderStatus.REJECTED] },
+        },
+      })
+      .catch(() => 0);
+
+    const deliveryFeePaise =
+      priorOrdersCount === 0
+        ? 0
+        : typeof (dto as any).deliveryFee === 'number'
+        ? Math.max(0, Math.round((dto as any).deliveryFee * 100))
+        : typeof dto.deliveryFeePaise === 'number'
+        ? Math.max(0, Number(dto.deliveryFeePaise))
+        : Math.max(2000, Math.round(distanceKm * 600));
+    const serviceFeePaise = 0;
+    const taxPaise = 0;
 
     // Validate and apply coupon discount if provided
     let discountPaise = 0;
@@ -465,8 +489,15 @@ export class OrdersService {
       totalAmountPaise: finalTotalPaise,
       placedAt: newOrder.createdAt.toISOString(),
     };
-    this.wsGateway.broadcastToRoom(`restaurant:${dto.restaurantId}`, WsOrderEvent.ORDER_PLACED, placedPayload).catch(() => {});
-    this.wsGateway.broadcastToRoom(`customer:${customerId}`, WsOrderEvent.ORDER_PLACED, placedPayload).catch(() => {});
+    this.wsGateway.broadcastToRoom(`restaurant:${restaurant.id}`, WsOrderEvent.ORDER_PLACED, placedPayload).catch(() => { });
+    if (dto.restaurantId && dto.restaurantId !== restaurant.id) {
+      this.wsGateway.broadcastToRoom(`restaurant:${dto.restaurantId}`, WsOrderEvent.ORDER_PLACED, placedPayload).catch(() => { });
+    }
+    this.wsGateway.broadcastToRoom(`customer:${customerId}`, WsOrderEvent.ORDER_PLACED, placedPayload).catch(() => { });
+    this.wsGateway.broadcastToRoom('couriers:all', 'delivery:offers_updated', {
+      orderId: newOrder.id,
+      status: OrderStatus.PENDING,
+    }).catch(() => { });
 
     // 9. Enqueue background verification task into BullMQ (non-blocking when Redis is offline)
     this.queuesService.addOrderJob('process-order-placement', {
@@ -475,7 +506,7 @@ export class OrdersService {
       customerId,
       restaurantId: dto.restaurantId,
       action: 'PAYMENT_CONFIRMED',
-    }).catch(() => {});
+    }).catch(() => { });
 
     // 10. Audit Log (non-blocking)
     this.auditService.log({
@@ -484,7 +515,7 @@ export class OrdersService {
       targetType: 'ORDER',
       targetId: newOrder.id,
       details: { orderNumber: newOrder.orderNumber, finalTotalPaise },
-    }).catch(() => {});
+    }).catch(() => { });
 
     return newOrder;
   }
@@ -533,7 +564,9 @@ export class OrdersService {
         take: 50,
       });
 
-      if (this.prisma.isDbAvailable) return orders;
+      if (this.prisma.isDbAvailable) {
+        return orders;
+      }
     } catch {
       // Fallback
     }
@@ -661,7 +694,7 @@ export class OrdersService {
     });
 
     if (dto.status === OrderStatus.DELIVERED && order.paymentStatus !== PaymentStatus.REFUNDED) {
-      await this.coinsService.creditOrderCoins(updated.userId, updated.id).catch(() => {});
+      await this.coinsService.creditOrderCoins(updated.userId, updated.id).catch(() => { });
     }
 
     // Real-time WebSocket emission (non-blocking when Redis is offline)
@@ -674,11 +707,15 @@ export class OrdersService {
       ...(dto.status === OrderStatus.REJECTED ? { rejectionReason } : {}),
       timestamp: new Date().toISOString(),
     };
-    this.wsGateway.broadcastToRoom(`order:${orderId}`, 'order:status_updated', statusPayload).catch(() => {});
-    this.wsGateway.broadcastToRoom(`customer:${order.userId}`, 'order:status_updated', statusPayload).catch(() => {});
-    this.wsGateway.broadcastToRoom(`restaurant:${order.restaurantId}`, 'order:status_updated', statusPayload).catch(() => {});
+    this.wsGateway.broadcastToRoom(`order:${orderId}`, 'order:status_updated', statusPayload).catch(() => { });
+    this.wsGateway.broadcastToRoom(`customer:${order.userId}`, 'order:status_updated', statusPayload).catch(() => { });
+    this.wsGateway.broadcastToRoom(`restaurant:${order.restaurantId}`, 'order:status_updated', statusPayload).catch(() => { });
     if (dto.status === OrderStatus.READY_FOR_PICKUP || dto.status === OrderStatus.CONFIRMED) {
-      this.wsGateway.broadcastToRoom('couriers:all', 'delivery:offers_updated', { orderId, status: dto.status }).catch(() => {});
+      this.wsGateway.broadcastToRoom('couriers:all', 'delivery:offers_updated', { orderId, status: dto.status }).catch(() => { });
+      this.dispatchOrderTiered(orderId).catch(() => { });
+    }
+    if (dto.status === OrderStatus.DELIVERED || dto.status === OrderStatus.CANCELLED) {
+      this.trackingGateway.stopTrackingForOrder(orderId, dto.status).catch(() => { });
     }
 
     await this.auditService.log({
@@ -690,5 +727,113 @@ export class OrdersService {
     });
 
     return updated;
+  }
+
+  /**
+   * Tiered Rider Dispatch via Redis GEOSEARCH:
+   * Wave 1: 0–3 km (first 20s) -> Wave 2: 3–7 km (next 20s) -> Wave 3: 7–effectiveRadiusKm (up to 20 km for Food, 6 km for Mart/Meat)
+   * Dispatches sequentially to nearest rider with a 30-second acceptance timeout per rider.
+   */
+  async dispatchOrderTiered(orderId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { restaurant: true, deliveryAssignment: true },
+    });
+    if (!order || !order.restaurant) {
+      throw new NotFoundException('Order or vendor not found');
+    }
+    if (order.deliveryAssignment?.driverId) {
+      return {
+        orderId,
+        status: 'ALREADY_ASSIGNED',
+        driverId: order.deliveryAssignment.driverId,
+      };
+    }
+
+    const cfg = await this.settingsService.getConfig();
+    const effectiveRadiusKm = this.settingsService.getMaxDistanceKm(
+      cfg,
+      order.restaurant.businessCategory,
+      (order.restaurant as any).customRadiusKm ?? null,
+    );
+
+    const allCandidates = await this.redisPubSubService.searchRidersGeo(
+      order.restaurant.latitude,
+      order.restaurant.longitude,
+      effectiveRadiusKm,
+    );
+
+    const wave1 = allCandidates.filter((r) => r.distanceKm <= 3);
+    const wave2 = effectiveRadiusKm > 3
+      ? allCandidates.filter((r) => r.distanceKm > 3 && r.distanceKm <= Math.min(7, effectiveRadiusKm))
+      : [];
+    const wave3 = effectiveRadiusKm > 7
+      ? allCandidates.filter((r) => r.distanceKm > 7 && r.distanceKm <= effectiveRadiusKm)
+      : [];
+
+    const orderedQueue = [
+      ...wave1.map((r) => ({ ...r, wave: 1, waveTimeoutMs: 20_000 })),
+      ...wave2.map((r) => ({ ...r, wave: 2, waveTimeoutMs: 20_000 })),
+      ...wave3.map((r) => ({ ...r, wave: 3, waveTimeoutMs: 30_000 })),
+    ];
+
+    const existingTimer = this.activeDispatchTimers.get(orderId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this.activeDispatchTimers.delete(orderId);
+    }
+
+    const dispatchAtIndex = async (idx: number) => {
+      if (idx >= orderedQueue.length) {
+        this.activeDispatchTimers.delete(orderId);
+        return;
+      }
+      const latestOrder = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: { orderStatus: true, deliveryAssignment: { select: { driverId: true } } },
+      }).catch(() => null);
+
+      if (!latestOrder || latestOrder.deliveryAssignment?.driverId || latestOrder.orderStatus === OrderStatus.CANCELLED || latestOrder.orderStatus === OrderStatus.DELIVERED) {
+        this.activeDispatchTimers.delete(orderId);
+        return;
+      }
+
+      const candidate = orderedQueue[idx];
+      const timeoutMs = 30_000; // 30-second acceptance timeout per rider
+      this.wsGateway
+        .broadcastToRoom(`courier:${candidate.riderId}`, 'courier:dispatch_offered', {
+          orderId,
+          orderNumber: order.orderNumber,
+          restaurantId: order.restaurantId,
+          wave: candidate.wave,
+          distanceKm: candidate.distanceKm,
+          expiresInSec: 30,
+        })
+        .catch(() => {});
+
+      const timer = setTimeout(() => {
+        dispatchAtIndex(idx + 1).catch(() => {});
+      }, timeoutMs);
+      this.activeDispatchTimers.set(orderId, timer);
+    };
+
+    if (orderedQueue.length > 0) {
+      await dispatchAtIndex(0);
+    }
+
+    return {
+      orderId,
+      orderNumber: order.orderNumber,
+      vertical: order.restaurant.businessCategory,
+      effectiveRadiusKm,
+      candidateCount: orderedQueue.length,
+      waves: {
+        wave1_0_to_3km: wave1.length,
+        wave2_3_to_7km: wave2.length,
+        wave3_above_7km: wave3.length,
+      },
+      dispatchedRiderId: orderedQueue[0]?.riderId ?? null,
+      perRiderTimeoutSec: 30,
+    };
   }
 }

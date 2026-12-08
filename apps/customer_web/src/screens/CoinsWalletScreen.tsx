@@ -2,9 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { coinService, coinsToRupees } from '../services/coinService';
 import { FeedoCoinWallet, FeedoCoinTransaction, CoinTransactionType } from '../types';
+import { FeedoCoinIcon } from '../components/common/FeedoCoinIcon';
 import {
   ArrowLeft,
-  Coins,
   Sparkles,
   TrendingUp,
   Gift,
@@ -133,7 +133,7 @@ export const CoinsWalletScreen: React.FC<CoinsWalletScreenProps> = ({ onBack, on
         <div className="relative z-10">
           <div className="flex items-center justify-between mb-4">
             <span className="text-[11px] font-bold text-feedo-gold uppercase tracking-wider px-3 py-1 rounded-full bg-feedo-gold/15 border border-feedo-gold/30 flex items-center gap-1.5">
-              <Coins className="w-3.5 h-3.5 fill-feedo-gold" />
+              <FeedoCoinIcon className="w-4 h-4" />
               Available Balance
             </span>
             <span className="text-xs text-gray-400 font-medium">Official Rate: 100c = ₹2</span>
@@ -196,44 +196,6 @@ export const CoinsWalletScreen: React.FC<CoinsWalletScreenProps> = ({ onBack, on
         </div>
       </div>
 
-      {/* Official Reward Earning Rules Card */}
-      <div className="bg-feedo-card border border-white/10 rounded-3xl p-5 mb-6">
-        <h3 className="text-xs font-bold text-gray-300 uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Info className="w-4 h-4 text-feedo-gold" />
-          How Feedo Coins Work
-        </h3>
-
-        <div className="space-y-2 text-xs">
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/5">
-            <div>
-              <p className="font-bold text-white">Eligible order below ₹499</p>
-              <p className="text-[11px] text-gray-400">Calculated on item subtotal</p>
-            </div>
-            <div className="text-right">
-              <span className="font-extrabold text-feedo-gold text-sm">+50 Coins</span>
-              <p className="text-[10px] text-emerald-400 font-medium">₹1.00 reward</p>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/5">
-            <div>
-              <p className="font-bold text-white">Eligible order ₹499 or above</p>
-              <p className="text-[11px] text-gray-400">e.g. ₹500, ₹999, ₹1,500 orders</p>
-            </div>
-            <div className="text-right">
-              <span className="font-extrabold text-feedo-gold text-sm">+100 Coins</span>
-              <p className="text-[10px] text-emerald-400 font-medium">₹2.00 reward</p>
-            </div>
-          </div>
-        </div>
-
-        <ul className="mt-3 space-y-1 text-[11px] text-gray-400 list-disc list-inside">
-          <li>Rewards credited automatically upon order delivery.</li>
-          <li>Coins never expire and carry forward indefinitely.</li>
-          <li>Excludes delivery charges, platform fees, and taxes from subtotal.</li>
-        </ul>
-      </div>
-
       {/* Transaction History Section */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
@@ -267,7 +229,7 @@ export const CoinsWalletScreen: React.FC<CoinsWalletScreenProps> = ({ onBack, on
         {/* Transactions List */}
         {filteredTransactions.length === 0 ? (
           <div className="bg-feedo-card border border-white/10 rounded-3xl p-8 text-center">
-            <Coins className="w-10 h-10 mx-auto mb-2 text-gray-500 opacity-60" />
+            <FeedoCoinIcon className="w-10 h-10 mx-auto mb-2 opacity-80" />
             <p className="text-xs font-bold text-gray-300">No transactions found</p>
             <p className="text-[11px] text-gray-500 mt-1">Complete an order to earn Feedo Coins!</p>
           </div>

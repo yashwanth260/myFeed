@@ -1,18 +1,29 @@
 import React, { useState } from 'react';
 import { useDelivery } from '../../context/DeliveryContext';
-import { Power, Loader2, Sparkles } from 'lucide-react';
+import { Power, Loader2 } from 'lucide-react';
 
-export const OnlineStatusCard: React.FC = () => {
-  const { isOnline, toggleOnline, triggerDemoOffer, activeOrders, activeOrder } = useDelivery();
+interface OnlineStatusCardProps {
+  onRequestGoOnline?: () => void;
+}
+
+export const OnlineStatusCard: React.FC<OnlineStatusCardProps> = ({ onRequestGoOnline }) => {
+  const { isOnline, goOffline, toggleOnline, bookedSlots } = useDelivery();
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
 
   const handleToggle = async () => {
     if (isUpdating) return;
+    if (!isOnline && onRequestGoOnline) {
+      onRequestGoOnline();
+      return;
+    }
     setIsUpdating(true);
     try {
-      // Simulate confirmed availability sync
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      toggleOnline();
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (isOnline) {
+        goOffline();
+      } else {
+        toggleOnline();
+      }
     } catch (err) {
       console.error('Failed to update availability status', err);
     } finally {
@@ -65,7 +76,7 @@ export const OnlineStatusCard: React.FC = () => {
               {isOnline ? 'ONLINE' : 'OFFLINE'}
             </span>
             <span className="text-[11px] font-medium text-slate-500 mt-0.5">
-              {isOnline ? 'Ready to receive orders' : 'Tap to start receiving orders'}
+              {isOnline ? 'Ready to receive orders' : 'Tap to book slot & go online'}
             </span>
           </div>
         </div>
@@ -85,6 +96,17 @@ export const OnlineStatusCard: React.FC = () => {
           </div>
         </div>
       </button>
+
+      {isOnline && bookedSlots.length > 0 && (
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+          <span>
+            Active Slots: {bookedSlots.length}/3
+          </span>
+          <span>
+            {bookedSlots.length >= 2 ? 'Up to ₹299 Incentive Active' : 'Book 2+ slots for Incentive'}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

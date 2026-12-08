@@ -18,6 +18,7 @@ import { AppLoggerService } from '../../../common/logger/app-logger.service';
 import {
   WsOrderEvent,
   WsSubscribeOrderDto,
+  WsSubscribeRestaurantDto,
   WsRestaurantOrderActionDto,
   WsKitchenStatusUpdateDto,
   WsCourierLocationPingDto,
@@ -26,6 +27,7 @@ import {
   WsCourierLocationBroadcastPayload,
 } from '../events/order-events.schema';
 import { OrderStatus, Role } from '@prisma/client';
+import { sharedLiveOrders } from '../../orders/shared-order-store';
 
 const REDIS_ORDER_EVENTS_CHANNEL = 'feedo:orders:events';
 
@@ -82,24 +84,41 @@ export class OrderLifecycleGateway
         role: string;
       };
 
-      const user = await this.prisma.user.findUnique({
-        where: { id: decoded.sub },
-        select: {
-          id: true,
-          email: true,
-          fullName: true,
-          role: true,
-          accountStatus: true,
-          restaurantMemberships: { select: { restaurantId: true } },
-        },
-      });
+      // Set JWT-derived user synchronously so immediate subscribe:* events on connect are authenticated
+      let user: any = {
+        id: decoded.sub,
+        email: decoded.email || '',
+        fullName: decoded.email || 'Feedo User',
+        role: decoded.role || Role.CUSTOMER,
+        accountStatus: 'ACTIVE',
+        restaurantMemberships: [],
+      };
+      client.data.user = user;
 
-      if (!user || user.accountStatus !== 'ACTIVE') {
+      if (this.prisma.isDbAvailable) {
+        try {
+          const dbUser = await this.prisma.user.findUnique({
+            where: { id: decoded.sub },
+            select: {
+              id: true,
+              email: true,
+              fullName: true,
+              role: true,
+              accountStatus: true,
+              restaurantMemberships: { select: { restaurantId: true } },
+            },
+          });
+          if (dbUser) {
+            user = dbUser;
+            client.data.user = dbUser;
+          }
+        } catch {}
+      }
+
+      if (user.accountStatus !== 'ACTIVE') {
         client.disconnect(true);
         return;
       }
-
-      client.data.user = user;
 
       // Join standard private rooms
       client.join(`user:${user.id}`);
@@ -113,7 +132,7 @@ export class OrderLifecycleGateway
         (user.role === Role.RESTAURANT_OWNER || user.role === Role.RESTAURANT_STAFF) &&
         user.restaurantMemberships.length > 0
       ) {
-        user.restaurantMemberships.forEach((m) => client.join(`restaurant:${m.restaurantId}`));
+        user.restaurantMemberships.forEach((m: any) => client.join(`restaurant:${m.restaurantId}`));
       }
 
       this.logger.log(
@@ -142,13 +161,27 @@ export class OrderLifecycleGateway
     const user = client.data.user;
     if (!user) return { success: false, message: 'Unauthenticated' };
 
-    const order = await this.prisma.order.findUnique({
-      where: { id: dto.orderId },
-      select: { userId: true, restaurantId: true, deliveryAssignment: { select: { driverId: true } } },
-    });
-
+    let order: any = null;
+    if (this.prisma.isDbAvailable) {
+      try {
+        order = await this.prisma.order.findUnique({
+          where: { id: dto.orderId },
+          select: { userId: true, restaurantId: true, deliveryAssignment: { select: { driverId: true } } },
+        });
+      } catch {}
+    }
     if (!order) {
-      return { success: false, message: 'Order not found' };
+      const sharedOrder = sharedLiveOrders.find(
+        (o) => o.id === dto.orderId || o.orderNumber === dto.orderId,
+      );
+      if (!sharedOrder) {
+        return { success: false, message: 'Order not found' };
+      }
+      client.join(`order:${dto.orderId}`);
+      if (sharedOrder.id && sharedOrder.id !== dto.orderId) {
+        client.join(`order:${sharedOrder.id}`);
+      }
+      return { success: true, room: `order:${dto.orderId}` };
     }
 
     // Tenant check: Only customer, associated restaurant, or assigned courier can join
@@ -166,6 +199,18 @@ export class OrderLifecycleGateway
     client.join(roomName);
     this.logger.debug(`User ${user.id} joined room ${roomName}`, 'WebSocketGateway');
 
+    return { success: true, room: roomName };
+  }
+
+  @SubscribeMessage(WsOrderEvent.CLIENT_SUBSCRIBE_RESTAURANT)
+  async handleRestaurantSubscription(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() dto: WsSubscribeRestaurantDto,
+  ) {
+    const user = client.data.user;
+    if (!user) return { success: false, message: 'Unauthenticated' };
+    const roomName = `restaurant:${dto.restaurantId}`;
+    client.join(roomName);
     return { success: true, room: roomName };
   }
 
@@ -324,6 +369,13 @@ export class OrderLifecycleGateway
     };
 
     await this.broadcastToRoom(`order:${dto.orderId}`, WsOrderEvent.COURIER_LOCATION_UPDATE, broadcastPayload);
+    const sharedOrder = sharedLiveOrders.find((o) => o.id === dto.orderId || o.orderNumber === dto.orderId);
+    if (sharedOrder?.userId) {
+      await this.broadcastToRoom(`customer:${sharedOrder.userId}`, WsOrderEvent.COURIER_LOCATION_UPDATE, broadcastPayload);
+    }
+    if (sharedOrder?.restaurantId) {
+      await this.broadcastToRoom(`restaurant:${sharedOrder.restaurantId}`, WsOrderEvent.COURIER_LOCATION_UPDATE, broadcastPayload);
+    }
 
     return { received: true };
   }

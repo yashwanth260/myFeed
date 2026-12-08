@@ -295,4 +295,30 @@ export class MapsService {
       verifiedPins: this.verifiedPins.size,
     };
   }
+
+  async getIpLocationFallback() {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 2500);
+      const r = await fetch('https://ipwho.is/', { signal: controller.signal });
+      clearTimeout(t);
+      if (r.ok) {
+        const j: any = await r.json();
+        if (j?.success && typeof j.latitude === 'number' && typeof j.longitude === 'number') {
+          return {
+            latitude: Number(j.latitude.toFixed(6)),
+            longitude: Number(j.longitude.toFixed(6)),
+            city: j.city || 'Bengaluru',
+            source: 'ip-server',
+          };
+        }
+      }
+    } catch {}
+    return {
+      latitude: SERVICE_BOUNDS.centerLat,
+      longitude: SERVICE_BOUNDS.centerLng,
+      city: 'Devanahalli',
+      source: 'service-center-fallback',
+    };
+  }
 }

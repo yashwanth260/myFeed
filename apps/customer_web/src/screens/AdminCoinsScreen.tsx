@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { coinService, coinsToRupees } from '../services/coinService';
 import { FeedoCoinWallet, FeedoCoinTransaction, FeedoCoinConfig } from '../types';
+import { FeedoCoinIcon } from '../components/common/FeedoCoinIcon';
 import {
   ArrowLeft,
-  Coins,
   ShieldCheck,
   UserCheck,
   Search,
@@ -206,7 +206,7 @@ export const AdminCoinsScreen: React.FC<AdminCoinsScreenProps> = ({ onBack }) =>
       {activeTab === 'CREDIT' && (
         <div className="bg-feedo-card border border-feedo-gold/30 rounded-3xl p-6 shadow-gold-sm">
           <div className="flex items-center gap-2 mb-4 pb-3 border-b border-white/10">
-            <Coins className="w-5 h-5 text-feedo-gold" />
+            <FeedoCoinIcon className="w-6 h-6" />
             <div>
               <h2 className="text-sm font-black text-white">Manually Credit Feedo Coins</h2>
               <p className="text-[11px] text-gray-400">Award bonus coins with full administrative audit tracking</p>

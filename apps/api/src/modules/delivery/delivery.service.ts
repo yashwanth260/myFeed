@@ -3,10 +3,14 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisPubSubService } from '../redis-pubsub/redis-pubsub.service';
 import { OrderLifecycleGateway } from '../websockets/gateways/order-lifecycle.gateway';
+import { TrackingGateway } from '../websockets/gateways/tracking.gateway';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { CoinsService } from '../coins/coins.service';
@@ -20,12 +24,37 @@ import { WsOrderEvent } from '../websockets/events/order-events.schema';
 import { sharedLiveOrders } from '../orders/shared-order-store';
 import { sharedDeliveryPartners, SharedDeliveryPartner, upsertSharedUser, recordSharedActivity, saveLocalDb } from '../admin/shared-platform-store';
 
+const DELIVERY_DATA_FILE = path.resolve(process.cwd(), 'apps/api/data/delivery.json');
+
 @Injectable()
 export class DeliveryService {
+  private loadOfflineDeliveryData(): { slots: any[]; earnings: any[]; incentives: any[] } {
+    try {
+      if (fs.existsSync(DELIVERY_DATA_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(DELIVERY_DATA_FILE, 'utf-8'));
+        return {
+          slots: Array.isArray(parsed?.slots) ? parsed.slots : [],
+          earnings: Array.isArray(parsed?.earnings) ? parsed.earnings : [],
+          incentives: Array.isArray(parsed?.incentives) ? parsed.incentives : [],
+        };
+      }
+    } catch {}
+    return { slots: [], earnings: [], incentives: [] };
+  }
+
+  private saveOfflineDeliveryData(data: { slots: any[]; earnings: any[]; incentives: any[] }) {
+    try {
+      const dir = path.dirname(DELIVERY_DATA_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(DELIVERY_DATA_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    } catch {}
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly redisPubSub: RedisPubSubService,
     private readonly wsGateway: OrderLifecycleGateway,
+    private readonly trackingGateway: TrackingGateway,
     private readonly auditService: AuditService,
     private readonly settingsService: SettingsService,
     private readonly coinsService: CoinsService,
@@ -152,16 +181,21 @@ export class DeliveryService {
   }
 
   async getPartnerStatus(idOrAppId: string) {
+    const cleanDigits = String(idOrAppId || '').replace(/\D/g, '');
+    const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : '';
+
     if (this.prisma.isDbAvailable) {
       try {
+        const orClauses: any[] = [
+          { id: idOrAppId },
+          { applicationId: idOrAppId },
+          { phone: idOrAppId },
+        ];
+        if (last10) {
+          orClauses.push({ phone: { endsWith: last10 } });
+        }
         const dbMatch = await this.prisma.deliveryPartner.findFirst({
-          where: {
-            OR: [
-              { id: idOrAppId },
-              { applicationId: idOrAppId },
-              { phone: idOrAppId },
-            ],
-          },
+          where: { OR: orClauses },
         });
         if (dbMatch) {
           return {
@@ -177,9 +211,15 @@ export class DeliveryService {
       }
     }
 
-    const match = sharedDeliveryPartners.find(
-      (p) => p.id === idOrAppId || p.applicationId === idOrAppId || p.phone === idOrAppId,
-    );
+    const match = sharedDeliveryPartners.find((p) => {
+      if (p.id === idOrAppId || p.applicationId === idOrAppId || p.phone === idOrAppId) {
+        return true;
+      }
+      if (last10) {
+        return String(p.phone || '').replace(/\D/g, '').endsWith(last10);
+      }
+      return false;
+    });
     if (!match) {
       return null;
     }
@@ -192,8 +232,64 @@ export class DeliveryService {
     };
   }
 
-  async setDutyStatus(dto: SetDutyStatusDto, authUserId?: string) {
-    const driverId = authUserId || dto.driverId || 'usr-delivery-01';
+  private async isPartnerApproved(driverId: string, authUserId?: string, authUserPhone?: string): Promise<{ approved: boolean; status?: string }> {
+    const lookupKeys = new Set<string>();
+    if (driverId) lookupKeys.add(driverId);
+    if (authUserId) lookupKeys.add(authUserId);
+    if (authUserPhone) lookupKeys.add(authUserPhone);
+
+    if (this.prisma.isDbAvailable) {
+      for (const uid of [authUserId, driverId].filter(Boolean) as string[]) {
+        try {
+          const user = await this.prisma.user.findUnique({
+            where: { id: uid },
+            select: { phone: true },
+          });
+          if (user?.phone) {
+            lookupKeys.add(user.phone);
+          }
+        } catch {
+          // Ignore user lookup failure
+        }
+      }
+    }
+
+    for (const key of lookupKeys) {
+      const statusRecord = await this.getPartnerStatus(key);
+      if (statusRecord) {
+        return {
+          approved: statusRecord.status === 'APPROVED',
+          status: statusRecord.status,
+        };
+      }
+    }
+
+    // Legacy seeded demo drivers without a separate DeliveryPartner onboarding record
+    if (driverId === 'usr-delivery-01' || driverId === 'FD10245') {
+      return { approved: true, status: 'APPROVED' };
+    }
+
+    return { approved: false, status: 'PENDING_REVIEW' };
+  }
+
+  private async assertPartnerApproved(driverId: string, authUserId?: string, authUserPhone?: string): Promise<void> {
+    const check = await this.isPartnerApproved(driverId, authUserId, authUserPhone);
+    if (!check.approved) {
+      const reason =
+        check.status === 'REJECTED'
+          ? 'Your delivery partner application was rejected by admin.'
+          : check.status === 'SUSPENDED'
+            ? 'Your delivery partner account is suspended by admin.'
+            : 'Your delivery partner account is pending admin approval.';
+      throw new ForbiddenException(reason);
+    }
+  }
+
+  async setDutyStatus(dto: SetDutyStatusDto, authUserId?: string, authUserPhone?: string) {
+    const driverId = dto.driverId || authUserId || 'usr-delivery-01';
+    if (dto.isOnline) {
+      await this.assertPartnerApproved(driverId, authUserId, authUserPhone);
+    }
     const partner = sharedDeliveryPartners.find((p) => p.id === driverId);
     if (partner) {
       partner.isOnline = dto.isOnline;
@@ -226,18 +322,30 @@ export class DeliveryService {
     return { success: true, driverId, isOnline: dto.isOnline };
   }
 
-  async fetchAvailableOffers(driverId: string = 'usr-delivery-01') {
+  async fetchAvailableOffers(driverId: string = 'usr-delivery-01', authUserId?: string, authUserPhone?: string) {
+    const approval = await this.isPartnerApproved(driverId, authUserId, authUserPhone);
+    if (!approval.approved) {
+      return [];
+    }
+
     if (!this.prisma.isDbAvailable) {
       return this.getMockOffers();
     }
 
     try {
-      // Notify riders only after the restaurant has accepted and finished preparing (READY_FOR_PICKUP)
+      // Notify online riders immediately when an order is placed or being prepared/ready
       // Exclude stale/abandoned orders older than 2 hours so old test orders don't pop up on login
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
       const orders = await this.prisma.order.findMany({
         where: {
-          orderStatus: OrderStatus.READY_FOR_PICKUP,
+          orderStatus: {
+            in: [
+              OrderStatus.PENDING,
+              OrderStatus.CONFIRMED,
+              OrderStatus.PREPARING,
+              OrderStatus.READY_FOR_PICKUP,
+            ],
+          },
           deliveryAssignment: { is: null },
           updatedAt: { gte: twoHoursAgo },
         },
@@ -257,9 +365,10 @@ export class DeliveryService {
         take: 20,
       });
 
+      const sharedOffers = this.getMockOffers();
       if (orders && orders.length > 0) {
         const cfg = await this.settingsService.getConfig();
-        return orders.map((order) => {
+        const dbOffers = orders.map((order) => {
           const addr = order.addressSnapshot as any;
           const distKm =
             order.distanceKm && order.distanceKm > 0
@@ -306,8 +415,10 @@ export class DeliveryService {
             placedAt: order.createdAt,
           };
         });
+        const seen = new Set(dbOffers.map((o) => o.orderId));
+        return [...dbOffers, ...sharedOffers.filter((o) => !seen.has(o.orderId))];
       }
-      return [];
+      return sharedOffers;
     } catch {
       // Offline / dev fallback when DB container is booting
     }
@@ -318,7 +429,12 @@ export class DeliveryService {
   private getMockOffers() {
     const eligible = sharedLiveOrders.filter(
       (o) =>
-        o.orderStatus === OrderStatus.READY_FOR_PICKUP &&
+        ([
+          OrderStatus.PENDING,
+          OrderStatus.CONFIRMED,
+          OrderStatus.PREPARING,
+          OrderStatus.READY_FOR_PICKUP,
+        ] as OrderStatus[]).includes(o.orderStatus) &&
         !o.deliveryAssignment?.driverId,
     );
 
@@ -361,10 +477,14 @@ export class DeliveryService {
     return [];
   }
 
-  async acceptOffer(orderId: string, driverId: string = 'usr-delivery-01') {
+  async acceptOffer(orderId: string, driverId: string = 'usr-delivery-01', authUserId?: string, authUserPhone?: string) {
+    await this.assertPartnerApproved(driverId, authUserId, authUserPhone);
     const sharedMatch = sharedLiveOrders.find((o) => o.id === orderId || o.orderNumber === orderId);
     if (!this.prisma.isDbAvailable || sharedMatch) {
       if (sharedMatch) {
+        if (sharedMatch.deliveryAssignment?.driverId && sharedMatch.deliveryAssignment.driverId !== driverId) {
+          throw new ConflictException('This order has already been accepted by another courier');
+        }
         const partner = sharedDeliveryPartners.find((p) => p.id === driverId || p.applicationId === driverId);
         sharedMatch.deliveryAssignment = {
           driverId,
@@ -379,17 +499,26 @@ export class DeliveryService {
       }
 
       const mockAssignmentId = `asgn-${Date.now()}`;
-      await this.wsGateway.broadcastToRoom(`order:${orderId}`, WsOrderEvent.COURIER_ASSIGNED, {
+      const assignedPayload = {
         orderId,
         courierId: driverId,
         courierName: sharedMatch?.deliveryAssignment?.driverName || 'Arun Kumar (Express Rider)',
         courierPhone: sharedMatch?.deliveryAssignment?.driverPhone || '+91 98765 88991',
+        vehiclePlate: sharedMatch?.deliveryAssignment?.vehiclePlate || 'KA 05 AB 1234',
         payoutAmountPaise: 6500,
         assignedAt: new Date().toISOString(),
-      });
+      };
+      await this.wsGateway.broadcastToRoom(`order:${orderId}`, WsOrderEvent.COURIER_ASSIGNED, assignedPayload);
+      if (sharedMatch?.restaurantId) {
+        await this.wsGateway.broadcastToRoom(`restaurant:${sharedMatch.restaurantId}`, WsOrderEvent.COURIER_ASSIGNED, assignedPayload);
+      }
       return { success: true, assignmentId: mockAssignmentId, orderId };
     }
     // 1. Concurrency-Safe Atomic Offer Acceptance using Prisma Transaction
+    const cfg = await this.settingsService.getConfig();
+    const phoneDigits = String(authUserPhone || '').replace(/\D/g, '');
+    const last10 = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : '';
+
     const assignment = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({
         where: { id: orderId },
@@ -404,14 +533,14 @@ export class DeliveryService {
         throw new ConflictException('This order has already been accepted by another courier');
       }
 
-      // Ensure driver user exists or fallback to system driver
-      let driverUser = await tx.user.findUnique({ where: { id: driverId } });
-      if (!driverUser) {
-        driverUser = await tx.user.findFirst({ where: { role: Role.DELIVERY_PARTNER } });
-      }
+      // Ensure driver user exists (check authUserId, driverId, phone, or fallback to system driver)
+      let driverUser =
+        (authUserId ? await tx.user.findUnique({ where: { id: authUserId } }) : null) ||
+        (driverId ? await tx.user.findUnique({ where: { id: driverId } }) : null) ||
+        (last10 ? await tx.user.findFirst({ where: { phone: { endsWith: last10 } } }) : null) ||
+        (await tx.user.findFirst({ where: { role: Role.DELIVERY_PARTNER } }));
 
       const activeDriverId = driverUser?.id || order.userId;
-      const cfg = await this.settingsService.getConfig();
       const addr = order.addressSnapshot as any;
       const rest = await tx.restaurant.findUnique({ where: { id: order.restaurantId } });
       const distKm =
@@ -449,7 +578,7 @@ export class DeliveryService {
       });
 
       return createdAssignment;
-    });
+    }, { timeout: 20000, maxWait: 10000 });
 
     // 2. Broadcast courier assigned event to Customer & Restaurant room
     await this.wsGateway.broadcastToRoom(`order:${orderId}`, WsOrderEvent.COURIER_ASSIGNED, {
@@ -481,11 +610,43 @@ export class DeliveryService {
     const sharedMatch = sharedLiveOrders.find((o) => o.id === orderId || o.orderNumber === orderId);
     if (!this.prisma.isDbAvailable || sharedMatch) {
       if (sharedMatch) {
-        if (step === 'PICKUP') sharedMatch.orderStatus = OrderStatus.PICKED_UP;
-        else if (step === 'START_DELIVERY') sharedMatch.orderStatus = OrderStatus.OUT_FOR_DELIVERY;
-        else if (step === 'COMPLETE_DELIVERY') {
+        if (step === 'PICKUP') {
+          const expectedPickup = (sharedMatch as any).pickupCode;
+          if (verificationCode && expectedPickup && expectedPickup !== '0000' && verificationCode.trim() !== expectedPickup) {
+            throw new BadRequestException('Invalid pickup code. Please verify with the restaurant.');
+          }
+          sharedMatch.orderStatus = OrderStatus.PICKED_UP;
+        } else if (step === 'START_DELIVERY') {
+          sharedMatch.orderStatus = OrderStatus.OUT_FOR_DELIVERY;
+        } else if (step === 'COMPLETE_DELIVERY') {
+          const expectedOtp = (sharedMatch as any).deliveryOtp;
+          if (verificationCode && expectedOtp && expectedOtp !== '0000' && verificationCode.trim() !== expectedOtp) {
+            throw new BadRequestException('Invalid delivery OTP. Please ask the customer for the 4-digit OTP.');
+          }
           sharedMatch.orderStatus = OrderStatus.DELIVERED;
           sharedMatch.paymentStatus = PaymentStatus.COMPLETED;
+
+          // Record offline earning & credit coins
+          const store = this.loadOfflineDeliveryData();
+          if (!store.earnings.some((e) => e.orderId === sharedMatch.id)) {
+            const cfg = await this.settingsService.getConfig();
+            const payoutPaise = this.settingsService.calculateDriverPayoutPaise(cfg, 3.5);
+            store.earnings.unshift({
+              id: `earn-${Date.now()}`,
+              driverId,
+              orderId: sharedMatch.id,
+              tripDistanceKm: 3.5,
+              amountPaise: payoutPaise,
+              tipPaise: 0,
+              incentivePaise: 0,
+              status: 'CREDITED',
+              createdAt: new Date().toISOString(),
+            });
+            this.saveOfflineDeliveryData(store);
+          }
+          if (sharedMatch.userId) {
+            await this.coinsService.creditOrderCoins(sharedMatch.userId, sharedMatch.id).catch(() => {});
+          }
         }
         sharedMatch.updatedAt = new Date();
         saveLocalDb();
@@ -498,11 +659,16 @@ export class DeliveryService {
             ? WsOrderEvent.ORDER_DELIVERED
             : WsOrderEvent.COURIER_ASSIGNED;
 
-      await this.wsGateway.broadcastToRoom(`order:${orderId}`, eventName, {
+      const stepPayload = {
         orderId,
         step,
+        orderStatus: sharedMatch?.orderStatus,
         updatedAt: new Date().toISOString(),
-      });
+      };
+      await this.wsGateway.broadcastToRoom(`order:${orderId}`, eventName, stepPayload);
+      if (sharedMatch?.restaurantId) {
+        await this.wsGateway.broadcastToRoom(`restaurant:${sharedMatch.restaurantId}`, eventName, stepPayload);
+      }
       return { success: true, orderId, step };
     }
 
@@ -616,6 +782,7 @@ export class DeliveryService {
       await this.wsGateway.broadcastToRoom(`order:${orderId}`, WsOrderEvent.ORDER_DELIVERED, payload);
       await this.wsGateway.broadcastToRoom(`customer:${updated.userId}`, WsOrderEvent.ORDER_DELIVERED, payload);
       await this.wsGateway.broadcastToRoom(`restaurant:${updated.restaurantId}`, 'order:status_updated', { orderId, newStatus: updated.newOrderStatus });
+      await this.trackingGateway.stopTrackingForOrder(orderId, OrderStatus.DELIVERED).catch(() => {});
     } else {
       const payload = {
         orderId,
@@ -641,12 +808,13 @@ export class DeliveryService {
   async recordLocation(dto: RecordLocationDto, authUserId?: string) {
     const driverId = authUserId || dto.driverId || 'usr-delivery-01';
 
-    // 1. Ephemeral Cache in Redis (60s TTL)
+    // 1. Ephemeral Cache + Redis GEO (GEOADD) for nearby rider dispatch
     await this.redisPubSub.setCourierPresence(driverId, {
       lat: dto.coords.lat,
       lng: dto.coords.lng,
       bearing: dto.coords.heading,
     });
+    await this.redisPubSub.addRiderGeo(driverId, dto.coords.lat, dto.coords.lng);
 
     // 2. Real-time broadcast to active order room & customer's private room
     if (dto.orderId) {
@@ -700,6 +868,24 @@ export class DeliveryService {
     const cfg = await this.settingsService.getConfig();
     const defs = Array.isArray(cfg.slotDefinitions) ? (cfg.slotDefinitions as any[]) : [];
 
+    if (!this.prisma.isDbAvailable) {
+      const store = this.loadOfflineDeliveryData();
+      const allBookingsForDate = store.slots.filter((b) => b.bookingDate === bookingDate && b.status !== 'CANCELLED');
+      const myBookings = store.slots.filter((b) => b.partnerId === partnerId).slice(0, 30);
+      const slots = defs.map((d) => {
+        const bookedCount = allBookingsForDate.filter((b) => b.slotCode === d.code).length;
+        const myBooking = allBookingsForDate.find((b) => b.partnerId === partnerId && b.slotCode === d.code) || null;
+        return {
+          ...d,
+          bookingDate,
+          bookedCount,
+          remainingCapacity: Math.max(0, Number(d.maxCapacity || 50) - bookedCount),
+          myBooking,
+        };
+      });
+      return { bookingDate, slots, myBookings };
+    }
+
     const allBookingsForDate = await this.prisma.deliverySlotBooking.findMany({
       where: { bookingDate, status: { not: 'CANCELLED' } },
     });
@@ -733,6 +919,39 @@ export class DeliveryService {
       throw new BadRequestException(`Slot ${slotCode} is unavailable or disabled by admin.`);
     }
 
+    if (!this.prisma.isDbAvailable) {
+      const store = this.loadOfflineDeliveryData();
+      const existingOffline = store.slots.find(
+        (b) => b.partnerId === partnerId && b.bookingDate === bookingDate && b.slotCode === slotCode,
+      );
+      if (existingOffline && existingOffline.status !== 'CANCELLED') {
+        throw new ConflictException(`Slot ${slotCode} is already booked for ${bookingDate}.`);
+      }
+      const currentCount = store.slots.filter(
+        (b) => b.bookingDate === bookingDate && b.slotCode === slotCode && b.status !== 'CANCELLED',
+      ).length;
+      if (currentCount >= Number(slotDef.maxCapacity || 50)) {
+        throw new BadRequestException(`Slot ${slotCode} has reached maximum capacity.`);
+      }
+      if (existingOffline) {
+        existingOffline.status = 'BOOKED';
+        this.saveOfflineDeliveryData(store);
+        return existingOffline;
+      }
+      const created = {
+        id: `slot-${Date.now()}`,
+        partnerId,
+        bookingDate,
+        slotCode,
+        status: 'BOOKED',
+        ordersCompleted: 0,
+        createdAt: new Date().toISOString(),
+      };
+      store.slots.unshift(created);
+      this.saveOfflineDeliveryData(store);
+      return created;
+    }
+
     const existing = await this.prisma.deliverySlotBooking.findUnique({
       where: { partnerId_bookingDate_slotCode: { partnerId, bookingDate, slotCode } },
     });
@@ -759,6 +978,19 @@ export class DeliveryService {
   }
 
   async cancelSlot(partnerId: string, bookingId: string) {
+    if (!this.prisma.isDbAvailable) {
+      const store = this.loadOfflineDeliveryData();
+      const booking = store.slots.find((b) => b.id === bookingId);
+      if (!booking || booking.partnerId !== partnerId) {
+        throw new NotFoundException('Slot booking not found');
+      }
+      if (booking.status === 'COMPLETED') {
+        throw new BadRequestException('Completed slots cannot be cancelled.');
+      }
+      booking.status = 'CANCELLED';
+      this.saveOfflineDeliveryData(store);
+      return booking;
+    }
     const booking = await this.prisma.deliverySlotBooking.findUnique({ where: { id: bookingId } });
     if (!booking || booking.partnerId !== partnerId) {
       throw new NotFoundException('Slot booking not found');
@@ -773,6 +1005,17 @@ export class DeliveryService {
   }
 
   async completeSlot(partnerId: string, bookingId: string) {
+    if (!this.prisma.isDbAvailable) {
+      const store = this.loadOfflineDeliveryData();
+      const booking = store.slots.find((b) => b.id === bookingId);
+      if (!booking || booking.partnerId !== partnerId) {
+        throw new NotFoundException('Slot booking not found');
+      }
+      booking.status = 'COMPLETED';
+      this.saveOfflineDeliveryData(store);
+      await this.evaluateAndCreditDailyIncentive(partnerId, booking.bookingDate).catch(() => {});
+      return booking;
+    }
     const booking = await this.prisma.deliverySlotBooking.findUnique({ where: { id: bookingId } });
     if (!booking || booking.partnerId !== partnerId) {
       throw new NotFoundException('Slot booking not found');
@@ -802,6 +1045,42 @@ export class DeliveryService {
   async evaluateAndCreditDailyIncentive(partnerId: string, incentiveDate: string, latestOrderPaise: number = 0) {
     const cfg = await this.settingsService.getConfig();
     if (!cfg.incentivesEnabled) return null;
+
+    if (!this.prisma.isDbAvailable) {
+      const store = this.loadOfflineDeliveryData();
+      const existing = store.incentives.find((i) => i.partnerId === partnerId && i.incentiveDate === incentiveDate);
+      if (existing) return existing;
+      const completedSlots = store.slots.filter(
+        (b) => b.partnerId === partnerId && b.bookingDate === incentiveDate && b.status === 'COMPLETED',
+      );
+      const minSlots = Number(cfg.minCompletedSlotsForIncentive ?? 2);
+      if (completedSlots.length < minSlots) return null;
+      const tiers = Array.isArray(cfg.incentiveTiers) ? (cfg.incentiveTiers as any[]) : [];
+      const ordersCompleted = completedSlots.reduce((sum, s) => sum + Number(s.ordersCompleted || 0), 0);
+      const totalValueInr = latestOrderPaise / 100;
+      const sortedTiers = tiers.slice().sort((a, b) => Number(b.thresholdValueInr || 0) - Number(a.thresholdValueInr || 0));
+      const matched = sortedTiers.find((t) =>
+        t.metricType === 'ORDER_COUNT'
+          ? ordersCompleted >= Number(t.thresholdValueInr || 0)
+          : totalValueInr >= Number(t.thresholdValueInr || 0),
+      );
+      if (!matched) return null;
+      const incentivePaise = Math.round(Number(matched.incentiveInr || 0) * 100);
+      if (incentivePaise <= 0) return null;
+      const record = {
+        id: `inc-${Date.now()}`,
+        partnerId,
+        incentiveDate,
+        slotsCompleted: completedSlots.length,
+        ordersCompleted,
+        totalOrderValuePaise: latestOrderPaise,
+        incentivePaise,
+        status: 'CREDITED',
+      };
+      store.incentives.unshift(record);
+      this.saveOfflineDeliveryData(store);
+      return record;
+    }
 
     const existing = await this.prisma.deliveryIncentiveRecord.findUnique({
       where: { partnerId_incentiveDate: { partnerId, incentiveDate } },
@@ -848,6 +1127,56 @@ export class DeliveryService {
   async getPartnerEarningsAndIncentives(partnerId: string, date?: string) {
     const targetDate = this.getTodayStr(date);
     const cfg = await this.settingsService.getConfig();
+
+    if (!this.prisma.isDbAvailable) {
+      const store = this.loadOfflineDeliveryData();
+      const earnings = store.earnings.filter((e) => e.driverId === partnerId).slice(0, 100);
+      const totalEarningsPaise = earnings.reduce(
+        (s, e) => s + Number(e.amountPaise || 0) + Number(e.tipPaise || 0) + Number(e.incentivePaise || 0),
+        0,
+      );
+      const todaySlots = store.slots.filter(
+        (b) => b.partnerId === partnerId && b.bookingDate === targetDate && b.status !== 'CANCELLED',
+      );
+      const completedSlots = todaySlots.filter((s) => s.status === 'COMPLETED').length;
+      const requiredSlots = Number(cfg.minCompletedSlotsForIncentive ?? 2);
+      const ordersCompletedToday = todaySlots.reduce((s, b) => s + Number(b.ordersCompleted || 0), 0);
+      const incentiveHistory = store.incentives.filter((i) => i.partnerId === partnerId).slice(0, 30);
+      const todayIncentive = incentiveHistory.find((i) => i.incentiveDate === targetDate) || null;
+      return {
+        partnerId,
+        date: targetDate,
+        totalEarningsPaise,
+        totalEarningsInr: Number((totalEarningsPaise / 100).toFixed(2)),
+        earningsHistory: earnings.map((e) => ({
+          id: e.id,
+          date: e.createdAt,
+          orderId: e.orderId,
+          distanceKm: e.tripDistanceKm,
+          amountPaise: e.amountPaise,
+          amountInr: Number((e.amountPaise / 100).toFixed(2)),
+          incentivePaise: e.incentivePaise,
+          tipPaise: e.tipPaise,
+          status: e.status,
+        })),
+        incentives: {
+          enabled: Boolean(cfg.incentivesEnabled),
+          requiredSlots,
+          completedSlots,
+          remainingSlots: Math.max(0, requiredSlots - completedSlots),
+          ordersCompletedToday,
+          tiers: cfg.incentiveTiers,
+          todayIncentive,
+          incentiveHistory,
+          message:
+            completedSlots >= requiredSlots
+              ? todayIncentive
+                ? `Incentive unlocked: ₹${(todayIncentive.incentivePaise / 100).toFixed(0)} credited!`
+                : 'Required slots completed! Complete an eligible order to credit today’s incentive.'
+              : 'Complete your required slots and orders to unlock today’s incentive.',
+        },
+      };
+    }
 
     const driverUserIds = [partnerId];
     const partner = await this.prisma.deliveryPartner.findFirst({
@@ -1021,6 +1350,99 @@ export class DeliveryService {
       });
     } catch {
       return [];
+    }
+  }
+
+  async recordLoginHistory(dto: {
+    driverId: string;
+    eventType: string;
+    device: string;
+    location: string;
+    ipAddress: string;
+    timestamp: string;
+    status: string;
+    details?: string;
+  }) {
+    const driverId = String(dto?.driverId || 'usr-delivery-01');
+    if (this.prisma.isDbAvailable) {
+      try {
+        await this.prisma.deliveryLoginHistory.updateMany({
+          where: { driverId, status: 'CURRENT' },
+          data: { status: 'PAST' },
+        });
+        return await this.prisma.deliveryLoginHistory.create({
+          data: {
+            driverId,
+            eventType: dto.eventType || 'LOGIN',
+            device: dto.device || 'Mobile Browser',
+            location: dto.location || 'Bengaluru',
+            ipAddress: dto.ipAddress || '127.0.0.1',
+            timestamp: dto.timestamp || new Date().toLocaleString('en-IN'),
+            status: dto.status || 'CURRENT',
+            details: dto.details || null,
+          },
+        });
+      } catch {
+        // fallback
+      }
+    }
+    return { ...dto, id: `lh-${Date.now()}` };
+  }
+
+  async getLoginHistory(driverId?: string) {
+    if (this.prisma.isDbAvailable) {
+      try {
+        return await this.prisma.deliveryLoginHistory.findMany({
+          where: driverId ? { driverId } : undefined,
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        });
+      } catch {
+        // fallback
+      }
+    }
+    return [];
+  }
+
+  async saveWeeklySlotsForDay(partnerId: string, bookingDate: string, slotIds: string[]) {
+    if (!this.prisma.isDbAvailable) {
+      return { partnerId, bookingDate, slotIds };
+    }
+    try {
+      await this.prisma.deliverySlotBooking.deleteMany({
+        where: { partnerId, bookingDate },
+      });
+      if (Array.isArray(slotIds) && slotIds.length > 0) {
+        await this.prisma.deliverySlotBooking.createMany({
+          data: slotIds.map((slotCode) => ({
+            partnerId,
+            bookingDate,
+            slotCode,
+            status: 'BOOKED',
+          })),
+          skipDuplicates: true,
+        });
+      }
+      return { partnerId, bookingDate, slotIds };
+    } catch {
+      return { partnerId, bookingDate, slotIds };
+    }
+  }
+
+  async getWeeklySlots(partnerId: string) {
+    if (!this.prisma.isDbAvailable) return {};
+    try {
+      const rows = await this.prisma.deliverySlotBooking.findMany({
+        where: { partnerId, status: { not: 'CANCELLED' } },
+      });
+      const grouped: Record<string, string[]> = {};
+      for (const r of rows) {
+        if (!grouped[r.bookingDate]) grouped[r.bookingDate] = [];
+        grouped[r.bookingDate].push(r.slotCode);
+      }
+      return grouped;
+    } catch {
+      return {};
     }
   }
 }

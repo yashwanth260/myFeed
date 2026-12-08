@@ -93,20 +93,32 @@ export const OtpScreen: React.FC = () => {
 
       try {
         const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
-        const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+        const apiBase =
+          (import.meta as any)?.env?.VITE_API_BASE_URL ||
+          (typeof window !== 'undefined' && window.location?.protocol === 'https:'
+            ? `${window.location.origin}/api/v1`
+            : `http://${host}:4000/api/v1`);
         const targetCategory = (restaurant as any).businessCategory || 'FOOD';
+        const norm10 = (v: any) => String(v || '').replace(/\D/g, '').slice(-10);
+        const targetPhone10 = norm10(phone);
+
         try {
-          const listRes = await fetch(`${apiBase}/restaurants?businessCategory=${encodeURIComponent(targetCategory)}`);
+          const listRes = await fetch(`${apiBase}/restaurants`);
           if (listRes.ok) {
             const listJson = await listRes.json();
             const list = Array.isArray(listJson) ? listJson : listJson?.data || [];
             const exact =
-              list.find((r: any) => r.id === restaurant.id && (r.businessCategory || 'FOOD') === targetCategory) ||
+              (targetPhone10 &&
+                list.find((r: any) => norm10(r.ownerPhone || r.phone) === targetPhone10)) ||
+              list.find((r: any) => r.id === restaurant.id) ||
               list.find((r: any) => (r.businessCategory || 'FOOD') === targetCategory);
             if (exact && exact.id) {
               updateRestaurant({
                 id: exact.id,
                 restaurantName: exact.name,
+                ownerName: exact.ownerName || restaurant.ownerName,
+                ownerPhone: exact.ownerPhone || exact.phone || restaurant.ownerPhone,
+                ownerEmail: exact.ownerEmail || exact.email || restaurant.ownerEmail,
                 businessCategory: exact.businessCategory || targetCategory,
                 address: exact.address || restaurant.address,
                 city: exact.city || restaurant.city,
@@ -117,24 +129,14 @@ export const OtpScreen: React.FC = () => {
             }
           }
         } catch {}
-        fetch(`${apiBase}/auth/otp/verify`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            phone,
-            otp: otp.join(''),
-            role: 'RESTAURANT_OWNER',
-            fullName: restaurant.ownerName || restaurant.restaurantName,
-          }),
-        })
-          .then((r) => r.json())
-          .then((json) => {
-            const jwt = json?.data?.accessToken || json?.accessToken;
-            if (jwt && typeof window !== 'undefined') {
-              window.localStorage.setItem('feedo_restaurant_token', jwt);
-            }
-          })
-          .catch(() => {});
+
+        const sessionToken = res.data?.session?.access_token;
+        const refreshToken = res.data?.session?.refresh_token;
+        if (typeof window !== 'undefined' && sessionToken && sessionToken !== 'demo-token-xyz' && sessionToken !== 'verified-session') {
+          window.localStorage.setItem('feedo_restaurant_token', sessionToken);
+          if (refreshToken) window.localStorage.setItem('feedo_restaurant_refresh_token', refreshToken);
+          window.dispatchEvent(new Event('feedo-restaurant-auth-changed'));
+        }
         fetch(`${apiBase}/restaurants/login-event`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

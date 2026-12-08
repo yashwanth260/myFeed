@@ -116,7 +116,7 @@ export const OrdersScreen: React.FC = () => {
       case 'DELIVERED':
         return dateFilteredOrders.filter((o) => o.status === 'DELIVERED').length;
       case 'CANCELLED':
-        return dateFilteredOrders.filter((o) => ['RESTAURANT_REJECTED', 'CUSTOMER_CANCELLED', 'EXPIRED'].includes(o.status)).length;
+        return dateFilteredOrders.filter((o) => ['CANCELLED', 'REJECTED', 'RESTAURANT_REJECTED', 'CUSTOMER_CANCELLED', 'EXPIRED'].includes(o.status)).length;
       default:
         return dateFilteredOrders.length;
     }

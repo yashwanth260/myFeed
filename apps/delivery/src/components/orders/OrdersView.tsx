@@ -57,10 +57,10 @@ export const OrdersView: React.FC = () => {
   return (
     <div className="space-y-4 sm:space-y-5 pb-28 md:pb-12 max-w-3xl mx-auto animate-fade-in font-sans">
       {/* View Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-1">
+      <div className="flex flex-col items-start gap-3 px-1">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-            <span>Orders & Trips</span>
+            <span>Online Trips</span>
             <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
               HISTORY
             </span>
@@ -70,13 +70,13 @@ export const OrdersView: React.FC = () => {
           </p>
         </div>
 
-        {/* Filter Tab Switcher (Rounded pills inspired by reference) */}
-        <div className="flex items-center gap-1.5 p-1 rounded-full bg-white border border-slate-200/80 shadow-xs text-xs font-semibold self-stretch sm:self-auto overflow-x-auto">
+        {/* Filter Tab Switcher (Always below heading) */}
+        <div className="w-full flex items-center gap-1.5 p-1 rounded-full bg-white border border-slate-200/80 shadow-xs text-xs font-semibold overflow-x-auto">
           {activeOrder && (
             <button
               onClick={() => setActiveFilterTab('ACTIVE')}
               type="button"
-              className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                 activeFilterTab === 'ACTIVE'
                   ? 'bg-[#FACC15] text-slate-950 font-black shadow-xs'
                   : 'text-amber-800 hover:bg-amber-50'
@@ -90,7 +90,7 @@ export const OrdersView: React.FC = () => {
           <button
             onClick={() => setActiveFilterTab('ALL')}
             type="button"
-            className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
+            className={`flex-1 px-3.5 py-1.5 rounded-full transition-all cursor-pointer whitespace-nowrap ${
               activeFilterTab === 'ALL'
                 ? 'bg-[#FACC15] text-slate-950 font-black shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -102,7 +102,7 @@ export const OrdersView: React.FC = () => {
           <button
             onClick={() => setActiveFilterTab('COMPLETED')}
             type="button"
-            className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
+            className={`flex-1 px-3.5 py-1.5 rounded-full transition-all cursor-pointer whitespace-nowrap ${
               activeFilterTab === 'COMPLETED'
                 ? 'bg-[#FACC15] text-slate-950 font-black shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -114,7 +114,7 @@ export const OrdersView: React.FC = () => {
           <button
             onClick={() => setActiveFilterTab('CANCELLED')}
             type="button"
-            className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
+            className={`flex-1 px-3.5 py-1.5 rounded-full transition-all cursor-pointer whitespace-nowrap ${
               activeFilterTab === 'CANCELLED'
                 ? 'bg-[#FACC15] text-slate-950 font-black shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'

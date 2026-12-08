@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserProfile, Address, CustomerRegistrationData } from '../types';
 import { INITIAL_ADDRESSES } from '../data/mockData';
 import { AuthService } from '../services/api';
+import { getCurrentDeviceGpsLocation } from '../utils/geolocation';
+import { reverseGeocodeCoordinates } from '../utils/geocoding';
 import { CustomerDatabase } from '../services/customerDatabase';
 
 interface AuthContextType {
@@ -98,7 +100,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const syncCustomerActivity = (u: UserProfile, action: string, loginMethod: string) => {
     try {
       const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
-      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+      const apiBase =
+        (import.meta as any)?.env?.VITE_API_BASE_URL ||
+        (typeof window !== 'undefined' && window.location?.protocol === 'https:'
+          ? `${window.location.origin}/api/v1`
+          : `http://${host}:4000/api/v1`);
       fetch(`${apiBase}/auth/activity`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -135,6 +141,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAddresses(res.user.addresses);
         const defaultAddr = res.user.addresses.find(a => a.isDefault) || res.user.addresses[0];
         setSelectedAddress(defaultAddr);
+      } else {
+        getCurrentDeviceGpsLocation()
+          .then(async ({ latitude, longitude }) => {
+            const geo = await reverseGeocodeCoordinates(latitude, longitude).catch(() => ({} as any));
+            setSelectedAddress({
+              id: `gps-${Date.now()}`,
+              type: 'Home',
+              label: 'Current Location',
+              name: res.user?.name || 'Customer',
+              phone: res.user?.phone || '',
+              flatNumber: geo.flatNumber || '',
+              street: geo.street || geo.areaLocality || 'Current Location',
+              areaLocality: geo.areaLocality || '',
+              city: geo.city || 'Bengaluru',
+              state: geo.state || 'Karnataka',
+              pincode: geo.pincode || '560001',
+              latitude,
+              longitude,
+              isDefault: true,
+            });
+          })
+          .catch(() => {});
       }
       return { success: true };
     }

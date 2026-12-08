@@ -5,6 +5,7 @@ import { TopRestaurants } from '../components/home/TopRestaurants';
 import { Restaurant, MartProduct, MeatProduct, MainCategory, Address } from '../types';
 import { LocationAvailabilityResult } from '../services/availabilityService';
 import { ServiceUnavailableView } from '../components/common/ServiceUnavailableView';
+import { MapPin, ChevronDown } from 'lucide-react';
 
 interface HomeScreenProps {
   restaurants: Restaurant[];
@@ -67,6 +68,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="pb-28">
+      {/* 0. Scrollable "Deliver to" Location Selector Card (above promo banners) */}
+      <div className="pt-1 pb-3">
+        <button
+          type="button"
+          onClick={onChangeLocation}
+          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#14141A] hover:bg-[#1A1A22] border border-white/10 transition-all text-left cursor-pointer group"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-feedo-gold/15 border border-feedo-gold/30 flex items-center justify-center text-feedo-gold flex-shrink-0">
+              <MapPin className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-feedo-gold">
+                <span>Deliver to</span>
+                <ChevronDown className="w-3 h-3" />
+              </div>
+              <p className="text-xs sm:text-sm font-bold text-white truncate">
+                {selectedAddress
+                  ? `${selectedAddress.areaLocality || selectedAddress.street || selectedAddress.city}, ${selectedAddress.city}`
+                  : 'Devanahalli, Bengaluru'}
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] font-bold text-feedo-gold/90 group-hover:text-feedo-gold flex-shrink-0">
+            Change
+          </span>
+        </button>
+      </div>
+
       {/* 1. Promotional Video / Image Banner Carousel */}
       <PromoBannerCarousel onSelectCategory={onSelectCategory} />
 

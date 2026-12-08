@@ -285,14 +285,10 @@ export const RestaurantSetupScreen: React.FC = () => {
               <span>3. Delivery & Dispatch Parameters</span>
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 gap-4 text-xs">
               <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
                 <span className="font-bold text-slate-700 block mb-1">Standard Prep Time</span>
                 <span className="text-slate-500">Default 15-20 minutes kitchen prep</span>
-              </div>
-              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
-                <span className="font-bold text-slate-700 block mb-1">Delivery Partner Radius</span>
-                <span className="text-slate-500">Up to 8.5 km radius around Koramangala</span>
               </div>
             </div>
           </div>

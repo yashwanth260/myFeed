@@ -13,6 +13,12 @@ export class MapsController {
     return this.mapsService.getHealth();
   }
 
+  @Get('ip-location')
+  @ApiOperation({ summary: 'Fallback IP/service-area location when browser GPS is unavailable' })
+  getIpLocation() {
+    return this.mapsService.getIpLocationFallback();
+  }
+
   @Get('route')
   @ApiOperation({ summary: 'Get OSRM road route with live traffic-adjusted ETA' })
   getRoute(

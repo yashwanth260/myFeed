@@ -86,41 +86,55 @@ export async function uploadDocumentToStorage(
   const timestamp = Date.now();
   const storagePath = `${restaurantId}/${docId}/${timestamp}_${cleanFileName}`;
 
-  // Create local blob URL for instant, zero-delay preview
-  const localBlobUrl = URL.createObjectURL(file);
-  let finalPreviewUrl = localBlobUrl;
+  // Create persistent data URL fallback for small files (<= 2.5MB) or local blob URL
+  const toDataUrlFallback = (): Promise<string> =>
+    new Promise((resolve) => {
+      if (file.size <= 2.5 * 1024 * 1024 && typeof FileReader !== 'undefined') {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : URL.createObjectURL(file));
+        reader.onerror = () => resolve(URL.createObjectURL(file));
+        reader.readAsDataURL(file);
+      } else {
+        resolve(URL.createObjectURL(file));
+      }
+    });
+
+  let finalPreviewUrl = await toDataUrlFallback();
   let remotePath = storagePath;
 
   if (client && isSupabaseConfigured()) {
     try {
       // 1. Upload to Supabase Storage
-      const { data: uploadData, error: uploadErr } = await client.storage
+      const { error: uploadErr } = await client.storage
         .from(BUCKET_NAME)
         .upload(storagePath, file, {
           cacheControl: '3600',
           upsert: true,
         });
 
+      let storageSucceeded = !uploadErr;
       if (uploadErr) {
-        // If bucket not found, attempt to create
         if (uploadErr.message?.toLowerCase().includes('bucket not found')) {
           await client.storage.createBucket(BUCKET_NAME, { public: false });
-          await client.storage.from(BUCKET_NAME).upload(storagePath, file, {
+          const retry = await client.storage.from(BUCKET_NAME).upload(storagePath, file, {
             cacheControl: '3600',
             upsert: true,
           });
+          storageSucceeded = !retry.error;
         } else {
           console.warn('Supabase storage upload notice:', uploadErr.message);
         }
       }
 
-      // 2. Obtain signed URL for private bucket (valid 24h)
-      const { data: signedData } = await client.storage
-        .from(BUCKET_NAME)
-        .createSignedUrl(storagePath, 86400);
+      if (storageSucceeded) {
+        // 2. Obtain signed URL for private bucket (valid 24h)
+        const { data: signedData } = await client.storage
+          .from(BUCKET_NAME)
+          .createSignedUrl(storagePath, 86400);
 
-      if (signedData?.signedUrl) {
-        finalPreviewUrl = signedData.signedUrl;
+        if (signedData?.signedUrl) {
+          finalPreviewUrl = signedData.signedUrl;
+        }
       }
 
       // 3. Save/Upsert metadata into restaurant_documents table

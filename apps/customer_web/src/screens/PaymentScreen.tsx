@@ -57,64 +57,153 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({ onBack, onPaymentS
   const [cardHolder, setCardHolder] = useState('Harsha Jaggi');
 
   const [isProcessing, setIsProcessing] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+
+  const getApiBaseUrl = () => {
+    const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+    const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+    return (
+      (import.meta as any).env?.VITE_API_URL ||
+      (import.meta as any).env?.VITE_API_BASE_URL ||
+      (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`)
+    );
+  };
+
+  const finalizeOrderAfterPayment = async (razorpayPaymentId?: string) => {
+    const newOrder = await createOrder({
+      category: category || 'food',
+      restaurantId: restaurantId || undefined,
+      restaurantName: restaurantName || undefined,
+      items,
+      itemTotal: subtotal,
+      deliveryFee,
+      platformFee: 0,
+      taxes: 0,
+      discount: discountAmount,
+      coinsRedeemed: coinsToRedeem,
+      coinDiscount: coinDiscountAmount,
+      deliveryTip,
+      finalAmount: finalPayableAmount,
+      deliveryAddress: selectedAddress,
+      paymentMethod: paymentMode,
+    });
+
+    if (deliveryBenefit === 'FIRST_ORDER' || deliveryBenefit === 'REFERRAL_REWARD') {
+      try {
+        await referralService.useBenefit(
+          user?.id || 'usr_feedo_harsha',
+          user?.phone || '+91 98765 43210',
+          newOrder.id,
+          deliveryBenefit
+        );
+      } catch (err) {
+        console.error('Failed to log delivery benefit usage:', err);
+      }
+    }
+
+    addNotification({
+      title: 'Order Placed Successfully! 🎉',
+      message: deliveryBenefit === 'FIRST_ORDER'
+        ? `Order #${newOrder.id} placed with FIRST ORDER FREE DELIVERY! Welcome to Feedo.`
+        : deliveryBenefit === 'REFERRAL_REWARD'
+        ? `Order #${newOrder.id} placed with REFERRAL FREE DELIVERY reward!`
+        : `Order #${newOrder.id} confirmed. Restaurant & delivery partner notified.`,
+      type: 'order',
+      orderId: newOrder.id,
+    });
+
+    clearCart();
+    setIsProcessing(false);
+    onPaymentSuccess(newOrder.id);
+  };
 
   const handlePayNow = async () => {
+    setPaymentError('');
     setIsProcessing(true);
 
     try {
-      // Simulate realistic payment gateway processing
-      const newOrder = await createOrder({
-        category: category || 'food',
-        restaurantId: restaurantId || undefined,
-        restaurantName: restaurantName || undefined,
-        items,
-        itemTotal: subtotal,
-        deliveryFee,
-        platformFee: 0,
-        taxes: 0,
-        discount: discountAmount,
-        coinsRedeemed: coinsToRedeem,
-        coinDiscount: coinDiscountAmount,
-        deliveryTip,
-        finalAmount: finalPayableAmount,
-        deliveryAddress: selectedAddress,
-        paymentMethod: paymentMode
+      const amountPaise = Math.max(100, Math.round(finalPayableAmount * 100));
+      const apiBase = getApiBaseUrl();
+
+      // Step 1: Create Razorpay Order on backend
+      const orderRes = await fetch(`${apiBase}/create-order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: amountPaise,
+          currency: 'INR',
+          receipt: `feedo_${Date.now()}`,
+        }),
       });
 
-      // Record First Order Free Delivery or Referral Reward usage
-      if (deliveryBenefit === 'FIRST_ORDER' || deliveryBenefit === 'REFERRAL_REWARD') {
-        try {
-          await referralService.useBenefit(
-            user?.id || 'usr_feedo_harsha',
-            user?.phone || '+91 98765 43210',
-            newOrder.id,
-            deliveryBenefit
-          );
-        } catch (err) {
-          console.error('Failed to log delivery benefit usage:', err);
-        }
+      const orderJson = await orderRes.json();
+      if (!orderRes.ok) {
+        throw new Error(orderJson?.message || 'Unable to initiate Razorpay order');
+      }
+      const rzpOrderData = orderJson?.data ?? orderJson;
+      const rzpKey = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || rzpOrderData?.keyId;
+
+      if (!(window as any).Razorpay || !rzpOrderData?.order_id || !rzpKey) {
+        throw new Error('Razorpay Checkout SDK failed to load. Please refresh and try again.');
       }
 
-      // Add live notification
-      addNotification({
-        title: 'Order Placed Successfully! 🎉',
-        message: deliveryBenefit === 'FIRST_ORDER'
-          ? `Order #${newOrder.id} placed with FIRST ORDER FREE DELIVERY! Welcome to Feedo.`
-          : deliveryBenefit === 'REFERRAL_REWARD'
-          ? `Order #${newOrder.id} placed with REFERRAL FREE DELIVERY reward!`
-          : `Order #${newOrder.id} confirmed. Restaurant & delivery partner notified.`,
-        type: 'order',
-        orderId: newOrder.id
+      // Step 2: Open Razorpay Standard Checkout modal
+      const options = {
+        key: rzpKey,
+        amount: rzpOrderData.amount,
+        currency: rzpOrderData.currency || 'INR',
+        name: 'Feedo',
+        description: restaurantName ? `Order from ${restaurantName}` : 'Feedo Order Payment',
+        order_id: rzpOrderData.order_id,
+        prefill: {
+          name: user?.name || 'Customer',
+          contact: user?.phone || '',
+          email: user?.email || '',
+        },
+        theme: { color: '#D4AF37' },
+        modal: {
+          ondismiss: () => {
+            setIsProcessing(false);
+            setPaymentError('Payment was cancelled. You can try again whenever ready.');
+          },
+        },
+        handler: async (response: {
+          razorpay_payment_id: string;
+          razorpay_order_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            // Step 3: Verify HMAC-SHA256 signature on backend
+            const verifyRes = await fetch(`${apiBase}/verify-payment`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+            const verifyJson = await verifyRes.json();
+            if (!verifyRes.ok) {
+              throw new Error(verifyJson?.message || 'Payment signature verification failed');
+            }
+            await finalizeOrderAfterPayment(response.razorpay_payment_id);
+          } catch (err: any) {
+            setIsProcessing(false);
+            setPaymentError(err?.message || 'Payment verification failed. Amount not captured.');
+          }
+        },
+      };
+
+      const rzp = new (window as any).Razorpay(options);
+      rzp.on('payment.failed', (resp: any) => {
+        setIsProcessing(false);
+        setPaymentError(resp?.error?.description || 'Payment failed in Razorpay Checkout. Please retry.');
       });
-
-      // Clear active cart once paid
-      clearCart();
-
+      rzp.open();
+    } catch (err: any) {
       setIsProcessing(false);
-      onPaymentSuccess(newOrder.id);
-    } catch {
-      setIsProcessing(false);
-      alert('Payment processing failed. Please try again.');
+      setPaymentError(err?.message || 'Payment processing failed. Please try again.');
     }
   };
 
@@ -134,6 +223,12 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({ onBack, onPaymentS
           <p className="text-xs text-feedo-muted">Complete payment to confirm order</p>
         </div>
       </div>
+
+      {paymentError && (
+        <div className="mb-4 p-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 font-semibold">
+          {paymentError}
+        </div>
+      )}
 
       {/* Order Summary Pill */}
       <div className="bg-feedo-card border border-white/10 rounded-3xl p-4 mb-5 flex items-center justify-between">

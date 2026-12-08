@@ -23,10 +23,12 @@ export class OrdersController {
 
   @Get()
   async getOrders(
+    @CurrentUser() user: AuthenticatedUser | undefined,
     @Query('restaurantId') restaurantId?: string,
     @Query('customerId') customerId?: string,
   ) {
-    return this.ordersService.findOrders({ restaurantId, customerId });
+    const effectiveCustomerId = user?.role === 'CUSTOMER' ? user.id : customerId;
+    return this.ordersService.findOrders({ restaurantId, customerId: effectiveCustomerId });
   }
 
   @Post()
@@ -54,5 +56,11 @@ export class OrdersController {
     @CurrentUser() user?: AuthenticatedUser,
   ) {
     return this.ordersService.updateOrderStatus(id, user?.id || 'sys-staff', dto);
+  }
+
+  @Post(':id/dispatch')
+  @HttpCode(HttpStatus.OK)
+  async dispatchOrder(@Param('id') id: string) {
+    return this.ordersService.dispatchOrderTiered(id);
   }
 }

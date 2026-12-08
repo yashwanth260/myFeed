@@ -13,7 +13,24 @@ import {
   ShieldCheck,
   Tag,
   ArrowLeft,
+  Pencil,
+  Plus,
+  X,
+  Check,
 } from 'lucide-react';
+
+const DEFAULT_TRENDING_KEYWORDS = [
+  'Fresh Ingredients',
+  'Fast Delivery',
+  'Hot Food',
+  'Authentic Dum Biryani',
+  'Spill-Proof Packaging',
+  'Tender Meat',
+  'Polite Courier',
+  'Crispy Starters',
+];
+
+const KEYWORDS_STORAGE_KEY = 'feedo_restaurant_trending_keywords';
 
 export const ReviewsScreen: React.FC = () => {
   const { reviews, addReviewReply, showToast, setScreen } = useApp();
@@ -27,16 +44,46 @@ export const ReviewsScreen: React.FC = () => {
     setReplyText('');
   };
 
-  const trendingKeywords = [
-    'Fresh Ingredients',
-    'Fast Delivery',
-    'Hot Food',
-    'Authentic Dum Biryani',
-    'Spill-Proof Packaging',
-    'Tender Meat',
-    'Polite Courier',
-    'Crispy Starters',
-  ];
+  const [trendingKeywords, setTrendingKeywords] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(KEYWORDS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_TRENDING_KEYWORDS;
+  });
+  const [isEditingKeywords, setIsEditingKeywords] = useState(false);
+  const [newKeyword, setNewKeyword] = useState('');
+
+  const saveKeywords = (next: string[]) => {
+    setTrendingKeywords(next);
+    try {
+      localStorage.setItem(KEYWORDS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleAddKeyword = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleaned = newKeyword.trim().replace(/^#+/, '').trim();
+    if (!cleaned) return;
+    if (trendingKeywords.some((k) => k.toLowerCase() === cleaned.toLowerCase())) {
+      showToast(`"${cleaned}" is already in Trending Keywords`, 'info');
+      return;
+    }
+    saveKeywords([...trendingKeywords, cleaned]);
+    setNewKeyword('');
+    showToast(`Added #${cleaned}`, 'success');
+  };
+
+  const handleRemoveKeyword = (kw: string) => {
+    saveKeywords(trendingKeywords.filter((item) => item !== kw));
+  };
 
   const dishPerformance = [
     { name: 'Chicken Dum Biryani', rating: 4.9, count: 412, percent: 98 },
@@ -186,20 +233,71 @@ export const ReviewsScreen: React.FC = () => {
         <div className="space-y-6">
           {/* Trending Keywords */}
           <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-2xs space-y-3">
-            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-              <Tag className="w-3.5 h-3.5 text-feedo-500" />
-              <span>Trending Review Keywords</span>
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-feedo-500" />
+                <span>Trending Review Keywords</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsEditingKeywords((prev) => !prev)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  isEditingKeywords
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {isEditingKeywords ? (
+                  <>
+                    <Check className="w-3 h-3" />
+                    <span>Done</span>
+                  </>
+                ) : (
+                  <>
+                    <Pencil className="w-3 h-3" />
+                    <span>Edit</span>
+                  </>
+                )}
+              </button>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {trendingKeywords.map((kw) => (
                 <span
                   key={kw}
-                  className="px-2.5 py-1 bg-slate-50 text-slate-700 text-xs font-medium rounded-lg border border-slate-200"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 text-slate-700 text-xs font-medium rounded-lg border border-slate-200"
                 >
-                  #{kw}
+                  <span>#{kw}</span>
+                  {isEditingKeywords && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveKeyword(kw)}
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer ml-0.5"
+                      aria-label={`Remove ${kw}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
                 </span>
               ))}
             </div>
+            {isEditingKeywords && (
+              <form onSubmit={handleAddKeyword} className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                <input
+                  type="text"
+                  value={newKeyword}
+                  onChange={(e) => setNewKeyword(e.target.value)}
+                  placeholder="Add new keyword..."
+                  className="flex-1 min-w-0 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:border-amber-400"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#D4AF37] hover:bg-[#B8860B] text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              </form>
+            )}
           </div>
 
           {/* Reputation Booster Card (Gradient orange to rose) */}

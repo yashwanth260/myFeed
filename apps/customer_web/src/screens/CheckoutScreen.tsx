@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { LocationModal } from '../components/common/LocationModal';
 import { coinService, coinsToRupees } from '../services/coinService';
 import { FeedoCoinWallet } from '../types';
+import { FeedoCoinIcon } from '../components/common/FeedoCoinIcon';
 import {
   ArrowLeft,
   MapPin,
@@ -16,7 +17,6 @@ import {
   Briefcase,
   Building,
   Check,
-  Coins,
   Sparkles
 } from 'lucide-react';
 
@@ -59,19 +59,22 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
 
   // Feedo Coins State
   const [wallet, setWallet] = useState<FeedoCoinWallet | null>(null);
+  const [coinsPerRupee, setCoinsPerRupee] = useState<number>(100);
   const [useCoinsEnabled, setUseCoinsEnabled] = useState(coinsToRedeem > 0);
   const [selectedCoins, setSelectedCoins] = useState<number>(coinsToRedeem);
 
   useEffect(() => {
     coinService.getWallet(user?.id || 'cust_default', user?.phone, user?.name).then((res) => {
       setWallet(res.wallet);
+      const rate = Number(res?.conversion_rate?.coins || 100);
+      const rupees = Math.max(1, Number(res?.conversion_rate?.rupees || 1));
+      setCoinsPerRupee(Math.max(1, Math.round(rate / rupees)));
     });
   }, [user]);
 
   // Max coins allowed: cannot exceed customer balance, and discount cannot exceed the payable total before coins
   const grossPayableBeforeCoins = Math.max(0, subtotal + deliveryFee + platformFee + packagingFee + deliveryTip - discountAmount);
-  // ₹1 discount = 50 coins => max coins = grossPayableBeforeCoins * 50
-  const maxRedeemableCoins = wallet ? Math.min(wallet.current_balance, Math.floor(grossPayableBeforeCoins * 50)) : 0;
+  const maxRedeemableCoins = wallet ? Math.min(wallet.current_balance, Math.floor(grossPayableBeforeCoins * coinsPerRupee)) : 0;
 
   const handleToggleUseCoins = () => {
     if (useCoinsEnabled) {
@@ -194,7 +197,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         <div className="flex items-center justify-between pb-3 border-b border-white/10">
           <div>
             <h3 className="text-sm font-extrabold text-white">Order Details</h3>
-            <p className="text-xs text-feedo-gold font-medium">{restaurantName}</p>
           </div>
 
           <button
@@ -226,7 +228,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             className="text-xs text-feedo-gold font-bold hover:underline flex items-center gap-1.5"
           >
             <PlusCircle className="w-3.5 h-3.5" />
-            <span>+ Add more items from {restaurantName}</span>
+            <span>Add more items</span>
           </button>
         </div>
       </div>
@@ -236,17 +238,17 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-gold-gradient flex items-center justify-center text-black font-black text-sm shadow-gold-sm">
-              <Coins className="w-4 h-4 fill-black" />
+              <FeedoCoinIcon className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-sm font-black text-white flex items-center gap-1.5">
                 Feedo Coins Loyalty
                 <span className="text-[10px] bg-feedo-gold/20 text-feedo-gold font-bold px-2 py-0.5 rounded-full">
-                  100 Coins = ₹2
+                  {coinsPerRupee} Coins = ₹1
                 </span>
               </h3>
               <p className="text-xs text-gray-300">
-                Available: <span className="font-extrabold text-feedo-gold">{wallet?.current_balance ?? 0}</span> Coins (₹{coinsToRupees(wallet?.current_balance ?? 0)})
+                Available: <span className="font-extrabold text-feedo-gold">{wallet?.current_balance ?? 0}</span> Coins (₹{coinsToRupees(wallet?.current_balance ?? 0, coinsPerRupee)})
               </p>
             </div>
           </div>
@@ -273,7 +275,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             <div className="flex items-center justify-between text-xs">
               <span className="text-gray-300 font-medium">Redeeming Feedo Coins:</span>
               <span className="font-extrabold text-feedo-gold text-sm">
-                {selectedCoins} Coins = -₹{coinsToRupees(selectedCoins)} off
+                {selectedCoins} Coins = -₹{coinsToRupees(selectedCoins, coinsPerRupee)} off
               </span>
             </div>
 
@@ -291,17 +293,17 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => handleCoinsChange(Math.min(50, maxRedeemableCoins))}
+                onClick={() => handleCoinsChange(Math.min(coinsPerRupee, maxRedeemableCoins))}
                 className="flex-1 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold text-gray-200 border border-white/10"
               >
-                50 Coins (₹1)
+                {coinsPerRupee} Coins (₹1)
               </button>
               <button
                 type="button"
-                onClick={() => handleCoinsChange(Math.min(100, maxRedeemableCoins))}
+                onClick={() => handleCoinsChange(Math.min(coinsPerRupee * 2, maxRedeemableCoins))}
                 className="flex-1 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold text-gray-200 border border-white/10"
               >
-                100 Coins (₹2)
+                {coinsPerRupee * 2} Coins (₹2)
               </button>
               <button
                 type="button"
@@ -313,14 +315,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             </div>
           </div>
         )}
-
-        {/* Earning projection banner */}
-        <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center gap-2 text-xs text-emerald-400 font-medium">
-          <Sparkles className="w-4 h-4 flex-shrink-0 text-feedo-gold" />
-          <span>
-            You will earn <strong className="text-feedo-gold font-extrabold">{subtotal >= 499 ? '100' : '50'} Feedo Coins</strong> upon order delivery!
-          </span>
-        </div>
       </div>
 
       {/* 3. Add Delivery Tip Section (from handwritten sketch: "Add Delivery tip: Click 10, 20, 30, Other") */}
@@ -429,19 +423,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
                   🎉 First Order Free Delivery applied
                 </span>
               )}
-              {deliveryBenefit === 'REFERRAL_REWARD' && (
-                <span className="block text-[10px] text-feedo-gold font-medium mt-0.5">
-                  🎁 1 Referral Free Delivery reward applied
-                </span>
-              )}
-              {deliveryBenefit === 'STANDARD_FREE' && (
+              {deliveryBenefit === 'FIRST_ORDER' && (
                 <span className="block text-[10px] text-emerald-400 font-medium mt-0.5">
-                  Free delivery on orders above ₹{freeDeliveryThreshold}
-                </span>
-              )}
-              {deliveryBenefit === 'STANDARD_PAID' && (
-                <span className="block text-[10px] text-feedo-gold font-medium mt-0.5">
-                  Add ₹{freeDeliveryThreshold - subtotal} more for FREE delivery
+                  🎉 Free delivery on your 1st order!
                 </span>
               )}
             </div>
@@ -456,24 +440,14 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
 
           {/* 3. Platform Fee – ₹0 */}
           <div className="flex justify-between items-center">
-            <div className="flex items-center gap-1.5">
-              <span>Platform Fee</span>
-              <span className="text-[9px] font-extrabold text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full border border-emerald-500/20">
-                FREE
-              </span>
-            </div>
-            <span className="font-semibold text-emerald-400">₹0</span>
+            <span>Platform Fee</span>
+            <span className="font-semibold text-feedo-gold">₹{platformFee}</span>
           </div>
 
           {/* 4. Packaging Charges – ₹0 */}
           <div className="flex justify-between items-center">
-            <div className="flex items-center gap-1.5">
-              <span>Packaging Charges</span>
-              <span className="text-[9px] font-extrabold text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full border border-emerald-500/20">
-                FREE
-              </span>
-            </div>
-            <span className="font-semibold text-emerald-400">₹0</span>
+            <span>Packaging Charges</span>
+            <span className="font-semibold text-feedo-gold">₹{packagingFee}</span>
           </div>
 
           {/* 5. Delivery Partner Tip (optional) */}
@@ -493,13 +467,13 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           )}
 
           {/* Feedo Coins Discount */}
-          {coinDiscountAmount > 0 && (
+          {coinsToRedeem > 0 && coinDiscountAmount > 0 && (
             <div className="flex justify-between text-feedo-gold font-bold">
               <span className="flex items-center gap-1.5">
-                <Coins className="w-3.5 h-3.5 fill-feedo-gold text-black" />
+                <FeedoCoinIcon className="w-4 h-4" />
                 Feedo Coins Discount ({coinsToRedeem} coins)
               </span>
-              <span>-₹{coinDiscountAmount.toFixed(2)}</span>
+              <span>-₹{coinsToRupees(coinsToRedeem, coinsPerRupee).toFixed(2)}</span>
             </div>
           )}
         </div>
@@ -508,7 +482,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         <div className="pt-3 border-t border-white/10 flex justify-between items-baseline">
           <div>
             <p className="text-sm font-black text-white">Final Payable Amount</p>
-            <p className="text-[10px] text-emerald-400 font-medium">Guaranteed no hidden charges</p>
+            <p className="text-[10px] text-emerald-400 font-medium">No hidden charges</p>
           </div>
           <span className="text-2xl font-black text-feedo-gold">
             ₹{finalPayableAmount}
@@ -519,7 +493,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
       {/* Brand Message */}
       <div className="mb-6 p-3 rounded-2xl bg-feedo-gold/10 border border-feedo-gold/25 flex items-center justify-center text-center shadow-sm">
         <p className="text-xs font-bold text-feedo-gold">
-          Feedo Promise ❤️ No Platform Fee. No Packaging Fee. No Hidden Charges.
+          Feedo Promise ❤️ No Packaging Fee. No Hidden Charges.
         </p>
       </div>
 

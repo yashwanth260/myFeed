@@ -161,6 +161,7 @@ model Restaurant {
   postalCode                 String
   latitude                   Float
   longitude                  Float
+  customRadiusKm             Float?
   cuisineTypes               String[]         @default([])
   businessCategory           BusinessCategory @default(FOOD)
   hideShopNameFromCustomer   Boolean          @default(false)
@@ -682,10 +683,11 @@ model PlatformConfig {
   deliveryFixedBelow2KmPaise Int      @default(2000) // ₹20
   deliveryPerKmAbove2KmPaise Int      @default(700)  // ₹7/km
   deliveryAt2KmRule          String   @default("FIXED") // FIXED | PER_KM (flagged for confirmation)
-  maxDistanceFoodKm          Float    @default(15.0)
-  maxDistanceMeatKm          Float    @default(10.0)
+  maxDistanceFoodKm          Float    @default(20.0)
+  maxDistanceMeatKm          Float    @default(6.0)
   maxDistanceGroceriesKm     Float    @default(6.0)
   maxDistanceSeafoodKm       Float    @default(10.0)
+  radiusMultiplier           Float    @default(1.0)
   seafoodHideShopName        Boolean  @default(false)
   freeDeliveryRules          Json     @default("{}")
   coinsPerOrder              Int      @default(50)
@@ -741,5 +743,54 @@ model DeliveryIncentiveRecord {
 
   @@unique([partnerId, incentiveDate])
   @@index([incentiveDate])
+}
+
+model BankVerification {
+  id                   String    @id @default(uuid())
+  restaurantId         String
+  restaurantName       String
+  bankName             String
+  accountHolder        String
+  accountNumber        String
+  accountNumberMasked  String
+  ifscCode             String
+  proofDocumentName    String
+  proofDocumentDataUrl String
+  status               String    @default("PENDING_VERIFICATION")
+  submittedAt          DateTime  @default(now())
+  reviewedAt           DateTime?
+  reviewedBy           String?
+  rejectionReason      String?
+
+  @@index([restaurantId, submittedAt])
+  @@index([status])
+}
+
+model DeliveryLoginHistory {
+  id        String   @id @default(uuid())
+  driverId  String
+  eventType String   // LOGIN | GO_ONLINE | GO_OFFLINE
+  device    String
+  location  String
+  ipAddress String
+  timestamp String
+  status    String   @default("CURRENT")
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([driverId, createdAt])
+}
+
+model DemandLog {
+  id        String   @id @default(uuid())
+  latitude  Float
+  longitude Float
+  vertical  String   @default("ALL") // FOOD | MART | MEAT | SEAFOOD | ALL
+  reason    String   @default("OUT_OF_RANGE")
+  userId    String?
+  createdAt DateTime @default(now())
+
+  @@index([vertical, createdAt])
+  @@index([latitude, longitude])
 }
 

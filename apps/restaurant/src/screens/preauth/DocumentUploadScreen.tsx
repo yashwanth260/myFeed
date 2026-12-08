@@ -40,6 +40,7 @@ export const DocumentUploadScreen: React.FC = () => {
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
   const [currentTargetDocId, setCurrentTargetDocId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const targetDocIdRef = useRef<string | null>(null);
 
   // Live Camera Capture state for FSSAI Certificate
   const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
@@ -224,10 +225,7 @@ export const DocumentUploadScreen: React.FC = () => {
   };
 
   const handleTriggerUpload = (docId: string) => {
-    if (docId === 'doc-fssai') {
-      handleOpenCameraCapture();
-      return;
-    }
+    targetDocIdRef.current = docId;
     setCurrentTargetDocId(docId);
     if (fileInputRef.current) {
       if (docId === 'doc-photos') {
@@ -244,9 +242,8 @@ export const DocumentUploadScreen: React.FC = () => {
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files || files.length === 0 || !currentTargetDocId) return;
-
-    const docId = currentTargetDocId;
+    const docId = targetDocIdRef.current || currentTargetDocId;
+    if (!files || files.length === 0 || !docId) return;
     const targetDoc = documents.find((d) => d.id === docId);
     const docName = targetDoc?.name || 'Document';
 

@@ -72,6 +72,54 @@ export class RestaurantsController {
     return this.restaurantsService.toggleItemStock(idOrSlug, itemId, isAvailable);
   }
 
+  @Get('taken-categories')
+  async getTakenCategories(
+    @Query('businessCategory') businessCategory?: string,
+    @Query('city') city?: string,
+    @Query('pincode') pincode?: string,
+    @Query('lat') lat?: string,
+    @Query('lng') lng?: string,
+    @Query('excludeRestaurantId') excludeRestaurantId?: string,
+  ) {
+    return this.restaurantsService.getTakenCategoriesForLocation({
+      businessCategory,
+      city,
+      pincode,
+      lat: lat !== undefined && lat !== '' ? Number(lat) : undefined,
+      lng: lng !== undefined && lng !== '' ? Number(lng) : undefined,
+      excludeRestaurantId,
+    });
+  }
+
+  @Get('bank-verifications')
+  async getBankVerifications(@Query('restaurantId') restaurantId?: string) {
+    return this.restaurantsService.getBankVerifications(restaurantId);
+  }
+
+  @Post('bank-verifications/:id/approve')
+  async approveBankVerification(
+    @Param('id') id: string,
+    @Body() body: { reviewedBy?: string },
+  ) {
+    return this.restaurantsService.approveBankVerification(id, body?.reviewedBy);
+  }
+
+  @Post('bank-verifications/:id/reject')
+  async rejectBankVerification(
+    @Param('id') id: string,
+    @Body() body: { reason?: string; reviewedBy?: string },
+  ) {
+    return this.restaurantsService.rejectBankVerification(id, body?.reason, body?.reviewedBy);
+  }
+
+  @Post(':idOrSlug/bank-details')
+  async submitBankDetails(
+    @Param('idOrSlug') idOrSlug: string,
+    @Body() body: any,
+  ) {
+    return this.restaurantsService.submitBankDetails(idOrSlug, body);
+  }
+
   @Get(':idOrSlug')
   async getRestaurant(@Param('idOrSlug') idOrSlug: string) {
     return this.restaurantsService.findBySlugOrId(idOrSlug);

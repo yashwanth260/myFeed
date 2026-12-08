@@ -1,4 +1,6 @@
 const http = require('http');
+const https = require('https');
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
 
@@ -111,6 +113,112 @@ function createWebDevServer(port, appName, appColor, role, customBody) {
   });
 }
 
+// HTTPS SPA + /api & /socket.io reverse-proxy server so phone browsers get Secure Context for hardware GPS
+function createHttpsSpaProxyServer(port, appName, distDir) {
+  const keyPath = path.join(__dirname, '..', 'apps', 'api', 'data', 'certs', 'feedo-dev.key');
+  const certPath = path.join(__dirname, '..', 'apps', 'api', 'data', 'certs', 'feedo-dev.crt');
+  if (!fs.existsSync(keyPath) || !fs.existsSync(certPath)) return;
+
+  const mimeTypes = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.ico': 'image/x-icon',
+    '.webp': 'image/webp',
+    '.mp4': 'video/mp4',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.ttf': 'font/ttf',
+    '.wasm': 'application/wasm',
+  };
+
+  const tlsOptions = {
+    key: fs.readFileSync(keyPath),
+    cert: fs.readFileSync(certPath),
+  };
+
+  const server = https.createServer(tlsOptions, (req, res) => {
+    try {
+      if (req.url && (req.url.startsWith('/api') || req.url.startsWith('/socket.io'))) {
+        const proxyReq = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: 4000,
+            path: req.url,
+            method: req.method,
+            headers: { ...req.headers, host: '127.0.0.1:4000' },
+          },
+          (proxyRes) => {
+            res.writeHead(proxyRes.statusCode || 500, proxyRes.headers);
+            proxyRes.pipe(res, { end: true });
+          }
+        );
+        proxyReq.on('error', (err) => {
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ message: 'API proxy error: ' + err.message }));
+        });
+        req.pipe(proxyReq, { end: true });
+        return;
+      }
+
+      const parsedUrl = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
+      let reqPath = decodeURIComponent(parsedUrl.pathname);
+      if (reqPath === '/' || reqPath === '') reqPath = '/index.html';
+
+      let filePath = path.join(distDir, reqPath);
+      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(distDir, 'index.html');
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = mimeTypes[ext] || 'application/octet-stream';
+
+      fs.readFile(filePath, (err, content) => {
+        if (err) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('404 Not Found');
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          'Cache-Control': 'no-cache',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(content);
+      });
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('500 Server Error: ' + err.message);
+    }
+  });
+
+  // Tunnel WebSocket upgrades (Socket.IO) to backend port 4000
+  server.on('upgrade', (req, socket, head) => {
+    const backendSocket = net.connect(4000, '127.0.0.1', () => {
+      const headerLines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
+      for (const [k, v] of Object.entries(req.headers)) {
+        headerLines.push(`${k}: ${Array.isArray(v) ? v.join(', ') : v}`);
+      }
+      backendSocket.write(headerLines.join('\r\n') + '\r\n\r\n');
+      if (head && head.length) backendSocket.write(head);
+      socket.pipe(backendSocket);
+      backendSocket.pipe(socket);
+    });
+    backendSocket.on('error', () => { try { socket.destroy(); } catch {} });
+    socket.on('error', () => { try { backendSocket.destroy(); } catch {} });
+  });
+
+  server.listen(port, HOST, () => {
+    console.log(`[CraveCart Dev Server] ${appName} listening on https://${HOST}:${port}`);
+  });
+}
+
 // Helper to serve a compiled SPA application with static assets and SPA fallback
 function createStaticSpaServer(port, appName, distDir) {
   const mimeTypes = {
@@ -125,6 +233,7 @@ function createStaticSpaServer(port, appName, distDir) {
     '.svg': 'image/svg+xml',
     '.ico': 'image/x-icon',
     '.webp': 'image/webp',
+    '.mp4': 'video/mp4',
     '.woff': 'font/woff',
     '.woff2': 'font/woff2',
     '.ttf': 'font/ttf',
@@ -168,6 +277,112 @@ function createStaticSpaServer(port, appName, distDir) {
 
   server.listen(port, HOST, () => {
     console.log(`[CraveCart Dev Server] ${appName} listening on http://${HOST}:${port}`);
+  });
+}
+
+// HTTPS SPA + /api & /socket.io reverse-proxy server so phone browsers get Secure Context for hardware GPS
+function createHttpsSpaProxyServer(port, appName, distDir) {
+  const keyPath = path.join(__dirname, '..', 'apps', 'api', 'data', 'certs', 'feedo-dev.key');
+  const certPath = path.join(__dirname, '..', 'apps', 'api', 'data', 'certs', 'feedo-dev.crt');
+  if (!fs.existsSync(keyPath) || !fs.existsSync(certPath)) return;
+
+  const mimeTypes = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.ico': 'image/x-icon',
+    '.webp': 'image/webp',
+    '.mp4': 'video/mp4',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.ttf': 'font/ttf',
+    '.wasm': 'application/wasm',
+  };
+
+  const tlsOptions = {
+    key: fs.readFileSync(keyPath),
+    cert: fs.readFileSync(certPath),
+  };
+
+  const server = https.createServer(tlsOptions, (req, res) => {
+    try {
+      if (req.url && (req.url.startsWith('/api') || req.url.startsWith('/socket.io'))) {
+        const proxyReq = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: 4000,
+            path: req.url,
+            method: req.method,
+            headers: { ...req.headers, host: '127.0.0.1:4000' },
+          },
+          (proxyRes) => {
+            res.writeHead(proxyRes.statusCode || 500, proxyRes.headers);
+            proxyRes.pipe(res, { end: true });
+          }
+        );
+        proxyReq.on('error', (err) => {
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ message: 'API proxy error: ' + err.message }));
+        });
+        req.pipe(proxyReq, { end: true });
+        return;
+      }
+
+      const parsedUrl = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
+      let reqPath = decodeURIComponent(parsedUrl.pathname);
+      if (reqPath === '/' || reqPath === '') reqPath = '/index.html';
+
+      let filePath = path.join(distDir, reqPath);
+      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(distDir, 'index.html');
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = mimeTypes[ext] || 'application/octet-stream';
+
+      fs.readFile(filePath, (err, content) => {
+        if (err) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('404 Not Found');
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          'Cache-Control': 'no-cache',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(content);
+      });
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('500 Server Error: ' + err.message);
+    }
+  });
+
+  // Tunnel WebSocket upgrades (Socket.IO) to backend port 4000
+  server.on('upgrade', (req, socket, head) => {
+    const backendSocket = net.connect(4000, '127.0.0.1', () => {
+      const headerLines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
+      for (const [k, v] of Object.entries(req.headers)) {
+        headerLines.push(`${k}: ${Array.isArray(v) ? v.join(', ') : v}`);
+      }
+      backendSocket.write(headerLines.join('\r\n') + '\r\n\r\n');
+      if (head && head.length) backendSocket.write(head);
+      socket.pipe(backendSocket);
+      backendSocket.pipe(socket);
+    });
+    backendSocket.on('error', () => { try { socket.destroy(); } catch {} });
+    socket.on('error', () => { try { backendSocket.destroy(); } catch {} });
+  });
+
+  server.listen(port, HOST, () => {
+    console.log(`[CraveCart Dev Server] ${appName} listening on https://${HOST}:${port}`);
   });
 }
 
@@ -1887,18 +2102,21 @@ const deliveryHTML = `
 const customerWebDir = path.join(__dirname, '..', 'apps', 'customer_web', 'dist');
 if (fs.existsSync(path.join(customerWebDir, 'index.html'))) {
   createStaticSpaServer(8081, 'Feedo Customer Web Portal (Integrated)', customerWebDir);
+  createHttpsSpaProxyServer(8443, 'Feedo Customer Web Portal (HTTPS + GPS)', customerWebDir);
 } else {
   createWebDevServer(8081, 'CraveCart Customer App', '#FFC727', 'customer', customerHTML);
 }
 const restaurantDistDir = path.join(__dirname, '..', 'apps', 'restaurant', 'dist');
 if (fs.existsSync(path.join(restaurantDistDir, 'index.html'))) {
   createStaticSpaServer(8082, 'Feedo Restaurant Partner App (Integrated)', restaurantDistDir);
+  createHttpsSpaProxyServer(8444, 'Feedo Restaurant Partner App (HTTPS + GPS)', restaurantDistDir);
 } else {
   createWebDevServer(8082, 'CraveCart Restaurant App', '#F59E0B', 'restaurant', restaurantHTML);
 }
 const deliveryDistDir = path.join(__dirname, '..', 'apps', 'delivery', 'dist');
 if (fs.existsSync(path.join(deliveryDistDir, 'index.html'))) {
   createStaticSpaServer(8083, 'Feedo Delivery Partner App (Integrated)', deliveryDistDir);
+  createHttpsSpaProxyServer(8445, 'Feedo Delivery Partner App (HTTPS + GPS)', deliveryDistDir);
 } else {
   createWebDevServer(8083, 'CraveCart Delivery App', '#2ED573', 'delivery', deliveryHTML);
 }
@@ -2151,6 +2369,39 @@ const adminHtmlPath = path.resolve(__dirname, '../apps/admin/index.html');
 const finalAdminHTML = fs.existsSync(adminHtmlPath) ? fs.readFileSync(adminHtmlPath, 'utf8') : adminHTML;
 
 createWebDevServer(8084, 'Feedo Gold Admin Dashboard', '#D4AF37', 'admin', finalAdminHTML);
+
+// HTTPS + /api/v1 proxy for Admin Dashboard on Port 8446
+try {
+  const adminHttpsDir = path.resolve(__dirname, '../apps/admin');
+  const tlsOpts = getSelfSignedTlsOptions ? getSelfSignedTlsOptions() : null;
+  if (tlsOpts) {
+    const httpsAdmin = https.createServer(tlsOpts, (req, res) => {
+      if ((req.url || '').startsWith('/api/') || (req.url || '').startsWith('/socket.io/')) {
+        const proxyReq = http.request(
+          { hostname: '127.0.0.1', port: 4000, path: req.url, method: req.method, headers: req.headers },
+          (proxyRes) => {
+            res.writeHead(proxyRes.statusCode || 200, proxyRes.headers);
+            proxyRes.pipe(res);
+          }
+        );
+        proxyReq.on('error', () => {
+          res.writeHead(502);
+          res.end('API unavailable');
+        });
+        req.pipe(proxyReq);
+        return;
+      }
+      const html = fs.existsSync(adminHtmlPath) ? fs.readFileSync(adminHtmlPath, 'utf8') : finalAdminHTML;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+    });
+    httpsAdmin.listen(8446, HOST, () => {
+      console.log(`[ADMIN-HTTPS] Feedo Gold Admin Dashboard (HTTPS) -> https://${HOST}:8446`);
+    });
+  }
+} catch (err) {
+  console.warn('[ADMIN-HTTPS] Failed to start 8446:', err?.message);
+}
 
 // ==========================================
 // 5. CORE BACKEND API SERVER (Port 4000)

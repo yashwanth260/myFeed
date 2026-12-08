@@ -115,7 +115,6 @@ export const OrderDetailModal: React.FC = () => {
       <div class="line"></div>
       <table>
         <tr><td>Item Subtotal</td><td style="text-align:right;">₹${selectedOrder.subtotal}</td></tr>
-        <tr><td>Taxes &amp; Charges</td><td style="text-align:right;">₹${selectedOrder.taxes}</td></tr>
         <tr><td>Delivery Fee</td><td style="text-align:right;">₹${selectedOrder.deliveryFee}</td></tr>
         <tr><td>Platform Fee</td><td style="text-align:right;">₹${selectedOrder.platformFee}</td></tr>
         ${selectedOrder.discount > 0 ? `<tr><td>Discount</td><td style="text-align:right;">-₹${selectedOrder.discount}</td></tr>` : ''}
@@ -515,10 +514,6 @@ export const OrderDetailModal: React.FC = () => {
             <div className="flex justify-between text-slate-600">
               <span>Item Subtotal</span>
               <span>₹{selectedOrder.subtotal}</span>
-            </div>
-            <div className="flex justify-between text-slate-600">
-              <span>Taxes & GST (5%)</span>
-              <span>₹{selectedOrder.taxes}</span>
             </div>
             <div className="flex justify-between text-slate-600">
               <span>Delivery Fee</span>

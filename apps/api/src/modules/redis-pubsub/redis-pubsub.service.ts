@@ -117,6 +117,144 @@ export class RedisPubSubService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ==========================================
+  // ORDER TRACKING LOCATION CACHE (2-HOUR TTL)
+  // ==========================================
+  private readonly inMemoryOrderTracking = new Map<
+    string,
+    { data: { orderId: string; riderId: string; lat: number; lng: number; heading: number; updatedAt: string }; expiresAt: number }
+  >();
+
+  async setOrderTrackingLocation(
+    orderId: string,
+    data: { orderId: string; riderId: string; lat: number; lng: number; heading: number; updatedAt: string },
+    ttlSeconds = 7200,
+  ): Promise<void> {
+    if (!orderId) return;
+    this.inMemoryOrderTracking.set(orderId, { data, expiresAt: Date.now() + ttlSeconds * 1000 });
+    try {
+      await this.cacheClient.set(`order:tracking:${orderId}`, JSON.stringify(data), 'EX', ttlSeconds);
+    } catch {
+      // Fallback to in-memory cache when Redis is unreachable
+    }
+  }
+
+  async getOrderTrackingLocation(
+    orderId: string,
+  ): Promise<{ orderId: string; riderId: string; lat: number; lng: number; heading: number; updatedAt: string } | null> {
+    if (!orderId) return null;
+    try {
+      const raw = await this.cacheClient.get(`order:tracking:${orderId}`);
+      if (raw) return JSON.parse(raw);
+    } catch {
+      // Fallback to in-memory cache
+    }
+    const mem = this.inMemoryOrderTracking.get(orderId);
+    if (mem && mem.expiresAt > Date.now()) {
+      return mem.data;
+    }
+    this.inMemoryOrderTracking.delete(orderId);
+    return null;
+  }
+
+  async deleteOrderTrackingLocation(orderId: string): Promise<void> {
+    if (!orderId) return;
+    this.inMemoryOrderTracking.delete(orderId);
+    try {
+      await this.cacheClient.del(`order:tracking:${orderId}`);
+    } catch {
+      // Ignored
+    }
+  }
+
+  // ==========================================
+  // REDIS GEO: ONLINE RIDER TRACKING & GEOSEARCH
+  // ==========================================
+  private readonly inMemoryRiderGeo = new Map<string, { lat: number; lng: number; updatedAt: number }>();
+  private readonly RIDER_GEO_KEY = 'riders:online:geo';
+
+  private haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  async addRiderGeo(riderId: string, lat: number, lng: number): Promise<void> {
+    if (!riderId || Number.isNaN(lat) || Number.isNaN(lng)) return;
+    this.inMemoryRiderGeo.set(riderId, { lat, lng, updatedAt: Date.now() });
+    try {
+      await this.cacheClient.geoadd(this.RIDER_GEO_KEY, lng, lat, riderId);
+    } catch {
+      // Fallback to inMemoryRiderGeo when Redis is unavailable
+    }
+  }
+
+  async removeRiderGeo(riderId: string): Promise<void> {
+    if (!riderId) return;
+    this.inMemoryRiderGeo.delete(riderId);
+    try {
+      await this.cacheClient.zrem(this.RIDER_GEO_KEY, riderId);
+    } catch {
+      // Ignored
+    }
+  }
+
+  async searchRidersGeo(
+    lat: number,
+    lng: number,
+    radiusKm: number,
+  ): Promise<Array<{ riderId: string; distanceKm: number; lat: number; lng: number }>> {
+    try {
+      const raw: any = await (this.cacheClient as any).geosearch(
+        this.RIDER_GEO_KEY,
+        'FROMLONLAT',
+        lng,
+        lat,
+        'BYRADIUS',
+        radiusKm,
+        'km',
+        'ASC',
+        'WITHDIST',
+        'WITHCOORD',
+      );
+      if (Array.isArray(raw) && raw.length > 0) {
+        return raw.map((entry: any) => {
+          const riderId = String(entry[0]);
+          const distanceKm = Number(entry[1]);
+          const coords = Array.isArray(entry[2]) ? entry[2] : [lng, lat];
+          return {
+            riderId,
+            distanceKm: Number(distanceKm.toFixed(2)),
+            lng: Number(coords[0]),
+            lat: Number(coords[1]),
+          };
+        });
+      }
+    } catch {
+      // Fallback to in-memory GEO search
+    }
+
+    const cutoff = Date.now() - 15 * 60 * 1000;
+    const results: Array<{ riderId: string; distanceKm: number; lat: number; lng: number }> = [];
+    for (const [riderId, pos] of this.inMemoryRiderGeo.entries()) {
+      if (pos.updatedAt < cutoff) continue;
+      const dist = this.haversineKm(lat, lng, pos.lat, pos.lng);
+      if (dist <= radiusKm) {
+        results.push({
+          riderId,
+          distanceKm: Number(dist.toFixed(2)),
+          lat: pos.lat,
+          lng: pos.lng,
+        });
+      }
+    }
+    return results.sort((a, b) => a.distanceKm - b.distanceKm);
+  }
+
+  // ==========================================
   // HIGH-THROUGHPUT PUB/SUB ENGINE
   // ==========================================
 

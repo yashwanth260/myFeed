@@ -14,7 +14,6 @@ export const Navbar: React.FC = () => {
     notifications,
     setIsNotificationsOpen,
     setScreen,
-    currentUserRole,
     isMobileDrawerOpen,
     setIsMobileDrawerOpen,
     isAudioUnlocked,
@@ -26,25 +25,13 @@ export const Navbar: React.FC = () => {
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EAE4D3] shadow-xs select-none">
+    <header className="sticky top-0 z-30 shrink-0 bg-white/95 backdrop-blur-md border-b border-[#EAE4D3] shadow-xs select-none">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-2">
-          {/* Left: Mobile Drawer Trigger + Brand / Restaurant Info */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <button
-              type="button"
-              id="hamburger-nav-btn"
-              onClick={() => setIsMobileDrawerOpen(!isMobileDrawerOpen)}
-              title={isMobileDrawerOpen ? "Close Menu" : "Open Menu"}
-              className="lg:hidden p-2 text-[#1A1A1A] hover:text-[#B8860B] rounded-xl hover:bg-[#F8F5EC] border border-[#EAE4D3] transition-colors cursor-pointer shrink-0"
-              aria-label="Navigation Menu"
-            >
-              <Menu className="w-5 h-5 text-[#1A1A1A]" />
-            </button>
-
-            {/* Brand Logo (visible on mobile where sidebar is hidden) */}
+          {/* Left: Brand Logo + FEEDO */}
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="flex items-center gap-2 cursor-pointer shrink-0 lg:hidden"
+              className="flex items-center gap-2 cursor-pointer shrink-0"
               onClick={() => setScreen('dashboard')}
               title="FEEDO Dashboard"
             >
@@ -53,28 +40,13 @@ export const Navbar: React.FC = () => {
                 alt="FEEDO"
                 className="w-8 h-8 object-contain shrink-0"
               />
-              <span className="text-lg font-black tracking-tight text-[#1A1A1A] font-heading hidden xs:inline">
-                FEEDO
+              <span className="text-lg sm:text-xl font-black tracking-tight text-[#1A1A1A] font-heading">
+                Feed<span className="text-[#D4AF37]">o</span>
               </span>
-            </div>
-
-            {/* Restaurant Info & Live Badge */}
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-xs sm:text-sm font-bold text-[#1A1A1A] leading-tight truncate">
-                  {restaurant.restaurantName || 'Lucky Family Restaurant'}
-                </h1>
-                <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-bold bg-[#F8F5EC] text-[#B8860B] border border-[#EAE4D3] px-2 py-0.5 rounded-full shrink-0">
-                  ★ {restaurant.rating}
-                </span>
-              </div>
-              <p className="text-[10px] text-[#8C8C8C] truncate hidden sm:block">
-                {restaurant.address}
-              </p>
             </div>
           </div>
 
-          {/* Right: Store Online/Offline Toggle + Audio Toggle + Notifications + Profile */}
+          {/* Right: Store Online/Offline Toggle + Audio Toggle + Notifications + More Menu */}
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* Live Store Open / Closed Switch */}
             <button
@@ -127,20 +99,16 @@ export const Navbar: React.FC = () => {
               )}
             </button>
 
-            {/* Profile Avatar */}
+            {/* More / Navigation Menu (replaces Profile in header) */}
             <button
-              onClick={() => setScreen('profile')}
-              title="Restaurant Profile"
-              className="flex items-center gap-2 p-1 rounded-xl hover:bg-[#F8F5EC] transition-colors border border-[#EAE4D3] cursor-pointer shrink-0"
+              type="button"
+              id="hamburger-nav-btn"
+              onClick={() => setIsMobileDrawerOpen(!isMobileDrawerOpen)}
+              title={isMobileDrawerOpen ? 'Close Menu' : 'More Options'}
+              className="p-2 text-[#1A1A1A] hover:text-[#B8860B] rounded-xl hover:bg-[#F8F5EC] border border-[#EAE4D3] transition-colors cursor-pointer shrink-0"
+              aria-label="More Options"
             >
-              <img
-                src={restaurant.logoUrl || "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=100&q=80"}
-                alt="Store Logo"
-                className="w-7 h-7 rounded-lg object-cover border border-[#EAE4D3]"
-              />
-              <span className="hidden md:inline text-xs font-bold text-[#1A1A1A] pr-1.5 truncate max-w-[90px]">
-                {currentUserRole}
-              </span>
+              <Menu className="w-5 h-5 text-[#1A1A1A]" />
             </button>
           </div>
         </div>

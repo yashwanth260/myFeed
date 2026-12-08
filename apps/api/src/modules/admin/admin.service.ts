@@ -675,21 +675,23 @@ export class AdminService {
     if (!this.prisma.isDbAvailable) {
       return { slotBookings: [], incentiveRecords: [], driverEarnings: [] };
     }
-    const [slotBookings, incentiveRecords, driverEarnings] = await Promise.all([
-      this.prisma.deliverySlotBooking.findMany({
+    try {
+      const slotBookings = await this.prisma.deliverySlotBooking.findMany({
         orderBy: [{ bookingDate: 'desc' }, { createdAt: 'desc' }],
         take: 100,
-      }),
-      this.prisma.deliveryIncentiveRecord.findMany({
+      });
+      const incentiveRecords = await this.prisma.deliveryIncentiveRecord.findMany({
         orderBy: [{ incentiveDate: 'desc' }, { createdAt: 'desc' }],
         take: 100,
-      }),
-      this.prisma.driverEarning.findMany({
+      });
+      const driverEarnings = await this.prisma.driverEarning.findMany({
         include: { driver: { select: { fullName: true, phone: true } } },
         orderBy: { createdAt: 'desc' },
         take: 100,
-      }),
-    ]);
-    return { slotBookings, incentiveRecords, driverEarnings };
+      });
+      return { slotBookings, incentiveRecords, driverEarnings };
+    } catch {
+      return { slotBookings: [], incentiveRecords: [], driverEarnings: [] };
+    }
   }
 }

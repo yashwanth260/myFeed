@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useDelivery } from '../../context/DeliveryContext';
 import { deliveryApiBridge } from '../../services/apiBridge';
+import { OrdersView } from '../orders/OrdersView';
 import {
   totalEarningsSummary,
   nextAutomaticPayout,
@@ -25,12 +27,34 @@ import {
   TrendingUp,
   Wallet,
   ArrowUpRight,
+  Bike,
 } from 'lucide-react';
 import { PayoutStatus } from '../../types';
 
-export const EarningsView: React.FC = () => {
+interface EarningsViewProps {
+  defaultSection?: 'earnings' | 'trips';
+  onSectionChange?: (section: 'earnings' | 'trips') => void;
+}
+
+export const EarningsView: React.FC<EarningsViewProps> = ({
+  defaultSection = 'earnings',
+  onSectionChange,
+}) => {
   const { partner } = useAuth();
+  const { activeOrder, activeOrders } = useDelivery();
   const partnerId = (partner as any)?.applicationId || partner?.id || 'FD-P-10294';
+  const [activeSection, setActiveSection] = useState<'earnings' | 'trips'>(defaultSection);
+
+  useEffect(() => {
+    setActiveSection(defaultSection);
+  }, [defaultSection]);
+
+  const switchSection = (next: 'earnings' | 'trips') => {
+    setActiveSection(next);
+    if (onSectionChange) onSectionChange(next);
+  };
+
+  const activeTripCount = activeOrders && activeOrders.length > 0 ? activeOrders.length : (activeOrder ? 1 : 0);
   const [selectedHistoryItem, setSelectedHistoryItem] = useState<string | null>(null);
   const [timeFilter, setTimeFilter] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'TOTAL'>('WEEK');
   const [slotsData, setSlotsData] = useState<any | null>(null);
@@ -103,7 +127,45 @@ export const EarningsView: React.FC = () => {
 
   return (
     <div className="space-y-4 sm:space-y-5 pb-28 md:pb-12 max-w-xl mx-auto w-full animate-fade-in font-sans">
-      {/* Header */}
+      {/* Integrated Switcher: Earnings | Online Trips */}
+      <div className="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => switchSection('earnings')}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeSection === 'earnings'
+              ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          }`}
+        >
+          <Wallet size={15} />
+          <span>Earnings &amp; Wallet</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchSection('trips')}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeSection === 'trips'
+              ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          }`}
+        >
+          <Bike size={15} />
+          <span>Online Trips</span>
+          {activeTripCount > 0 && (
+            <span className="px-1.5 py-0.5 text-[10px] font-black rounded-full bg-emerald-600 text-white leading-none">
+              {activeTripCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeSection === 'trips' ? (
+        <OrdersView />
+      ) : (
+        <>
+          {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-1">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
@@ -384,6 +446,8 @@ export const EarningsView: React.FC = () => {
           ))}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

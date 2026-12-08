@@ -9,10 +9,9 @@ import {
   Search,
   SlidersHorizontal,
   BellRing,
-  Volume2,
-  VolumeX,
   ArrowRight,
   UtensilsCrossed,
+  Heart,
 } from 'lucide-react';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { OrderFilterModal, DashboardFilterOptions } from '../../components/dashboard/OrderFilterModal';
@@ -22,14 +21,9 @@ const QUICK_CATEGORIES = ['All Active', 'New Orders', 'Preparing', 'Ready for Pi
 export const DashboardScreen: React.FC = () => {
   const {
     restaurant,
-    toggleOnlineStatus,
     orders,
     setSelectedOrder,
     setScreen,
-    isAudioUnlocked,
-    unlockAudio,
-    testOrderSound,
-    showToast,
   } = useApp();
 
   const [activeCategory, setActiveCategory] = useState('All Active');
@@ -50,18 +44,18 @@ export const DashboardScreen: React.FC = () => {
 
   // Core order groups
   const newOrders = useMemo(() =>
-    orders.filter((o) => ['CREATED', 'PAYMENT_CONFIRMED', 'PLACED'].includes(o.status)),
+    orders.filter((o) => ['PENDING', 'CREATED', 'PAYMENT_CONFIRMED', 'PLACED'].includes(o.status)),
     [orders]
   );
 
   const preparingOrders = useMemo(() =>
-    orders.filter((o) => ['RESTAURANT_ACCEPTED', 'PREPARING'].includes(o.status)),
+    orders.filter((o) => ['CONFIRMED', 'RESTAURANT_ACCEPTED', 'PREPARING'].includes(o.status)),
     [orders]
   );
 
   const activeOrders = useMemo(() =>
     orders.filter((o) =>
-      ['PLACED', 'PAYMENT_CONFIRMED', 'RESTAURANT_ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP'].includes(o.status)
+      ['PENDING', 'CONFIRMED', 'PLACED', 'PAYMENT_CONFIRMED', 'RESTAURANT_ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP'].includes(o.status)
     ),
     [orders]
   );
@@ -82,8 +76,8 @@ export const DashboardScreen: React.FC = () => {
     let list = orders;
 
     if (filterOptions.status !== 'ALL') {
-      if (filterOptions.status === 'NEW') list = list.filter((o) => ['PLACED', 'PAYMENT_CONFIRMED', 'CREATED'].includes(o.status));
-      else if (filterOptions.status === 'PREPARING') list = list.filter((o) => o.status === 'PREPARING');
+      if (filterOptions.status === 'NEW') list = list.filter((o) => ['PENDING', 'PLACED', 'PAYMENT_CONFIRMED', 'CREATED'].includes(o.status));
+      else if (filterOptions.status === 'PREPARING') list = list.filter((o) => ['CONFIRMED', 'RESTAURANT_ACCEPTED', 'PREPARING'].includes(o.status));
       else if (filterOptions.status === 'READY') list = list.filter((o) => o.status === 'READY_FOR_PICKUP');
       else if (filterOptions.status === 'COMPLETED') list = deliveredOrders;
       else if (filterOptions.status === 'CANCELLED') list = list.filter((o) => ['RESTAURANT_REJECTED', 'CUSTOMER_CANCELLED'].includes(o.status));
@@ -116,7 +110,7 @@ export const DashboardScreen: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in pb-24 md:pb-8">
 
-      {/* ── Top Bar: Restaurant Name + Status Toggle + Sound Mute ─────────── */}
+      {/* ── Top Bar: Restaurant Name ─────────── */}
       <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE4D3] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
@@ -127,40 +121,6 @@ export const DashboardScreen: React.FC = () => {
           <h1 className="text-xl sm:text-2xl font-black text-[#1A1A1A] font-heading mt-0.5">
             {restaurant.restaurantName || 'Lucky Family Restaurant'}
           </h1>
-        </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-          {/* Live Store Open / Closed Switch */}
-          <button
-            type="button"
-            onClick={toggleOnlineStatus}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-2xs active:scale-95 ${
-              restaurant.isOnline
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                : 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
-            }`}
-          >
-            <span className={`w-2.5 h-2.5 rounded-full ${restaurant.isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-            <span>{restaurant.isOnline ? 'Store Open & Accepting' : 'Store Closed'}</span>
-          </button>
-
-          {/* Mute / Audio Toggle */}
-          <button
-            type="button"
-            onClick={async () => {
-              if (!isAudioUnlocked) {
-                await unlockAudio();
-                showToast('🔔 Kitchen alert sounds enabled!', 'success');
-              } else {
-                testOrderSound();
-                showToast('🔔 Played test alert chime', 'info');
-              }
-            }}
-            title={isAudioUnlocked ? 'Sound active (click to test)' : 'Sound muted (click to enable)'}
-            className="p-2 bg-[#F8F5EC] hover:bg-[#EAE4D3]/50 text-[#B8860B] border border-[#EAE4D3] rounded-xl transition-colors cursor-pointer"
-          >
-            {isAudioUnlocked ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-rose-500" />}
-          </button>
         </div>
       </div>
 
@@ -246,7 +206,7 @@ export const DashboardScreen: React.FC = () => {
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-blue-700 font-heading tabular-nums">
-            22 mins
+            15 mins
           </p>
           <p className="text-[11px] text-[#5C5C5C] font-medium">Target: 20 mins</p>
         </div>
@@ -353,6 +313,63 @@ export const DashboardScreen: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* ── Brand Slogan Footer (No box, exact metallic design adapted for light UI) ── */}
+      <footer className="pt-4 pb-6 px-1">
+        <div className="w-72 sm:w-80 select-none">
+          <div className="font-heading font-black tracking-[-0.045em] leading-[0.88] text-[3.35rem] sm:text-[3.85rem]">
+            <span
+              className="block bg-clip-text text-transparent drop-shadow-[0_1px_1px_rgba(120,80,0,0.22)]"
+              style={{
+                backgroundImage:
+                  'linear-gradient(135deg, #D99B07 0%, #FFE066 28%, #C98A04 52%, #F7C948 76%, #A66E00 100%)',
+              }}
+            >
+              Eat
+            </span>
+            <span
+              className="block bg-clip-text text-transparent drop-shadow-[0_1px_1px_rgba(120,80,0,0.22)]"
+              style={{
+                backgroundImage:
+                  'linear-gradient(135deg, #C98A04 0%, #FFE066 34%, #B87B00 58%, #F4C430 82%, #9A6400 100%)',
+              }}
+            >
+              happy.
+            </span>
+            <span
+              className="block bg-clip-text text-transparent drop-shadow-[0_1px_1px_rgba(120,10,10,0.22)] mt-1"
+              style={{
+                backgroundImage:
+                  'linear-gradient(135deg, #B80C18 0%, #F03E47 32%, #990812 56%, #E0242E 80%, #7A040C 100%)',
+              }}
+            >
+              Live
+            </span>
+            <span
+              className="block bg-clip-text text-transparent drop-shadow-[0_1px_1px_rgba(120,10,10,0.22)]"
+              style={{
+                backgroundImage:
+                  'linear-gradient(135deg, #A80914 0%, #EC323C 36%, #8C0610 60%, #DC2626 84%, #6E030A 100%)',
+              }}
+            >
+              hearty!
+            </span>
+          </div>
+
+          <p className="mt-4 text-[15px] sm:text-base font-extrabold text-[#B87D08] leading-[1.45] tracking-tight">
+            ಊಟ ಮನಸ್ಸಿನ ಸಂತೋಷ,<br />
+            ಜೀವನ ಪೂರ್ಣತೆಯ ಆಸರೆ!
+          </p>
+
+          <div className="w-12 h-[1.5px] bg-[#B81D24] my-3.5" />
+
+          <p className="font-serif text-[14px] sm:text-[15px] font-medium text-[#2A241E] flex items-center gap-1.5 tracking-tight">
+            <span>Crafted with</span>
+            <Heart className="w-4 h-4 text-[#C81E28] fill-[#C81E28] shrink-0" aria-hidden="true" />
+            <span>in Karnataka, India</span>
+          </p>
+        </div>
+      </footer>
 
       {/* Filter Modal */}
       <OrderFilterModal

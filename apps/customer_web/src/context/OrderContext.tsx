@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
 import { Order, OrderTimelineStage, OrderTimelineItem } from '../types';
-import { OrderService } from '../services/api';
+import { OrderService, refreshCustomerTokenIfNeeded } from '../services/api';
 import { coinService } from '../services/coinService';
 import { referralService } from '../services/referralService';
 import { useAuth } from './AuthContext';
@@ -33,20 +33,34 @@ const OrderContext = createContext<OrderContextType | undefined>(undefined);
 
 export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
+  const storageKey = user?.id ? `feedo_orders_${user.id}` : 'feedo_orders_guest';
   const [orders, setOrders] = useState<Order[]>(() => {
     try {
-      const saved = localStorage.getItem('feedo_orders');
+      const key = user?.id ? `feedo_orders_${user.id}` : 'feedo_orders_guest';
+      const saved = localStorage.getItem(key);
       if (saved) return JSON.parse(saved);
     } catch {}
     return [];
   });
   const [liveRiderLocation, setLiveRiderLocation] = useState<{ orderId: string; lat: number; lng: number } | null>(null);
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      setOrders(saved ? JSON.parse(saved) : []);
+    } catch {
+      setOrders([]);
+    }
+    setLiveRiderLocation(null);
+  }, [storageKey]);
+
   // Live poll backend for active order status updates from Restaurant & Delivery portals
   useEffect(() => {
     const apiBase =
       (import.meta as any).env?.VITE_API_BASE_URL ||
-      (typeof window !== 'undefined' && window.location?.hostname
+      (typeof window !== 'undefined' && window.location?.protocol === 'https:'
+        ? `${window.location.origin}/api/v1`
+        : typeof window !== 'undefined' && window.location?.hostname
         ? `http://${window.location.hostname}:4000/api/v1`
         : 'http://localhost:4000/api/v1');
 
@@ -64,44 +78,117 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const syncOrders = async () => {
       try {
-        const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_customer_token') : null;
+        let token = await refreshCustomerTokenIfNeeded();
         if (!token) return;
-        const res = await fetch(`${apiBase}/orders`, {
+        let res = await fetch(`${apiBase}/orders`, {
           headers: { Authorization: `Bearer ${token}` },
         });
+        if (res.status === 401) {
+          const refreshToken = window.localStorage.getItem('feedo_customer_refresh_token');
+          if (refreshToken) {
+            const rfRes = await fetch(`${apiBase}/auth/refresh`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ refreshToken }),
+            });
+            if (rfRes.ok) {
+              const rfJson = await rfRes.json();
+              const rfData = rfJson?.data ?? rfJson;
+              if (rfData?.accessToken) {
+                token = rfData.accessToken;
+                window.localStorage.setItem('feedo_customer_token', rfData.accessToken);
+                if (rfData.refreshToken) {
+                  window.localStorage.setItem('feedo_customer_refresh_token', rfData.refreshToken);
+                }
+                res = await fetch(`${apiBase}/orders`, {
+                  headers: { Authorization: `Bearer ${token}` },
+                });
+              }
+            }
+          }
+        }
         if (!res.ok) return;
         const json = await res.json();
         const backendOrders = Array.isArray(json) ? json : json.data || [];
-        if (!Array.isArray(backendOrders) || backendOrders.length === 0) return;
+        if (!Array.isArray(backendOrders)) return;
+        if (backendOrders.length === 0) {
+          setOrders([]);
+          return;
+        }
 
         setOrders((prev) => {
-          const updatedLocal = prev.map((localOrder) => {
-            const match = backendOrders.find(
-              (b: any) => b.id === localOrder.id || b.orderNumber === localOrder.orderNumber,
+          return backendOrders.map((b: any): Order => {
+            const localOrder = prev.find(
+              (l) => l.id === b.id || l.orderNumber === b.orderNumber,
             );
-            if (!match) return localOrder;
-            if (match.orderStatus === 'REJECTED') {
-              return {
-                ...localOrder,
-                status: 'REJECTED' as const,
-                rejectionReason: match.rejectionReason || localOrder.rejectionReason || 'Rejected by restaurant',
-              };
-            }
-            if (match.orderStatus === 'CANCELLED') {
-              return { ...localOrder, status: 'CANCELLED' as const };
-            }
-            const nextStage = mapBackendStatus(match.orderStatus);
-            const syncedOtp = match.deliveryOtp || localOrder.deliveryOtp;
-            if (!nextStage || nextStage === localOrder.currentStage) {
-              return syncedOtp !== localOrder.deliveryOtp ? { ...localOrder, deliveryOtp: syncedOtp } : localOrder;
-            }
-            const stageIdx = STAGE_SEQUENCE.findIndex((s) => s.stage === nextStage);
-            if (stageIdx < 0) return localOrder;
+            const stage = mapBackendStatus(b.orderStatus) || localOrder?.currentStage || 'ORDER_PLACED';
+            const stageIdx = Math.max(0, STAGE_SEQUENCE.findIndex((s) => s.stage === stage));
+            const addrSnap = b.addressSnapshot || {};
+            const mappedStatus: Order['status'] =
+              b.orderStatus === 'DELIVERED'
+                ? 'COMPLETED'
+                : b.orderStatus === 'REJECTED'
+                ? 'REJECTED'
+                : b.orderStatus === 'CANCELLED'
+                ? 'CANCELLED'
+                : 'ACTIVE';
+            const syncedPartner = b.deliveryAssignment
+              ? {
+                  id: b.deliveryAssignment.driverId || localOrder?.deliveryPartner?.id || 'driver-1',
+                  name: b.deliveryAssignment.driverName || localOrder?.deliveryPartner?.name || 'Feedo Rider',
+                  phone: b.deliveryAssignment.driverPhone || localOrder?.deliveryPartner?.phone || '+91 98765 88991',
+                  rating: localOrder?.deliveryPartner?.rating || 4.8,
+                  vehicleNumber: b.deliveryAssignment.vehiclePlate || localOrder?.deliveryPartner?.vehicleNumber || 'KA 05 AB 1234',
+                  vehicleType: localOrder?.deliveryPartner?.vehicleType || 'Scooter',
+                  photo: localOrder?.deliveryPartner?.photo || 'https://images.unsplash.com/photo-1633332755192-727a05c4013d?w=150&auto=format&fit=crop',
+                }
+              : localOrder?.deliveryPartner;
+
             return {
-              ...localOrder,
-              deliveryOtp: syncedOtp,
-              status: (nextStage === 'DELIVERED' ? 'COMPLETED' : 'ACTIVE') as 'COMPLETED' | 'ACTIVE',
-              currentStage: nextStage,
+              id: b.id,
+              orderNumber: b.orderNumber || b.id,
+              category: (String(b.businessCategory || 'FOOD').toLowerCase() === 'groceries' ? 'feedomart' : String(b.businessCategory || 'FOOD').toLowerCase()) as any,
+              restaurantId: b.restaurantId,
+              restaurantName: b.restaurant?.name || localOrder?.restaurantName || 'Feedo Partner',
+              restaurantLat: b.restaurant?.latitude ?? localOrder?.restaurantLat,
+              restaurantLng: b.restaurant?.longitude ?? localOrder?.restaurantLng,
+              items: (b.items || []).map((it: any) => ({
+                id: it.id,
+                productId: it.menuItemId || it.id,
+                name: it.name,
+                price: Math.round((it.unitPricePaise || 0) / 100),
+                quantity: it.quantity || 1,
+                image: '',
+                type: 'veg' as const,
+              })),
+              itemTotal: Math.round((b.subtotalPaise || 0) / 100),
+              deliveryFee: Math.round((b.deliveryFeePaise || 0) / 100),
+              platformFee: Math.round((b.serviceFeePaise || 0) / 100),
+              taxes: Math.round((b.taxPaise || 0) / 100),
+              discount: Math.round((b.discountPaise || 0) / 100),
+              deliveryTip: 0,
+              finalAmount: Math.round((b.finalTotalPaise || b.subtotalPaise || 0) / 100),
+              deliveryAddress: localOrder?.deliveryAddress || {
+                id: 'addr-restored',
+                type: 'Home',
+                label: addrSnap.title || 'Delivery',
+                name: 'Customer',
+                phone: '',
+                flatNumber: '',
+                street: addrSnap.fullAddress || 'Devanahalli',
+                city: addrSnap.city || 'Devanahalli',
+                pincode: addrSnap.postalCode || '562110',
+                latitude: addrSnap.latitude ?? 13.2473,
+                longitude: addrSnap.longitude ?? 77.7126,
+                isDefault: true,
+              },
+              paymentMethod: localOrder?.paymentMethod || 'UPI',
+              paymentStatus: localOrder?.paymentStatus || 'PAID',
+              deliveryOtp: b.deliveryOtp || localOrder?.deliveryOtp,
+              deliveryPartner: syncedPartner,
+              rejectionReason: b.rejectionReason || localOrder?.rejectionReason,
+              status: mappedStatus,
+              currentStage: stage,
               timeline: STAGE_SEQUENCE.map((s, idx) => ({
                 stage: s.stage,
                 label: s.label,
@@ -110,87 +197,36 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 active: idx === stageIdx,
                 timestamp: idx <= stageIdx ? 'Live' : undefined,
               })),
+              estimatedDeliveryTime: localOrder?.estimatedDeliveryTime || '25-35 mins',
+              createdAt: b.createdAt || localOrder?.createdAt || new Date().toISOString(),
             };
           });
-
-          const missingFromLocal = backendOrders
-            .filter((b: any) => !prev.some((l) => l.id === b.id || l.orderNumber === b.orderNumber))
-            .map((b: any): Order => {
-              const stage = mapBackendStatus(b.orderStatus) || 'ORDER_PLACED';
-              const stageIdx = Math.max(0, STAGE_SEQUENCE.findIndex((s) => s.stage === stage));
-              const addrSnap = b.addressSnapshot || {};
-              return {
-                id: b.id,
-                orderNumber: b.orderNumber || b.id,
-                category: (String(b.businessCategory || 'FOOD').toLowerCase() === 'groceries' ? 'feedomart' : String(b.businessCategory || 'FOOD').toLowerCase()) as any,
-                restaurantId: b.restaurantId,
-                restaurantName: b.restaurant?.name || 'Feedo Partner',
-                restaurantLat: b.restaurant?.latitude,
-                restaurantLng: b.restaurant?.longitude,
-                items: (b.items || []).map((it: any) => ({
-                  id: it.id,
-                  productId: it.menuItemId || it.id,
-                  name: it.name,
-                  price: Math.round((it.unitPricePaise || 0) / 100),
-                  quantity: it.quantity || 1,
-                  image: '',
-                  type: 'veg' as const,
-                })),
-                itemTotal: Math.round((b.subtotalPaise || 0) / 100),
-                deliveryFee: Math.round((b.deliveryFeePaise || 0) / 100),
-                platformFee: Math.round((b.serviceFeePaise || 0) / 100),
-                taxes: Math.round((b.taxPaise || 0) / 100),
-                discount: Math.round((b.discountPaise || 0) / 100),
-                deliveryTip: 0,
-                finalAmount: Math.round((b.finalTotalPaise || b.subtotalPaise || 0) / 100),
-                deliveryAddress: {
-                  id: 'addr-restored',
-                  type: 'Home',
-                  label: addrSnap.title || 'Delivery',
-                  name: 'Customer',
-                  phone: '',
-                  flatNumber: '',
-                  street: addrSnap.fullAddress || 'Devanahalli',
-                  city: addrSnap.city || 'Devanahalli',
-                  pincode: addrSnap.postalCode || '562110',
-                  latitude: addrSnap.latitude ?? 13.2473,
-                  longitude: addrSnap.longitude ?? 77.7126,
-                  isDefault: true,
-                },
-                paymentMethod: 'UPI',
-                paymentStatus: 'PAID',
-                deliveryOtp: b.deliveryOtp,
-                status: b.orderStatus === 'DELIVERED' ? 'COMPLETED' : b.orderStatus === 'REJECTED' ? 'REJECTED' : b.orderStatus === 'CANCELLED' ? 'CANCELLED' : 'ACTIVE',
-                currentStage: stage,
-                timeline: STAGE_SEQUENCE.map((s, idx) => ({
-                  stage: s.stage,
-                  label: s.label,
-                  description: s.desc,
-                  completed: idx <= stageIdx,
-                  active: idx === stageIdx,
-                  timestamp: idx <= stageIdx ? 'Live' : undefined,
-                })),
-                estimatedDeliveryTime: '25-35 mins',
-                createdAt: b.createdAt || new Date().toISOString(),
-              };
-            });
-
-          return missingFromLocal.length > 0 ? [...missingFromLocal, ...updatedLocal] : updatedLocal;
         });
       } catch {}
     };
 
     syncOrders();
-    const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_customer_token') : null;
     const wsBase = apiBase.replace(/\/api\/v1\/?$/, '');
-    const socket = token
-      ? io(`${wsBase}/orders`, { auth: { token }, transports: ['websocket', 'polling'] })
-      : null;
-    if (socket) {
-      const onOrderEvent = () => { syncOrders(); };
+    let socket: ReturnType<typeof io> | null = null;
+
+    const connectSocket = () => {
+      socket?.disconnect();
+      const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_customer_token') : null;
+      if (!token) {
+        socket = null;
+        return;
+      }
+      socket = io(`${wsBase}/orders`, { auth: { token }, transports: ['websocket', 'polling'] });
+      const onOrderEvent = () => {
+        syncOrders();
+      };
       socket.on('order:placed', onOrderEvent);
       socket.on('order:status_updated', onOrderEvent);
       socket.on('order:delivered', onOrderEvent);
+      socket.on('restaurant:accepted', onOrderEvent);
+      socket.on('restaurant:rejected', onOrderEvent);
+      socket.on('kitchen:prep_started', onOrderEvent);
+      socket.on('kitchen:ready_for_pickup', onOrderEvent);
       socket.on('courier:assigned', onOrderEvent);
       socket.on('courier:picked_up', onOrderEvent);
       socket.on('courier:location_update', (payload: any) => {
@@ -202,19 +238,29 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (activeId) {
         socket.emit('subscribe:order', { orderId: activeId });
       }
-    }
+    };
+
+    connectSocket();
+    const handleAuthChanged = () => {
+      connectSocket();
+      syncOrders();
+    };
+    window.addEventListener('feedo-customer-auth-changed', handleAuthChanged);
     const timer = setInterval(() => {
       if (!document.hidden) syncOrders();
-    }, 30_000);
+    }, 4_000);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('feedo-customer-auth-changed', handleAuthChanged);
       socket?.disconnect();
     };
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
-    localStorage.setItem('feedo_orders', JSON.stringify(orders));
-  }, [orders]);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(orders));
+    } catch {}
+  }, [orders, storageKey]);
 
   const activeOrder = orders.find((o) => o.status === 'ACTIVE') || null;
 

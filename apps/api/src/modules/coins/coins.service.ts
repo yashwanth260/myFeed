@@ -1,7 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
+import { sharedUsers, saveLocalDb } from '../admin/shared-platform-store';
+
+const COINS_FILE = path.resolve(process.cwd(), 'apps/api/data/coins.json');
 
 @Injectable()
 export class CoinsService {
@@ -11,8 +16,65 @@ export class CoinsService {
     private readonly auditService: AuditService,
   ) {}
 
+  private loadOfflineCoins(): { transactions: any[] } {
+    try {
+      if (fs.existsSync(COINS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(COINS_FILE, 'utf-8'));
+        return { transactions: Array.isArray(parsed?.transactions) ? parsed.transactions : [] };
+      }
+    } catch {}
+    return { transactions: [] };
+  }
+
+  private saveOfflineCoins(data: { transactions: any[] }) {
+    try {
+      const dir = path.dirname(COINS_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(COINS_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    } catch {}
+  }
+
   async getWallet(userId: string) {
     const cfg = await this.settingsService.getConfig();
+    if (!this.prisma.isDbAvailable) {
+      const user = sharedUsers.find((u: any) => u.id === userId) || {
+        id: userId,
+        fullName: 'Feedo Customer',
+        email: '',
+        phone: '',
+        coinsBalance: 0,
+        totalCoinsEarned: 0,
+        totalCoinsRedeemed: 0,
+      };
+      const coinsBalance = Number((user as any).coinsBalance || 0);
+      const totalCoinsEarned = Number((user as any).totalCoinsEarned || 0);
+      const totalCoinsRedeemed = Number((user as any).totalCoinsRedeemed || 0);
+      const coinsPerRupee = Number(cfg.coinsPerRupee || 100);
+      const minRedeemCoins = Number(cfg.minRedeemCoins || 5000);
+      const canRedeem = coinsBalance >= minRedeemCoins;
+      const coinsNeeded = canRedeem ? 0 : minRedeemCoins - coinsBalance;
+      const minRedeemRupees = Math.floor(minRedeemCoins / coinsPerRupee);
+      const transactions = this.loadOfflineCoins()
+        .transactions.filter((t) => t.userId === userId)
+        .slice(0, 50);
+      return {
+        userId: user.id,
+        coinsBalance,
+        totalCoinsEarned,
+        totalCoinsRedeemed,
+        coinsPerRupee,
+        coinsPerOrder: Number(cfg.coinsPerOrder || 50),
+        minRedeemCoins,
+        minRedeemRupees,
+        rupeeValue: Number((coinsBalance / coinsPerRupee).toFixed(2)),
+        canRedeem,
+        coinsNeededForRedemption: coinsNeeded,
+        statusMessage: canRedeem
+          ? `Congratulations! You can now redeem ₹${minRedeemRupees}.`
+          : `Collect ${coinsNeeded.toLocaleString('en-IN')} more coins to unlock redemption.`,
+        transactions,
+      };
+    }
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -62,6 +124,32 @@ export class CoinsService {
     const cfg = await this.settingsService.getConfig();
     const coinsToCredit = Number(cfg.coinsPerOrder || 50);
     if (coinsToCredit <= 0) return { credited: false, coins: 0 };
+
+    if (!this.prisma.isDbAvailable) {
+      const store = this.loadOfflineCoins();
+      const existing = store.transactions.find((t) => t.orderId === orderId && t.type === 'EARN');
+      if (existing) return { credited: false, coins: 0 };
+      const rupeeValuePaise = Math.round((coinsToCredit / Number(cfg.coinsPerRupee || 100)) * 100);
+      const tx = {
+        id: `ctx-${Date.now()}`,
+        userId,
+        orderId,
+        type: 'EARN',
+        amount: coinsToCredit,
+        rupeeValuePaise,
+        reason: `Completed order reward (+${coinsToCredit} Feedo Coins)`,
+        createdAt: new Date().toISOString(),
+      };
+      store.transactions.unshift(tx);
+      this.saveOfflineCoins(store);
+      const u = sharedUsers.find((usr: any) => usr.id === userId) as any;
+      if (u) {
+        u.coinsBalance = Number(u.coinsBalance || 0) + coinsToCredit;
+        u.totalCoinsEarned = Number(u.totalCoinsEarned || 0) + coinsToCredit;
+        saveLocalDb();
+      }
+      return { credited: true, coins: coinsToCredit };
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.coinTransaction.findUnique({
@@ -146,6 +234,31 @@ export class CoinsService {
   }
 
   async adminListCustomers(search?: string) {
+    if (!this.prisma.isDbAvailable) {
+      const q = (search || '').trim().toLowerCase();
+      const customers = sharedUsers
+        .filter((u: any) => (u.role || 'CUSTOMER') === 'CUSTOMER')
+        .filter(
+          (u: any) =>
+            !q ||
+            (u.fullName || '').toLowerCase().includes(q) ||
+            (u.email || '').toLowerCase().includes(q) ||
+            (u.phone || '').toLowerCase().includes(q),
+        )
+        .slice(0, 100)
+        .map((u: any) => ({
+          id: u.id,
+          fullName: u.fullName,
+          email: u.email,
+          phone: u.phone,
+          coinsBalance: Number(u.coinsBalance || 0),
+          totalCoinsEarned: Number(u.totalCoinsEarned || 0),
+          totalCoinsRedeemed: Number(u.totalCoinsRedeemed || 0),
+          createdAt: u.createdAt,
+        }));
+      const transactions = this.loadOfflineCoins().transactions.slice(0, 100);
+      return { customers, transactions };
+    }
     const where: any = { role: 'CUSTOMER' };
     if (search && search.trim()) {
       const q = search.trim();
@@ -191,6 +304,54 @@ export class CoinsService {
 
     const cfg = await this.settingsService.getConfig();
     const coinsPerRupee = Number(cfg.coinsPerRupee || 100);
+
+    if (!this.prisma.isDbAvailable) {
+      const u = sharedUsers.find((usr: any) => usr.id === userId) as any;
+      if (!u) throw new NotFoundException('Customer not found');
+      const curBalance = Number(u.coinsBalance || 0);
+      if (numAmount < 0 && curBalance + numAmount < 0) {
+        throw new BadRequestException('Adjustment would result in negative coin balance.');
+      }
+      u.coinsBalance = curBalance + numAmount;
+      if (numAmount > 0) {
+        u.totalCoinsEarned = Number(u.totalCoinsEarned || 0) + numAmount;
+      } else {
+        u.totalCoinsRedeemed = Number(u.totalCoinsRedeemed || 0) + Math.abs(numAmount);
+      }
+      saveLocalDb();
+      const store = this.loadOfflineCoins();
+      const txRecord = {
+        id: `ctx-${Date.now()}`,
+        userId,
+        type: numAmount > 0 ? 'ADMIN_ADD' : 'ADMIN_DEDUCT',
+        amount: numAmount,
+        rupeeValuePaise: Math.round((Math.abs(numAmount) / coinsPerRupee) * 100),
+        reason: reason.trim(),
+        adminId,
+        user: { fullName: u.fullName, email: u.email, phone: u.phone },
+        createdAt: new Date().toISOString(),
+      };
+      store.transactions.unshift(txRecord);
+      this.saveOfflineCoins(store);
+      await this.auditService.log({
+        actorId: adminId,
+        action: numAmount > 0 ? 'ADMIN_COINS_ADDED' : 'ADMIN_COINS_DEDUCTED',
+        targetType: 'USER',
+        targetId: userId,
+        details: { amount: numAmount, reason: reason.trim(), newBalance: u.coinsBalance },
+      });
+      return {
+        user: {
+          id: u.id,
+          fullName: u.fullName,
+          email: u.email,
+          coinsBalance: u.coinsBalance,
+          totalCoinsEarned: u.totalCoinsEarned || 0,
+          totalCoinsRedeemed: u.totalCoinsRedeemed || 0,
+        },
+        transaction: txRecord,
+      };
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { id: userId } });

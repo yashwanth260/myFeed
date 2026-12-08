@@ -21,6 +21,9 @@ const deliveryOsrmCache = new Map<string, { pts: [number, number][]; distanceKm?
 
 const getDeliveryMapsApiBase = () => {
   if (typeof window !== 'undefined' && window.location?.hostname) {
+    if (window.location.protocol === 'https:') {
+      return '/api/v1/maps';
+    }
     return `http://${window.location.hostname}:4000/api/v1/maps`;
   }
   return 'http://localhost:4000/api/v1/maps';

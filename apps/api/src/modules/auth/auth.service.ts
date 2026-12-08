@@ -311,6 +311,101 @@ export class AuthService {
     return { success: true, user: shared, ...tokens };
   }
 
+  async refreshTokens(refreshToken: string) {
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh token is required.');
+    }
+    try {
+      const decoded = this.jwtService.verify(refreshToken, {
+        secret: envConfig.jwt.refreshSecret,
+      }) as { sub: string; email: string; role: string };
+      const tokens = this.generateTokens(decoded.sub, decoded.email || '', decoded.role);
+      return {
+        user: {
+          id: decoded.sub,
+          email: decoded.email || '',
+          role: decoded.role,
+        },
+        ...tokens,
+      };
+    } catch {
+      throw new UnauthorizedException('Invalid or expired refresh token.');
+    }
+  }
+
+  async validateReferralCode(referralCode: string, currentPhone?: string) {
+    const cleanCode = String(referralCode || '').trim().toUpperCase();
+    if (!cleanCode) {
+      return { valid: false, error: 'Please enter a referral code.' };
+    }
+
+    const computeCode = (fullName?: string | null, phone?: string | null): string => {
+      const firstWord = String(fullName || 'USER')
+        .trim()
+        .split(/\s+/)[0]
+        .replace(/[^A-Za-z0-9]/g, '')
+        .toUpperCase() || 'USER';
+      const last4 = String(phone || '').replace(/\D/g, '').slice(-4);
+      return last4 ? `FDO-${firstWord}-${last4}` : '';
+    };
+
+    const currentLast10 = String(currentPhone || '').replace(/\D/g, '').slice(-10);
+    let candidates: Array<{ id: string; fullName: string; phone: string }> = [];
+
+    if (this.prisma.isDbAvailable) {
+      try {
+        const dbUsers = await this.prisma.user.findMany({
+          select: { id: true, fullName: true, phone: true },
+          take: 1000,
+        });
+        candidates = dbUsers.map((u) => ({
+          id: u.id,
+          fullName: u.fullName || 'Feedo User',
+          phone: u.phone || '',
+        }));
+      } catch {
+        // Fallback below
+      }
+    }
+
+    if (candidates.length === 0) {
+      const { sharedUsers } = await import('../admin/shared-platform-store');
+      candidates = sharedUsers.map((u) => ({
+        id: u.id,
+        fullName: u.fullName || 'Feedo User',
+        phone: u.phone || '',
+      }));
+    }
+
+    const matchedFriend = candidates.find((u) => {
+      const generated = computeCode(u.fullName, u.phone);
+      return generated === cleanCode || u.id.toUpperCase() === cleanCode;
+    });
+
+    if (!matchedFriend) {
+      return {
+        valid: false,
+        error: 'Referral code not found. Please enter a valid code shared by a registered Feedo user.',
+      };
+    }
+
+    const friendLast10 = String(matchedFriend.phone || '').replace(/\D/g, '').slice(-10);
+    if (currentLast10 && friendLast10 && currentLast10 === friendLast10) {
+      return {
+        valid: false,
+        error: 'You cannot apply your own referral code.',
+      };
+    }
+
+    return {
+      valid: true,
+      referral_code: cleanCode,
+      referrer_id: matchedFriend.id,
+      referrer_name: matchedFriend.fullName,
+      message: `Verified! Referral from ${matchedFriend.fullName} applied.`,
+    };
+  }
+
   private generateTokens(userId: string, email: string, role: string) {
     const payload = { sub: userId, email, role };
 

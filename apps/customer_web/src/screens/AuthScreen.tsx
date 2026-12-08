@@ -6,6 +6,8 @@ import { cleanPhoneNumber, CustomerDatabase } from '../services/customerDatabase
 import { PolicyModal, PolicyTab } from '../components/common/PolicyModal';
 import { AddressMapPicker } from '../components/common/AddressMapPicker';
 import { reverseGeocodeCoordinates } from '../utils/geocoding';
+import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback } from '../utils/supabaseGoogleAuth';
+import { getCurrentDeviceGpsLocation } from '../utils/geolocation';
 import { CustomerRegistrationData, UserProfile } from '../types';
 import { referralService } from '../services/referralService';
 import {
@@ -49,6 +51,14 @@ type AuthStage =
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => {
   const { loginWithPhone, completeRegistration, guestLogin } = useAuth();
+
+  useEffect(() => {
+    consumeSupabaseGoogleCallback().then((gUser) => {
+      if (!gUser) return;
+      guestLogin();
+      onSuccess();
+    });
+  }, []);
 
   const savedCustomerRegDraft = (() => {
     try {
@@ -250,8 +260,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
     const cleanPrimary = cleanPhoneNumber(primary);
 
     if (!cleanAlt) {
-      setAlternatePhoneError('Alternate mobile number is mandatory.');
-      return false;
+      setAlternatePhoneError('');
+      return true;
     }
     if (!/^[6-9]\d{9}$/.test(cleanAlt)) {
       setAlternatePhoneError('Alternate mobile number must be a valid 10-digit Indian number.');
@@ -346,8 +356,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
         setOtpCountdown(30);
         setOtpExpiryTime(Date.now() + 5 * 60 * 1000);
         setOtpAttemptsLeft(3);
-        setOtpHint(`Test OTP: ${res.testOtp || '4281'}`);
-        setOtpCode('4281'); // Pre-fill test OTP for instantaneous test flow
+        setOtpHint(res.testOtp ? `OTP: ${res.testOtp}` : 'Enter the 6-digit OTP sent via SMS');
+        setOtpCode(res.testOtp ? String(res.testOtp) : '');
 
         if (res.isExistingCustomer) {
           // Existing customer -> Direct OTP login flow
@@ -465,8 +475,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
         setOtpCountdown(30);
         setOtpExpiryTime(Date.now() + 5 * 60 * 1000);
         setOtpAttemptsLeft(3);
-        setOtpHint(`Test OTP: ${res.testOtp || '4281'}`);
-        setOtpCode('4281');
+        setOtpHint(res.testOtp ? `OTP: ${res.testOtp}` : 'Enter the 6-digit OTP sent via SMS');
+        setOtpCode(res.testOtp ? String(res.testOtp) : '');
       } else {
         setOtpError(res.message);
       }
@@ -496,44 +506,30 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
   // -------------------------------------------------------------
   // GPS Location Detection (Step 3 Option A)
   // -------------------------------------------------------------
-  const handleUseCurrentLocation = () => {
+  const handleUseCurrentLocation = async () => {
     setGpsError('');
     setIsGpsLoading(true);
+    try {
+      const { latitude: lat, longitude: lng } = await getCurrentDeviceGpsLocation();
+      setLatitude(lat);
+      setLongitude(lng);
 
-    if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const lat = position.coords.latitude;
-          const lng = position.coords.longitude;
-          setLatitude(lat);
-          setLongitude(lng);
-
-          try {
-            const geocoded = await reverseGeocodeCoordinates(lat, lng);
-            if (geocoded.flatNumber) setFlatNumber(geocoded.flatNumber);
-            if (geocoded.buildingName) setBuildingName(geocoded.buildingName);
-            if (geocoded.street) setStreet(geocoded.street);
-            if (geocoded.areaLocality) setAreaLocality(geocoded.areaLocality);
-            if (geocoded.city) setVillageCity(geocoded.city);
-            if (geocoded.district) setDistrict(geocoded.district);
-            if (geocoded.state) setState(geocoded.state);
-            if (geocoded.pincode) setPincode(geocoded.pincode);
-            if (geocoded.landmark) setLandmark(geocoded.landmark);
-          } finally {
-            setIsGpsLoading(false);
-          }
-        },
-        () => {
-          setIsGpsLoading(false);
-          setGpsError(
-            'GPS permission denied or timed out. You can still enter your delivery address manually below.'
-          );
-        },
-        { enableHighAccuracy: true, timeout: 6000 }
+      const geocoded = await reverseGeocodeCoordinates(lat, lng);
+      if (geocoded.flatNumber) setFlatNumber(geocoded.flatNumber);
+      if (geocoded.buildingName) setBuildingName(geocoded.buildingName);
+      if (geocoded.street) setStreet(geocoded.street);
+      if (geocoded.areaLocality) setAreaLocality(geocoded.areaLocality);
+      if (geocoded.city) setVillageCity(geocoded.city);
+      if (geocoded.district) setDistrict(geocoded.district);
+      if (geocoded.state) setState(geocoded.state);
+      if (geocoded.pincode) setPincode(geocoded.pincode);
+      if (geocoded.landmark) setLandmark(geocoded.landmark);
+    } catch {
+      setGpsError(
+        'GPS permission denied or timed out. You can still enter your delivery address manually below.'
       );
-    } else {
+    } finally {
       setIsGpsLoading(false);
-      setGpsError('Geolocation is not supported by your browser. Please enter your address manually.');
     }
   };
 
@@ -813,6 +809,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={startSupabaseGoogleSignIn}
+              className="w-full mt-2.5 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>Continue with Google</span>
+            </button>
+
             {/* Quick Demo Accounts Switcher Pill */}
             <div className="pt-3 border-t border-white/10 text-center">
               <p className="text-[11px] text-gray-400">
@@ -1044,11 +1048,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
               </p>
             </div>
 
-            {/* 3. Alternate Mobile Number (Mandatory) */}
+            {/* 3. Alternate Mobile Number (Optional) */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-gray-300 flex items-center justify-between">
                 <span>3. Alternate Mobile Number</span>
-                <span className="text-[10px] text-feedo-gold">Mandatory</span>
+                <span className="text-[10px] text-gray-400">Optional</span>
               </label>
               <div className="flex items-center gap-2">
                 <div className="px-3 py-3 rounded-2xl bg-black/40 border border-white/10 text-xs font-bold text-white select-none">

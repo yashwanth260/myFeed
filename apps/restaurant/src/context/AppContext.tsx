@@ -100,6 +100,7 @@ export interface ToastMessage {
 interface AppContextType {
   currentScreen: ScreenName;
   setScreen: (screen: ScreenName) => void;
+  goBack: (fallback?: ScreenName) => void;
   currentUserRole: UserRole;
   setCurrentUserRole: (role: UserRole) => void;
 
@@ -279,9 +280,76 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const savedView = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_rest_auth_view') : null;
       if (savedView === 'register' || savedView === 'documents') return savedView;
+      const savedScreen = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_current_screen') : null;
+      if (savedScreen && savedScreen !== 'splash') {
+        return savedScreen as ScreenName;
+      }
     } catch {}
     return 'splash';
   });
+  const [screenHistory, setScreenHistory] = useState<ScreenName[]>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_screen_history') : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && currentScreen && currentScreen !== 'splash') {
+        window.localStorage.setItem('feedo_restaurant_current_screen', currentScreen);
+      }
+    } catch {}
+  }, [currentScreen]);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('feedo_restaurant_screen_history', JSON.stringify(screenHistory.slice(-15)));
+      }
+    } catch {}
+  }, [screenHistory]);
+
+  const navigateToScreen = useCallback((screen: ScreenName) => {
+    setCurrentScreen((prev) => {
+      if (prev !== screen && prev !== 'splash') {
+        setScreenHistory((h) => [...h.slice(-15), prev]);
+        try {
+          if (typeof window !== 'undefined') {
+            window.history.pushState({ screen }, '', `#${screen}`);
+          }
+        } catch {}
+      }
+      return screen;
+    });
+  }, []);
+
+  const goBack = useCallback((fallback: ScreenName = 'dashboard') => {
+    setScreenHistory((h) => {
+      if (h.length === 0) {
+        setCurrentScreen(fallback);
+        return h;
+      }
+      const previous = h[h.length - 1] || fallback;
+      setCurrentScreen(previous);
+      return h.slice(0, -1);
+    });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (currentScreen !== 'dashboard' && currentScreen !== 'splash' && currentScreen !== 'login') {
+        const preAuthList: ScreenName[] = ['welcome', 'terms', 'privacy', 'acceptance', 'permissions', 'onboarding', 'otp', 'register', 'documents', 'verification_status', 'approval', 'setup'];
+        goBack(preAuthList.includes(currentScreen) ? 'login' : 'dashboard');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [currentScreen, goBack]);
 
   // Restaurant data (persisted in localStorage so registered ID & approval status survive refresh)
   const [restaurant, setRestaurant] = useState<RestaurantDetails>(() => {
@@ -320,26 +388,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch { }
   }, [restaurant]);
 
-  // Sync menu items from backend whenever restaurant.id is available (isolated per restaurant)
+  const mapBackendMenuItems = (items: any[]): MenuItem[] =>
+    items.map((it: any) => ({
+      id: it.id,
+      name: it.name,
+      category: typeof it.category === 'object' ? (it.category?.name || 'Main Course') : (it.category || 'Main Course'),
+      price: typeof it.pricePaise === 'number' ? Math.round(it.pricePaise / 100) : Number(it.price || 0),
+      description: it.description || '',
+      isVeg: typeof it.isVeg === 'boolean' ? it.isVeg : it.dietaryType !== 'NON_VEG',
+      isAvailable: it.isAvailable ?? true,
+      prepTimeMins: it.prepTimeMins || 15,
+      imageUrl: it.imageUrl || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=400&q=80',
+      rating: it.rating || 4.5,
+      votes: it.votes || 0,
+    }));
+
+  // Sync menu items from backend PostgreSQL whenever restaurant.id is available
   useEffect(() => {
     if (!restaurant.id) return;
     let cancelled = false;
     restaurantApiBridge.fetchMenu(restaurant.id).then((items) => {
       if (cancelled || !Array.isArray(items)) return;
-      const mapped: MenuItem[] = items.map((it: any) => ({
-        id: it.id,
-        name: it.name,
-        category: typeof it.category === 'object' ? (it.category?.name || 'Main Course') : (it.category || 'Main Course'),
-        price: typeof it.pricePaise === 'number' ? Math.round(it.pricePaise / 100) : Number(it.price || 0),
-        description: it.description || '',
-        isVeg: typeof it.isVeg === 'boolean' ? it.isVeg : it.dietaryType !== 'NON_VEG',
-        isAvailable: it.isAvailable ?? true,
-        prepTimeMins: it.prepTimeMins || 15,
-        imageUrl: it.imageUrl || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=400&q=80',
-        rating: it.rating || 4.5,
-        votes: it.votes || 0,
-      }));
-      setMenuItems(mapped);
+      setMenuItems(mapBackendMenuItems(items));
     });
     return () => {
       cancelled = true;
@@ -396,11 +466,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isSupabaseLive, setIsSupabaseLive] = useState<boolean>(isSupabaseConfigured());
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  const [notifications, setNotifications] = useState<AppNotification[]>([
-    { id: 'notif-1', title: 'New Order Received', message: 'Order #FD10245 received from Rahul Kumar', time: '11:42 AM', type: 'ORDER', read: false },
-    { id: 'notif-2', title: 'Rider Assigned', message: 'Arun Kumar is on his way to your restaurant', time: '11:45 AM', type: 'RIDER', read: false },
-    { id: 'notif-3', title: 'Daily Settlement Processed', message: '₹14,207 transferred to HDFC Bank ****9921', time: '10:00 AM', type: 'PAYMENT', read: true },
-  ]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Sound Settings State
@@ -412,8 +478,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubscribe = orderSoundService.addUnlockListener((unlocked) => {
       setIsAudioUnlocked(unlocked);
     });
+    const autoUnlock = () => {
+      if (!orderSoundService.isAudioUnlocked()) {
+        orderSoundService.unlockAudio().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', autoUnlock, { passive: true });
+    window.addEventListener('keydown', autoUnlock, { passive: true });
     return () => {
       unsubscribe();
+      window.removeEventListener('pointerdown', autoUnlock);
+      window.removeEventListener('keydown', autoUnlock);
     };
   }, []);
 
@@ -480,10 +555,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setIsLoading(true);
     try {
-      const [restRes, ordersRes, menuRes, settRes] = await Promise.all([
+      const [restRes, ordersRes, backendMenuItems, settRes] = await Promise.all([
         restaurantService.getRestaurant(restaurant.id),
         orderService.getOrders(restaurant.id),
-        menuService.getMenuItems(restaurant.id),
+        restaurantApiBridge.fetchMenu(restaurant.id || 'res-feedo-central'),
         settlementService.getSettlements(restaurant.id),
       ]);
 
@@ -492,7 +567,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setOrders(ordersRes.data);
         orderSoundService.seedKnownOrderIds(ordersRes.data.map(o => o.id));
       }
-      if (menuRes.success && menuRes.data) setMenuItems(menuRes.data);
+      if (Array.isArray(backendMenuItems)) {
+        setMenuItems(mapBackendMenuItems(backendMenuItems));
+      }
       if (settRes.success && settRes.data) setSettlements(settRes.data);
     } catch (err: any) {
       showToast('Could not refresh data from server', 'error');
@@ -512,20 +589,176 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // --- REAL-TIME LIVE SYNC WITH UNIFIED BACKEND (PORT 4000) ---
   const notifiedOrderIdsRef = useRef<Set<string>>(new Set());
 
+  // Reset cached order & notification state when switching restaurant accounts
+  useEffect(() => {
+    setOrders([]);
+    setIncomingOrder(null);
+    setSelectedOrder(null);
+    setNotifications([]);
+    notifiedOrderIdsRef.current.clear();
+  }, [restaurant.id]);
+
+  // Redirect cleanly to login if restaurant JWT expires and refresh fails
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      const preAuthScreens = ['splash', 'welcome', 'terms', 'privacy', 'acceptance', 'permissions', 'onboarding', 'login', 'otp', 'register', 'documents'];
+      if (!preAuthScreens.includes(currentScreen)) {
+        setCurrentScreen('login');
+      }
+    };
+    window.addEventListener('feedo-restaurant-auth-expired', handleAuthExpired);
+    return () => window.removeEventListener('feedo-restaurant-auth-expired', handleAuthExpired);
+  }, [currentScreen]);
+
   useEffect(() => {
     let isCancelled = false;
+    const preAuthScreens = ['splash', 'welcome', 'terms', 'privacy', 'acceptance', 'permissions', 'onboarding', 'login', 'otp', 'register', 'documents'];
+
+    const ensureRestaurantAuthAndId = async (): Promise<string> => {
+      if (preAuthScreens.includes(currentScreen)) return restaurant.id || '';
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+      const apiBase =
+        (import.meta as any)?.env?.VITE_API_URL ||
+        (import.meta as any)?.env?.VITE_API_BASE_URL ||
+        (isHttps ? `${window.location.origin}/api/v1` : `http://${host}:4000/api/v1`);
+
+      // 1. Ensure a valid JWT token exists (e.g., after registration approval without re-login)
+      let token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
+      if (!token) {
+        try {
+          const sRes = await fetch(`${apiBase}/auth/restaurant-session`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone: restaurant.ownerPhone || '+91 98765 43210',
+              fullName: restaurant.ownerName || restaurant.restaurantName || 'Restaurant Partner',
+              restaurantName: restaurant.restaurantName,
+            }),
+          });
+          if (sRes.ok) {
+            const sJson = await sRes.json();
+            const payload = sJson?.data ?? sJson;
+            if (payload?.accessToken && typeof window !== 'undefined') {
+              window.localStorage.setItem('feedo_restaurant_token', payload.accessToken);
+              if (payload.refreshToken) {
+                window.localStorage.setItem('feedo_restaurant_refresh_token', payload.refreshToken);
+              }
+              window.dispatchEvent(new Event('feedo-restaurant-auth-changed'));
+            }
+          }
+        } catch {}
+      }
+
+      // 2. Sync restaurant.id with Supabase by id/phone/name whenever missing or default
+      let resolvedId = restaurant.id || '';
+      const isDefaultOrPlaceholder =
+        !resolvedId ||
+        resolvedId === 'res-feedo-central' ||
+        resolvedId === initialRestaurantDetails.id;
+      if (isDefaultOrPlaceholder) {
+        try {
+          const listRes = await fetch(`${apiBase}/restaurants`);
+          if (listRes.ok) {
+            const listJson = await listRes.json();
+            const list = Array.isArray(listJson) ? listJson : listJson?.data || [];
+            const norm10 = (v: any) => String(v || '').replace(/\D/g, '').slice(-10);
+            const targetPhone10 = norm10(restaurant.ownerPhone);
+            const targetName = String(restaurant.restaurantName || '').trim().toLowerCase();
+            const matched =
+              (targetPhone10 && list.find((r: any) => norm10(r.ownerPhone || r.phone) === targetPhone10)) ||
+              (targetName && list.find((r: any) => String(r.name || '').trim().toLowerCase() === targetName)) ||
+              list.find((r: any) => (r.businessCategory || 'FOOD') === ((restaurant as any).businessCategory || 'FOOD')) ||
+              list[0];
+            if (matched?.id && matched.id !== restaurant.id) {
+              resolvedId = matched.id;
+              updateRestaurant({
+                id: matched.id,
+                restaurantName: matched.name || restaurant.restaurantName,
+              });
+            }
+          }
+        } catch {}
+      }
+      return resolvedId || 'res-feedo-central';
+    };
 
     const pollBackendOrders = async () => {
+      if (preAuthScreens.includes(currentScreen)) return;
+      const activeRestaurantId = await ensureRestaurantAuthAndId();
+      const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
+      if (!token) return;
       try {
-        const backendOrders = await restaurantApiBridge.fetchOrders(restaurant.id || 'res-feedo-central');
+        const backendOrders = await restaurantApiBridge.fetchOrders(activeRestaurantId);
         if (isCancelled || !Array.isArray(backendOrders) || backendOrders.length === 0) return;
 
+        const mapBackendOrderToCard = (bo: any): Order => {
+          const rawStatus = String(bo.orderStatus || 'PENDING').toUpperCase();
+          const orderId = bo.id || bo.orderNumber;
+          const custName = bo.customer?.fullName || bo.customer?.name || 'Customer';
+          const custAddress = bo.addressSnapshot?.fullAddress || bo.customer?.address || 'Bengaluru';
+          return {
+            id: orderId,
+            customer: {
+              name: custName,
+              phoneMasked: bo.customer?.phone || '+91 98*** **234',
+              address: custAddress,
+              area: bo.addressSnapshot?.city || 'Nearby',
+              distanceKm: 2.1,
+              orderCount: 1,
+            },
+            items: (bo.items || []).map((it: any) => ({
+              id: it.id,
+              name: it.name,
+              category: 'Main Course',
+              price: (it.pricePaise || 25000) / 100,
+              quantity: it.quantity || 1,
+              isVeg: true,
+            })),
+            subtotal: (bo.subtotalPaise || 49900) / 100,
+            deliveryFee: (bo.deliveryFeePaise ?? 4000) / 100,
+            platformFee: (bo.serviceFeePaise ?? 1000) / 100,
+            taxes: (bo.taxPaise ?? 2500) / 100,
+            discount: (bo.discountPaise ?? 0) / 100,
+            total: (bo.finalTotalPaise || bo.subtotalPaise || 54900) / 100,
+            paymentStatus: (bo.paymentStatus as PaymentStatus) || 'PENDING',
+            paymentMethod: bo.paymentMethod || 'COD',
+            status: (rawStatus as OrderStatus) || 'PENDING',
+            pickupCode: bo.pickupCode || '7284',
+            createdAt: new Date(bo.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            createdAtTimestamp: new Date(bo.createdAt || Date.now()).getTime(),
+            prepMinutes: 20,
+            prepTargetMinutes: 25,
+            packagingDone: false,
+            timeline: [
+              { status: 'CREATED', title: 'Order Placed', description: 'Customer placed order', time: 'Just now', completed: true },
+            ],
+          };
+        };
+
         let newlyArrivedOrder: Order | null = null;
+        for (const bo of backendOrders) {
+          if (bo.restaurantId && activeRestaurantId && bo.restaurantId !== activeRestaurantId) {
+            continue;
+          }
+          const rawStatus = String(bo.orderStatus || 'PENDING').toUpperCase();
+          const orderId = bo.id || bo.orderNumber;
+          if (
+            !notifiedOrderIdsRef.current.has(orderId) &&
+            ['PENDING', 'PLACED', 'CREATED', 'PAYMENT_CONFIRMED'].includes(rawStatus)
+          ) {
+            notifiedOrderIdsRef.current.add(orderId);
+            newlyArrivedOrder = mapBackendOrderToCard(bo);
+          }
+        }
 
         setOrders(prev => {
           const updated = [...prev];
 
           for (const bo of backendOrders) {
+            if (bo.restaurantId && activeRestaurantId && bo.restaurantId !== activeRestaurantId) {
+              continue;
+            }
             const existingIdx = updated.findIndex(o => o.id === bo.id || o.id === bo.orderNumber);
             if (existingIdx >= 0) {
               const cur = updated[existingIdx];
@@ -558,56 +791,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 setSelectedOrder(updated[existingIdx]);
               }
             } else {
-              const rawStatus = String(bo.orderStatus || 'PENDING').toUpperCase();
-              const orderId = bo.id || bo.orderNumber;
-              const custName = bo.customer?.fullName || bo.customer?.name || 'Customer';
-              const custAddress = bo.addressSnapshot?.fullAddress || bo.customer?.address || 'Bengaluru';
-              const newCard: Order = {
-                id: orderId,
-                customer: {
-                  name: custName,
-                  phoneMasked: bo.customer?.phone || '+91 98*** **234',
-                  address: custAddress,
-                  area: bo.addressSnapshot?.city || 'Nearby',
-                  distanceKm: 2.1,
-                  orderCount: 1,
-                },
-                items: (bo.items || []).map((it: any) => ({
-                  id: it.id,
-                  name: it.name,
-                  category: 'Main Course',
-                  price: (it.pricePaise || 25000) / 100,
-                  quantity: it.quantity || 1,
-                  isVeg: true,
-                })),
-                subtotal: (bo.subtotalPaise || 49900) / 100,
-                deliveryFee: (bo.deliveryFeePaise ?? 4000) / 100,
-                platformFee: (bo.serviceFeePaise ?? 1000) / 100,
-                taxes: (bo.taxPaise ?? 2500) / 100,
-                discount: (bo.discountPaise ?? 0) / 100,
-                total: (bo.finalTotalPaise || bo.subtotalPaise || 54900) / 100,
-                paymentStatus: (bo.paymentStatus as PaymentStatus) || 'PENDING',
-                paymentMethod: bo.paymentMethod || 'COD',
-                status: (rawStatus as OrderStatus) || 'PENDING',
-                pickupCode: bo.pickupCode || '7284',
-                createdAt: new Date(bo.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                createdAtTimestamp: new Date(bo.createdAt || Date.now()).getTime(),
-                prepMinutes: 20,
-                prepTargetMinutes: 25,
-                packagingDone: false,
-                timeline: [
-                  { status: 'CREATED', title: 'Order Placed', description: 'Customer placed order', time: 'Just now', completed: true },
-                ],
-              };
-              updated.unshift(newCard);
-
-              if (
-                !notifiedOrderIdsRef.current.has(orderId) &&
-                ['PENDING', 'PLACED', 'CREATED'].includes(rawStatus)
-              ) {
-                notifiedOrderIdsRef.current.add(orderId);
-                newlyArrivedOrder = newCard;
-              }
+              updated.unshift(mapBackendOrderToCard(bo));
             }
           }
 
@@ -616,7 +800,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
 
         if (newlyArrivedOrder) {
-          const ord = newlyArrivedOrder as Order;
+          const ord = newlyArrivedOrder;
           setIncomingOrder(ord);
           orderSoundService.playOrderAssignedSound(ord.id);
           if (restaurant.newOrderSound) soundEffects.playNewOrderTone();
@@ -627,25 +811,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     pollBackendOrders();
-    const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
-    const apiBase = (import.meta as any).env?.VITE_API_URL || 'http://localhost:4000/api/v1';
+    const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+    const apiBase =
+      (import.meta as any).env?.VITE_API_URL ||
+      (import.meta as any).env?.VITE_API_BASE_URL ||
+      (typeof window !== 'undefined' && window.location?.protocol === 'https:'
+        ? `${window.location.origin}/api/v1`
+        : `http://${host}:4000/api/v1`);
     const wsBase = apiBase.replace(/\/api\/v1\/?$/, '');
-    const socket = token
-      ? io(`${wsBase}/orders`, { auth: { token }, transports: ['websocket', 'polling'] })
-      : null;
-    if (socket) {
+    let socket: ReturnType<typeof io> | null = null;
+
+    const connectSocket = () => {
+      socket?.disconnect();
+      const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
+      if (!token || preAuthScreens.includes(currentScreen)) {
+        socket = null;
+        return;
+      }
+      socket = io(`${wsBase}/orders`, { auth: { token }, transports: ['websocket', 'polling'] });
+      socket.on('connect', () => {
+        if (restaurant.id) {
+          socket?.emit('subscribe:restaurant', { restaurantId: restaurant.id });
+        }
+      });
       socket.on('order:placed', () => { pollBackendOrders(); });
       socket.on('order:status_updated', () => { pollBackendOrders(); });
-    }
+      socket.on('courier:assigned', () => { pollBackendOrders(); });
+      socket.on('courier:picked_up', () => { pollBackendOrders(); });
+      socket.on('order:delivered', () => { pollBackendOrders(); });
+    };
+
+    connectSocket();
+    const handleAuthOrFocus = () => {
+      connectSocket();
+      if (!document.hidden) pollBackendOrders();
+    };
+    window.addEventListener('feedo-restaurant-auth-changed', handleAuthOrFocus);
+    window.addEventListener('focus', handleAuthOrFocus);
     const interval = setInterval(() => {
       if (!document.hidden) pollBackendOrders();
-    }, 30_000);
+    }, 4_000);
     return () => {
       isCancelled = true;
       clearInterval(interval);
+      window.removeEventListener('feedo-restaurant-auth-changed', handleAuthOrFocus);
+      window.removeEventListener('focus', handleAuthOrFocus);
       socket?.disconnect();
     };
-  }, [restaurant.id]);
+  }, [restaurant.id, currentScreen]);
 
 
   // --- REALTIME SUBSCRIPTION VIA SERVICE LAYER ---
@@ -823,7 +1036,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         await restaurantApiBridge.registerRestaurant({ ...restaurant, id: restId });
         token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
       }
-      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+      const apiBase =
+        (import.meta as any)?.env?.VITE_API_BASE_URL ||
+        (typeof window !== 'undefined' && window.location?.protocol === 'https:'
+          ? `${window.location.origin}/api/v1`
+          : `http://${host}:4000/api/v1`);
       await fetch(`${apiBase}/restaurants/${encodeURIComponent(restId)}/documents`, {
         method: 'POST',
         headers: {
@@ -1322,17 +1539,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addMenuItem = async (item: Omit<MenuItem, 'id' | 'rating' | 'votes'>) => {
     const restId = restaurant.id || 'res-feedo-central';
-    const backendItem = await restaurantApiBridge.addMenuItem(restId, {
+    const payload = {
       ...item,
       restaurantName: restaurant.restaurantName,
       address: restaurant.address,
       city: restaurant.city,
-    });
+    };
+    let backendItem = await restaurantApiBridge.addMenuItem(restId, payload);
+    if (!backendItem) {
+      // Refresh restaurant JWT session and retry saving to PostgreSQL
+      try {
+        const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+        const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+        const apiBase =
+          (import.meta as any)?.env?.VITE_API_URL ||
+          (import.meta as any)?.env?.VITE_API_BASE_URL ||
+          (isHttps ? `${window.location.origin}/api/v1` : `http://${host}:4000/api/v1`);
+        const sRes = await fetch(`${apiBase}/auth/restaurant-session`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: restaurant.ownerPhone || '+91 98765 43210',
+            fullName: restaurant.ownerName || restaurant.restaurantName || 'Restaurant Partner',
+            restaurantName: restaurant.restaurantName,
+          }),
+        });
+        if (sRes.ok) {
+          const sJson = await sRes.json();
+          const data = sJson?.data ?? sJson;
+          if (data?.accessToken && typeof window !== 'undefined') {
+            window.localStorage.setItem('feedo_restaurant_token', data.accessToken);
+            backendItem = await restaurantApiBridge.addMenuItem(restId, payload);
+          }
+        }
+      } catch {}
+    }
+
+    if (backendItem?.id) {
+      const created = mapBackendMenuItems([backendItem])[0];
+      setMenuItems(prev => [created, ...prev.filter(p => p.id !== created.id)]);
+      showToast(`"${created.name}" saved to database & added to menu`, 'success');
+      return;
+    }
+
     const res = await menuService.addMenuItem(restId, item);
     if (res.success && res.data) {
-      const created = backendItem?.id ? { ...res.data, id: backendItem.id } : res.data;
-      setMenuItems(prev => [created, ...prev]);
-      showToast(`"${created.name}" added to menu successfully`, 'success');
+      setMenuItems(prev => [res.data!, ...prev]);
+      showToast(`"${res.data.name}" added to menu`, 'success');
     } else {
       showToast(res.error?.message || 'Failed to add menu item', 'error');
     }
@@ -1555,6 +1808,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.warn('Error during sign out:', err);
     } finally {
       setIsSignOutModalOpen(false);
+      try {
+        window.localStorage.removeItem('feedo_restaurant_current_screen');
+        window.localStorage.removeItem('feedo_restaurant_screen_history');
+        window.localStorage.removeItem('feedo_rest_auth_view');
+      } catch {}
       showToast('Signed out successfully', 'info');
       setCurrentScreen('login');
     }
@@ -1564,7 +1822,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider
       value={{
         currentScreen,
-        setScreen: setCurrentScreen,
+        setScreen: navigateToScreen,
+        goBack,
         currentUserRole,
         setCurrentUserRole,
         appMode,

@@ -58,7 +58,7 @@ export const SELLER_HUBS: SellerHub[] = [
   // Feedomart Dark Stores (Central, East, South)
   {
     id: 'hub-mart-central',
-    name: 'Feedomart Indiranagar Dark Store',
+    name: 'Feedomart Indiranagar',
     category: 'feedomart',
     latitude: 12.9716,
     longitude: 77.5946,
@@ -68,7 +68,7 @@ export const SELLER_HUBS: SellerHub[] = [
   },
   {
     id: 'hub-mart-east',
-    name: 'Feedomart Whitefield Dark Store',
+    name: 'Feedomart Whitefield',
     category: 'feedomart',
     latitude: 12.9866,
     longitude: 77.7314,
@@ -78,7 +78,7 @@ export const SELLER_HUBS: SellerHub[] = [
   },
   {
     id: 'hub-mart-south',
-    name: 'Feedomart Koramangala Dark Store',
+    name: 'Feedomart Koramangala',
     category: 'feedomart',
     latitude: 12.9344,
     longitude: 77.6190,
@@ -168,73 +168,23 @@ export class AvailabilityService {
     restaurantsList: any[] = []
   ): LocationAvailabilityResult {
     try {
-      const inServiceZone =
-        userLat >= 13.15 &&
-        userLat <= 13.55 &&
-        userLon >= 77.58 &&
-        userLon <= 77.88;
-
-      if (!inServiceZone) {
-        const msg = 'FEEDO services are currently available only in Chikkaballapur and Devanahalli.';
-        const unavailableCat = (cat: 'food' | 'feedomart' | 'meat' | 'seafood', name: string): CategoryAvailability => ({
-          category: cat,
-          name,
-          isAvailable: false,
-          comingSoonTitle: 'Outside Service Area',
-          comingSoonMessage: msg,
-          sellerCount: 0,
-        });
-        return {
-          isAllUnavailable: true,
-          isAnyAvailable: false,
-          userLat,
-          userLon,
-          addressLabel,
-          food: unavailableCat('food', 'Food & Restaurants'),
-          feedomart: unavailableCat('feedomart', 'Feedomart'),
-          meat: unavailableCat('meat', 'Meat'),
-          seafood: unavailableCat('seafood', 'Seafood'),
-          availableCategoriesCount: 0,
-          hasError: false,
-          errorMessage: msg,
-        };
-      }
-
-      // 1. Food: Check registered & approved restaurants within 20 KM and active (isOpen !== false)
-      const eligibleRestaurants = (restaurantsList || []).filter((r) => {
-        if (r.isOpen === false) return false;
-        const restLat = r.latitude ?? 12.9716;
-        const restLon = r.longitude ?? 77.5946;
-        const dist = calculateDistanceKm(userLat, userLon, restLat, restLon);
-        return dist <= MAX_RESTAURANT_RADIUS_KM;
-      });
+      // 1. Food: Show all registered & approved active restaurants regardless of distance or zone
+      const eligibleRestaurants = (restaurantsList || []).filter((r) => r.isOpen !== false);
 
       const isFoodAvailable = eligibleRestaurants.length > 0;
 
-      // 2. Feedomart: Check grocery dark stores within 20 KM and active
-      const eligibleMartHubs = SELLER_HUBS.filter((h) => {
-        if (h.category !== 'feedomart' || !h.isOpen) return false;
-        const dist = calculateDistanceKm(userLat, userLon, h.latitude, h.longitude);
-        return dist <= h.serviceRadiusKm;
-      });
+      // 2. Feedomart: Show all active grocery dark stores regardless of distance
+      const eligibleMartHubs = SELLER_HUBS.filter((h) => h.category === 'feedomart' && h.isOpen);
 
       const isMartAvailable = eligibleMartHubs.length > 0;
 
-      // 3. Meat: Check meat butcheries within 20 KM and active
-      const eligibleMeatHubs = SELLER_HUBS.filter((h) => {
-        if (h.category !== 'meat' || !h.isOpen) return false;
-        const dist = calculateDistanceKm(userLat, userLon, h.latitude, h.longitude);
-        return dist <= h.serviceRadiusKm;
-      });
+      // 3. Meat: Show all active meat butcheries regardless of distance
+      const eligibleMeatHubs = SELLER_HUBS.filter((h) => h.category === 'meat' && h.isOpen);
 
       const isMeatAvailable = eligibleMeatHubs.length > 0;
 
-      // 4. Seafood: Check seafood fishery hubs within 20 KM and active
-      const eligibleSeafoodHubs = SELLER_HUBS.filter((h) => {
-        if (h.category !== 'seafood' || !h.isOpen) return false;
-        const dist = calculateDistanceKm(userLat, userLon, h.latitude, h.longitude);
-        return dist <= h.serviceRadiusKm;
-      });
+      // 4. Seafood: Show all active seafood fishery hubs regardless of distance
+      const eligibleSeafoodHubs = SELLER_HUBS.filter((h) => h.category === 'seafood' && h.isOpen);
 
       const isSeafoodAvailable = eligibleSeafoodHubs.length > 0;
 

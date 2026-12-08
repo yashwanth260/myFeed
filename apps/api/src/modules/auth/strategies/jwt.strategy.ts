@@ -9,6 +9,7 @@ export interface JwtPayload {
   sub: string;
   email: string;
   role: string;
+  phone?: string;
   adminType?: 'VIEW_ADMIN' | 'EDIT_ADMIN';
   teamRole?: 'MASTER_ADMIN' | 'MANAGING_TEAM' | 'DOCUMENT_TEAM';
 }
@@ -66,11 +67,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     if (payload.sub && payload.email && payload.role) {
+      const derivedPhone =
+        payload.phone ||
+        (payload.email.endsWith('@feedo.local') ? `+${payload.email.split('@')[0].replace(/\D/g, '')}` : '+919999900000');
       return {
         id: payload.sub,
         email: payload.email,
         fullName: payload.email.split('@')[0],
-        phone: '+919999900000',
+        phone: derivedPhone,
         role: payload.role,
         accountStatus: 'ACTIVE',
         adminType: payload.adminType,

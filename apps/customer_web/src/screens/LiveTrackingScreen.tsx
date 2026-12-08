@@ -2,7 +2,8 @@ import React from 'react';
 import { useOrders } from '../context/OrderContext';
 import { LiveMap } from '../components/tracking/LiveMap';
 import { OrderTimeline } from '../components/tracking/OrderTimeline';
-import { ArrowLeft, Clock, ShoppingBag, MapPin, AlertCircle, RefreshCw, Coins, Sparkles } from 'lucide-react';
+import { FeedoCoinIcon } from '../components/common/FeedoCoinIcon';
+import { ArrowLeft, Clock, ShoppingBag, MapPin, AlertCircle, RefreshCw, Sparkles } from 'lucide-react';
 
 interface LiveTrackingScreenProps {
   orderId?: string | null;
@@ -12,10 +13,17 @@ interface LiveTrackingScreenProps {
 export const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({ orderId, onBack }) => {
   const { orders, activeOrder, liveRiderLocation, advanceOrderStage, setOrderStage } = useOrders();
 
-  // Find target order or fall back to active order
+  // Find target order or fall back ONLY to active order (never completed/rejected/cancelled)
   const targetOrder = orderId
     ? orders.find((o) => o.id === orderId)
-    : activeOrder || orders[0];
+    : activeOrder;
+
+  const isTerminalOrder =
+    !targetOrder ||
+    targetOrder.status === 'COMPLETED' ||
+    targetOrder.status === 'REJECTED' ||
+    targetOrder.status === 'CANCELLED' ||
+    targetOrder.currentStage === 'DELIVERED';
 
   if (!targetOrder) {
     return (
@@ -103,28 +111,43 @@ export const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({ orderId,
         </div>
       )}
 
-      {/* 1. Live Vector / Simulated Map */}
-      <LiveMap
-        currentStage={targetOrder.currentStage}
-        orderId={targetOrder.orderNumber || targetOrder.id}
-        restaurantName={targetOrder.restaurantName}
-        customerAddress={`${targetOrder.deliveryAddress.street}, ${targetOrder.deliveryAddress.city}`}
-        partnerName={targetOrder.deliveryPartner?.name}
-        partnerPhone={targetOrder.deliveryPartner?.phone}
-        restaurantLat={targetOrder.restaurantLat}
-        restaurantLng={targetOrder.restaurantLng}
-        customerLat={targetOrder.deliveryAddress?.latitude}
-        customerLng={targetOrder.deliveryAddress?.longitude}
-        liveRiderLat={liveRiderLocation?.orderId === targetOrder.id ? liveRiderLocation.lat : undefined}
-        liveRiderLng={liveRiderLocation?.orderId === targetOrder.id ? liveRiderLocation.lng : undefined}
-      />
+      {/* Live Map is ONLY shown for active, non-completed, non-rejected orders */}
+      {!isTerminalOrder ? (
+        <LiveMap
+          currentStage={targetOrder.currentStage}
+          orderId={targetOrder.orderNumber || targetOrder.id}
+          restaurantName={targetOrder.restaurantName}
+          customerAddress={`${targetOrder.deliveryAddress.street}, ${targetOrder.deliveryAddress.city}`}
+          partnerName={targetOrder.deliveryPartner?.name}
+          partnerPhone={targetOrder.deliveryPartner?.phone}
+          restaurantLat={targetOrder.restaurantLat}
+          restaurantLng={targetOrder.restaurantLng}
+          customerLat={targetOrder.deliveryAddress?.latitude}
+          customerLng={targetOrder.deliveryAddress?.longitude}
+          liveRiderLat={liveRiderLocation?.orderId === targetOrder.id ? liveRiderLocation.lat : undefined}
+          liveRiderLng={liveRiderLocation?.orderId === targetOrder.id ? liveRiderLocation.lng : undefined}
+        />
+      ) : (
+        <div className="bg-feedo-card border border-white/10 rounded-3xl p-5 text-center space-y-1.5">
+          <p className="text-sm font-bold text-white">
+            {targetOrder.status === 'REJECTED'
+              ? 'Live tracking unavailable — Order was rejected'
+              : targetOrder.status === 'CANCELLED'
+              ? 'Live tracking stopped — Order was cancelled'
+              : 'Live tracking ended — Order delivered'}
+          </p>
+          <p className="text-xs text-gray-400">
+            Completed, cancelled, and rejected orders are not tracked on live GPS.
+          </p>
+        </div>
+      )}
 
       {/* Delivered Coins Celebration Banner */}
       {targetOrder.currentStage === 'DELIVERED' && (
         <div className="bg-gradient-to-r from-emerald-500/20 via-[#132219] to-feedo-card border border-emerald-500/40 rounded-3xl p-4 flex items-center justify-between shadow-lg">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-gold-gradient flex items-center justify-center text-black font-black shadow-gold-sm">
-              <Coins className="w-5 h-5 fill-black" />
+              <FeedoCoinIcon className="w-6 h-6" />
             </div>
             <div>
               <p className="text-xs font-black text-white flex items-center gap-1.5">

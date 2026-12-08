@@ -3,7 +3,6 @@ import { useApp } from '../../context/AppContext';
 import {
   Tag,
   Plus,
-  Sparkles,
   Utensils,
   X,
   Percent,
@@ -83,30 +82,7 @@ export const OffersScreen: React.FC = () => {
           className="flex items-center justify-center gap-2 bg-[#D4AF37] hover:bg-[#B8860B] text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>+ Create Offer</span>
-        </button>
-      </div>
-
-      {/* ── Featured Banner: Happy Hour Boost ───────────────────────────────── */}
-      <div className="bg-gradient-to-r from-[#D4AF37] via-[#B8860B] to-[#78350f] rounded-2xl p-5 sm:p-6 text-white shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="space-y-1.5 max-w-xl">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-bold">
-            <Sparkles className="w-3.5 h-3.5 text-amber-200" />
-            <span>Feedo Spotlight Promo</span>
-          </div>
-          <h2 className="text-lg sm:text-xl font-black font-heading tracking-tight">
-            Rush Hour Boost: 4 PM — 7 PM Lull Buster
-          </h2>
-          <p className="text-xs text-amber-100 leading-relaxed">
-            Auto-apply 15% OFF on starters & beverages during tea-time lull to double your off-peak order volume.
-          </p>
-        </div>
-
-        <button
-          onClick={() => showToast('Happy Hour Boost campaign activated for 4 PM - 7 PM slot!', 'success')}
-          className="px-4 py-2.5 bg-white text-[#1A1A1A] hover:bg-amber-50 font-bold text-xs rounded-xl shadow-sm transition-all cursor-pointer shrink-0"
-        >
-          Activate Boost
+          <span>Create Offer</span>
         </button>
       </div>
 

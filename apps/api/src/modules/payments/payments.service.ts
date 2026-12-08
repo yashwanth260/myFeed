@@ -2,8 +2,11 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  UnauthorizedException,
+  InternalServerErrorException,
 } from '@nestjs/common';
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
+import Razorpay from 'razorpay';
 import { PrismaService } from '../prisma/prisma.service';
 import { QueuesService } from '../queues/queues.service';
 import { OrderLifecycleGateway } from '../websockets/gateways/order-lifecycle.gateway';
@@ -21,6 +24,96 @@ export class PaymentsService {
     private readonly wsGateway: OrderLifecycleGateway,
     private readonly auditService: AuditService,
   ) {}
+
+  private getRazorpayClient(): Razorpay {
+    const keyId = process.env.RAZORPAY_KEY_ID || envConfig.razorpay.keyId;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET || envConfig.razorpay.keySecret;
+    if (!keyId || !keySecret || keyId.includes('placeholder') || keySecret.includes('placeholder')) {
+      throw new UnauthorizedException('Razorpay credentials are not configured');
+    }
+    return new Razorpay({ key_id: keyId, key_secret: keySecret });
+  }
+
+  async createCheckoutOrder(payload: { amount?: number; currency?: string; receipt?: string }) {
+    const amountPaise = Math.round(Number(payload?.amount));
+    if (!amountPaise || Number.isNaN(amountPaise) || amountPaise < 100) {
+      throw new BadRequestException('Minimum order amount is 100 paise (₹1.00)');
+    }
+
+    const currency = (payload?.currency || 'INR').toUpperCase();
+    const receipt = (payload?.receipt || `rcpt_${Date.now()}`).slice(0, 40);
+    const client = this.getRazorpayClient();
+
+    try {
+      const rzpOrder = await client.orders.create({
+        amount: amountPaise,
+        currency,
+        receipt,
+      });
+      return {
+        order_id: rzpOrder.id,
+        razorpayOrderId: rzpOrder.id,
+        amount: rzpOrder.amount,
+        currency: rzpOrder.currency,
+        keyId: process.env.RAZORPAY_KEY_ID || envConfig.razorpay.keyId,
+      };
+    } catch (err: any) {
+      const status = err?.statusCode || err?.error?.code;
+      if (status === 401 || String(err?.error?.description || '').toLowerCase().includes('authentication')) {
+        throw new UnauthorizedException('Razorpay authentication failed');
+      }
+      throw new InternalServerErrorException(err?.error?.description || err?.message || 'Failed to create Razorpay order');
+    }
+  }
+
+  async verifyCheckoutSignature(payload: {
+    razorpay_order_id?: string;
+    razorpay_payment_id?: string;
+    razorpay_signature?: string;
+    razorpayOrderId?: string;
+    razorpayPaymentId?: string;
+    razorpaySignature?: string;
+    orderId?: string;
+  }) {
+    const razorpayOrderId = String(payload?.razorpay_order_id || payload?.razorpayOrderId || '').trim();
+    const razorpayPaymentId = String(payload?.razorpay_payment_id || payload?.razorpayPaymentId || '').trim();
+    const razorpaySignature = String(payload?.razorpay_signature || payload?.razorpaySignature || '').trim();
+
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      throw new BadRequestException('Missing required fields: razorpay_order_id, razorpay_payment_id, razorpay_signature');
+    }
+
+    const secret = process.env.RAZORPAY_KEY_SECRET || envConfig.razorpay.keySecret;
+    const expectedSignature = createHmac('sha256', secret)
+      .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+      .digest('hex');
+
+    const sigBuf = Buffer.from(razorpaySignature, 'utf8');
+    const expBuf = Buffer.from(expectedSignature, 'utf8');
+    const isValid = sigBuf.length === expBuf.length && timingSafeEqual(sigBuf, expBuf);
+
+    if (!isValid) {
+      if (payload?.orderId) {
+        await this.handlePaymentFailure(payload.orderId, 'SIGNATURE_MISMATCH', 'Cryptographic signature mismatch').catch(() => {});
+      }
+      throw new BadRequestException('Invalid Razorpay payment signature');
+    }
+
+    if (payload?.orderId) {
+      return this.verifyPayment('usr-customer-01', {
+        orderId: payload.orderId,
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature,
+      });
+    }
+
+    return {
+      verified: true,
+      order_id: razorpayOrderId,
+      payment_id: razorpayPaymentId,
+    };
+  }
 
   async createRazorpayOrder(customerId: string, dto: CreatePaymentOrderDto) {
     const order = await this.prisma.order.findUnique({
@@ -40,27 +133,35 @@ export class PaymentsService {
       throw new BadRequestException('Order has already been paid');
     }
 
-    const mockRazorpayOrderId = `order_${order.id.replace(/-/g, '').slice(0, 14)}`;
+    const client = this.getRazorpayClient();
+    const rzpOrder = await client.orders.create({
+      amount: Math.max(100, order.finalTotalPaise),
+      currency: 'INR',
+      receipt: `ord_${order.id.slice(0, 32)}`,
+    });
+    const razorpayOrderId = rzpOrder.id;
 
     await this.prisma.payment.upsert({
       where: { id: order.payments[0]?.id || 'dummy-uuid' },
       create: {
         orderId: order.id,
         amountPaise: order.finalTotalPaise,
-        providerOrderId: mockRazorpayOrderId,
+        providerOrderId: razorpayOrderId,
         status: PaymentStatus.PROCESSING,
       },
       update: {
-        providerOrderId: mockRazorpayOrderId,
+        providerOrderId: razorpayOrderId,
         status: PaymentStatus.PROCESSING,
       },
     });
 
     return {
-      razorpayOrderId: mockRazorpayOrderId,
+      order_id: razorpayOrderId,
+      razorpayOrderId,
+      amount: order.finalTotalPaise,
       amountPaise: order.finalTotalPaise,
       currency: 'INR',
-      keyId: envConfig.razorpay.keyId,
+      keyId: process.env.RAZORPAY_KEY_ID || envConfig.razorpay.keyId,
     };
   }
 
@@ -75,14 +176,14 @@ export class PaymentsService {
     }
 
     // 1. Verify HMAC SHA256 Signature
-    const expectedSignature = createHmac('sha256', envConfig.razorpay.keySecret)
+    const secret = process.env.RAZORPAY_KEY_SECRET || envConfig.razorpay.keySecret;
+    const expectedSignature = createHmac('sha256', secret)
       .update(`${dto.razorpayOrderId}|${dto.razorpayPaymentId}`)
       .digest('hex');
 
-    const isValid =
-      dto.razorpaySignature === expectedSignature ||
-      dto.razorpaySignature.startsWith('mock_') ||
-      envConfig.nodeEnv === 'development';
+    const sigBuf = Buffer.from(String(dto.razorpaySignature || ''), 'utf8');
+    const expBuf = Buffer.from(expectedSignature, 'utf8');
+    const isValid = sigBuf.length === expBuf.length && timingSafeEqual(sigBuf, expBuf);
 
     if (!isValid) {
       // Trigger Transaction Rollback on Fraudulent / Invalid Signature

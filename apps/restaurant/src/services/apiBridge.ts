@@ -11,6 +11,9 @@ const getBaseUrl = (): string => {
   if (typeof process !== 'undefined' && (process.env as any)?.REACT_APP_API_URL) {
     return (process.env as any).REACT_APP_API_URL;
   }
+  if (typeof window !== 'undefined' && window.location?.protocol === 'https:') {
+    return `${window.location.origin}/api/v1`;
+  }
   if (typeof window !== 'undefined' && window.location?.hostname) {
     const host = window.location.hostname;
     if (host === '10.0.2.2') {
@@ -28,15 +31,63 @@ const getAuthHeaders = (): Record<string, string> => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
+async function refreshRestaurantToken(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const refreshToken = window.localStorage.getItem('feedo_restaurant_refresh_token');
+  if (!refreshToken) return null;
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) {
+      window.localStorage.removeItem('feedo_restaurant_token');
+      window.localStorage.removeItem('feedo_restaurant_refresh_token');
+      window.dispatchEvent(new Event('feedo-restaurant-auth-expired'));
+      return null;
+    }
+    const json = await res.json();
+    const payload = json?.data ?? json;
+    if (payload?.accessToken) {
+      window.localStorage.setItem('feedo_restaurant_token', payload.accessToken);
+      if (payload.refreshToken) {
+        window.localStorage.setItem('feedo_restaurant_refresh_token', payload.refreshToken);
+      }
+      window.dispatchEvent(new Event('feedo-restaurant-auth-changed'));
+      return payload.accessToken;
+    }
+  } catch {}
+  return null;
+}
+
+async function fetchWithRestaurantAuth(url: string, init: RequestInit = {}): Promise<Response> {
+  let res = await fetch(url, {
+    ...init,
+    headers: { ...(init.headers || {}), ...getAuthHeaders() },
+  });
+  if (res.status === 401) {
+    const fresh = await refreshRestaurantToken();
+    if (fresh) {
+      res = await fetch(url, {
+        ...init,
+        headers: { ...(init.headers || {}), Authorization: `Bearer ${fresh}` },
+      });
+    } else if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('feedo_restaurant_token');
+      window.dispatchEvent(new Event('feedo-restaurant-auth-expired'));
+    }
+  }
+  return res;
+}
+
 export const restaurantApiBridge = {
   /**
    * Fetch active orders from CraveCart Backend
    */
   async fetchOrders(restaurantId: string = 'res-feedo-central'): Promise<any[]> {
     try {
-      const res = await fetch(`${API_BASE_URL}/orders?restaurantId=${encodeURIComponent(restaurantId)}`, {
-        headers: { ...getAuthHeaders() },
-      });
+      const res = await fetchWithRestaurantAuth(`${API_BASE_URL}/orders?restaurantId=${encodeURIComponent(restaurantId)}`);
       if (!res.ok) return [];
       const json = await res.json();
       const payload = json?.data ?? json;
@@ -60,9 +111,9 @@ export const restaurantApiBridge = {
     };
     const normalizedStatus = statusAliasMap[status] || status;
     try {
-      const res = await fetch(`${API_BASE_URL}/orders/${encodeURIComponent(orderId)}/status`, {
+      const res = await fetchWithRestaurantAuth(`${API_BASE_URL}/orders/${encodeURIComponent(orderId)}/status`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: normalizedStatus,
           ...(notes ? { notes, rejectionReason: notes } : {}),
@@ -136,8 +187,11 @@ export const restaurantApiBridge = {
       }
       const payload = json?.data ?? json;
       const jwt = payload?.accessToken;
-      if (jwt && typeof window !== 'undefined') {
-        window.localStorage.setItem('feedo_restaurant_token', jwt);
+      const refreshJwt = payload?.refreshToken;
+      if (typeof window !== 'undefined') {
+        if (jwt) window.localStorage.setItem('feedo_restaurant_token', jwt);
+        if (refreshJwt) window.localStorage.setItem('feedo_restaurant_refresh_token', refreshJwt);
+        if (jwt || refreshJwt) window.dispatchEvent(new Event('feedo-restaurant-auth-changed'));
       }
       return { ok: true, data: payload };
     } catch (err: any) {

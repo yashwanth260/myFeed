@@ -11,46 +11,94 @@ export interface UserProfile {
   role: 'OWNER' | 'MANAGER' | 'STAFF' | 'KITCHEN' | 'CASHIER';
 }
 
+const getApiBaseUrl = (): string => {
+  const viteUrl = (import.meta as any)?.env?.VITE_API_BASE_URL;
+  if (viteUrl) return viteUrl;
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    if (window.location.protocol === 'https:') return `${window.location.origin}/api/v1`;
+    return `http://${window.location.hostname}:4000/api/v1`;
+  }
+  return 'http://localhost:4000/api/v1';
+};
+
 export const authService = {
   /**
-   * Request OTP for login
+   * Request OTP for login / registration via Redis-backed backend OtpService
    */
   async sendOtp(phone: string): Promise<ApiResponse<{ message: string; demoCode?: string }>> {
-    if (isDemoMode()) {
-      return createSuccessResponse({
-        message: 'Demo OTP sent (Code: 123456)',
-        demoCode: '123456',
-      });
-    }
-
-    const client = getSupabaseClient();
-    if (!client) {
-      return createErrorResponse('NETWORK_ERROR', 'Supabase client not configured');
-    }
-
     try {
-      const { error } = await client.auth.signInWithOtp({
-        phone: phone.trim(),
+      const res = await fetch(`${getApiBaseUrl()}/auth/otp/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phone.trim() }),
       });
-
-      if (error) {
-        return createErrorResponse('BAD_REQUEST', error.message);
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const payload = json?.data ?? json;
+        return createSuccessResponse({
+          message: payload?.message || 'OTP sent to mobile number',
+          demoCode: payload?.debugOtp,
+        });
       }
-
-      return createSuccessResponse({ message: 'OTP sent to mobile number' });
+      if (!isDemoMode()) {
+        return createErrorResponse('BAD_REQUEST', json?.message || 'Failed to send OTP');
+      }
     } catch (err: any) {
-      return createErrorResponse('INTERNAL_ERROR', err.message || 'Failed to send OTP');
+      if (!isDemoMode()) {
+        return createErrorResponse('NETWORK_ERROR', err?.message || 'Failed to reach OTP service');
+      }
     }
+
+    return createSuccessResponse({
+      message: 'Demo OTP sent (Code: 123456)',
+      demoCode: '123456',
+    });
   },
 
   /**
-   * Verify OTP and establish session
+   * Verify OTP and establish session via Redis-backed backend OtpService
    */
   async verifyOtp(phone: string, token: string): Promise<ApiResponse<{ session: any; user: UserProfile }>> {
-    if (isDemoMode()) {
-      if (token !== '123456' && token.length === 6) {
-        // Accept demo code or any valid 6 digits in demo mode
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/auth/otp/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phone.trim(), otp: token.trim(), role: 'RESTAURANT_OWNER' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const payload = json?.data ?? json;
+        if (typeof window !== 'undefined') {
+          if (payload?.accessToken) window.localStorage.setItem('feedo_restaurant_token', payload.accessToken);
+          if (payload?.refreshToken) window.localStorage.setItem('feedo_restaurant_refresh_token', payload.refreshToken);
+          if (payload?.accessToken || payload?.refreshToken) {
+            window.dispatchEvent(new Event('feedo-restaurant-auth-changed'));
+          }
+        }
+        return createSuccessResponse({
+          session: {
+            access_token: payload?.accessToken || 'verified-session',
+            refresh_token: payload?.refreshToken,
+          },
+          user: {
+            id: payload?.user?.id || 'restaurant-owner-id',
+            email: payload?.user?.email || '',
+            phone,
+            fullName: payload?.user?.fullName || 'Restaurant Partner',
+            role: 'OWNER',
+          },
+        });
       }
+      if (!isDemoMode()) {
+        return createErrorResponse('UNAUTHORIZED', json?.message || 'Invalid or expired OTP code');
+      }
+    } catch (err: any) {
+      if (!isDemoMode()) {
+        return createErrorResponse('NETWORK_ERROR', err?.message || 'Failed to verify OTP');
+      }
+    }
+
+    if (isDemoMode() && (token === '123456' || token.length === 6)) {
       return createSuccessResponse({
         session: { access_token: 'demo-token-xyz' },
         user: {
@@ -65,7 +113,7 @@ export const authService = {
 
     const client = getSupabaseClient();
     if (!client) {
-      return createErrorResponse('NETWORK_ERROR', 'Supabase client not configured');
+      return createErrorResponse('UNAUTHORIZED', 'Invalid or expired OTP code');
     }
 
     try {

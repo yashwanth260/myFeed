@@ -83,7 +83,7 @@ export class PrismaService
     });
 
     try {
-      const connectPromise = this.$connect();
+      const connectPromise = this.$connect().then(() => this.$queryRawUnsafe('SELECT 1'));
       const timeoutMs = envConfig.nodeEnv === 'production' ? 10000 : 4000;
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error('Connection timed out')), timeoutMs),

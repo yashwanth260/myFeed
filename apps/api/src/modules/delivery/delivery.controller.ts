@@ -18,6 +18,7 @@ import {
   RecordLocationDto,
 } from './dto/delivery.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '@prisma/client';
@@ -50,15 +51,21 @@ export class DeliveryController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.DELIVERY_PARTNER, Role.ADMIN)
   @HttpCode(HttpStatus.OK)
-  async setDuty(@Body() dto: SetDutyStatusDto) {
-    return this.deliveryService.setDutyStatus(dto);
+  async setDuty(
+    @Body() dto: SetDutyStatusDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.deliveryService.setDutyStatus(dto, user?.id, user?.phone);
   }
 
   @Get('offers')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.DELIVERY_PARTNER, Role.ADMIN)
-  async getOffers(@Query('driverId') driverId?: string) {
-    return this.deliveryService.fetchAvailableOffers(driverId);
+  async getOffers(
+    @Query('driverId') driverId?: string,
+    @CurrentUser() user?: AuthenticatedUser,
+  ) {
+    return this.deliveryService.fetchAvailableOffers(driverId || user?.id, user?.id, user?.phone);
   }
 
   @Post('offers/:orderId/accept')
@@ -68,8 +75,9 @@ export class DeliveryController {
   async acceptOffer(
     @Param('orderId') orderId: string,
     @Body() dto: AcceptOfferDto,
+    @CurrentUser() user?: AuthenticatedUser,
   ) {
-    return this.deliveryService.acceptOffer(orderId, dto?.driverId);
+    return this.deliveryService.acceptOffer(orderId, dto?.driverId || user?.id, user?.id, user?.phone);
   }
 
   @Post('orders/:orderId/step')
@@ -134,5 +142,31 @@ export class DeliveryController {
   @Roles(Role.DELIVERY_PARTNER, Role.ADMIN)
   async getOrderHistory(@Query('driverId') driverId?: string) {
     return this.deliveryService.fetchDriverOrderHistory(driverId);
+  }
+
+  @Post('login-history')
+  @HttpCode(HttpStatus.CREATED)
+  async recordLoginHistory(@Body() body: any) {
+    return this.deliveryService.recordLoginHistory(body);
+  }
+
+  @Get('login-history')
+  async getLoginHistory(@Query('driverId') driverId?: string) {
+    return this.deliveryService.getLoginHistory(driverId);
+  }
+
+  @Post('slots/weekly')
+  @HttpCode(HttpStatus.OK)
+  async saveWeeklySlots(@Body() body: { partnerId?: string; bookingDate: string; slotIds: string[] }) {
+    return this.deliveryService.saveWeeklySlotsForDay(
+      body.partnerId || 'usr-delivery-01',
+      body.bookingDate,
+      Array.isArray(body.slotIds) ? body.slotIds : [],
+    );
+  }
+
+  @Get('slots/weekly')
+  async getWeeklySlots(@Query('partnerId') partnerId?: string) {
+    return this.deliveryService.getWeeklySlots(partnerId || 'usr-delivery-01');
   }
 }

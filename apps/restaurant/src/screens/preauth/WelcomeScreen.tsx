@@ -35,7 +35,7 @@ export const WelcomeScreen: React.FC = () => {
 
             <div className="flex items-center gap-2 mb-1.5">
               <span className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 font-heading">
-                FEEDO
+                Feed<span className="text-[#D4AF37]">o</span>
               </span>
               <span className="text-xs font-black uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-0.5 rounded-full">
                 Partner

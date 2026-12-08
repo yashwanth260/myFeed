@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Address } from '../../types';
 import { reverseGeocodeCoordinates } from '../../utils/geocoding';
+import { getCurrentDeviceGpsLocation } from '../../utils/geolocation';
 import { AddressMapPicker } from './AddressMapPicker';
 import { AvailabilityService } from '../../services/availabilityService';
 import {
@@ -86,60 +87,26 @@ export const LocationModal: React.FC<LocationModalProps> = ({ isOpen, onClose })
     setViewMode('EDIT');
   };
 
-  const resolveResilientPosition = (): Promise<{ latitude: number; longitude: number }> => {
-    return new Promise((resolve, reject) => {
-      const tryIpFallback = async () => {
-        try {
-          const r = await fetch('https://ipwho.is/');
-          if (r.ok) {
-            const j = await r.json();
-            if (j?.success && typeof j.latitude === 'number' && typeof j.longitude === 'number') {
-              resolve({ latitude: j.latitude, longitude: j.longitude });
-              return;
-            }
-          }
-        } catch {}
-        reject(new Error('Location unavailable'));
-      };
-
-      if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-        tryIpFallback();
-        return;
-      }
-
-      navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
-        () => {
-          navigator.geolocation.getCurrentPosition(
-            (pos2) => resolve({ latitude: pos2.coords.latitude, longitude: pos2.coords.longitude }),
-            () => tryIpFallback(),
-            { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
-          );
-        },
-        { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 },
-      );
-    });
-  };
-
   const handleDetectLocation = async () => {
     setIsDetecting(true);
+    setFormError('');
     try {
-      const { latitude, longitude } = await resolveResilientPosition();
+      const { latitude, longitude } = await getCurrentDeviceGpsLocation();
       const geocoded = await reverseGeocodeCoordinates(latitude, longitude);
       const detected: Address = {
         id: 'gps_' + Date.now(),
         type: 'Other',
         label: 'Current GPS Location',
-        name: selectedAddress?.name || 'Harsha Jaggi',
+        name: selectedAddress?.name || 'Feedo Customer',
         phone: selectedAddress?.phone || '+91 98765 43210',
         flatNumber: geocoded.flatNumber || 'Current GPS Pin',
         buildingName: geocoded.buildingName,
-        street: geocoded.street || 'Live GPS Location',
-        areaLocality: geocoded.areaLocality || 'Devanahalli',
-        city: geocoded.city || 'Devanahalli',
-        district: geocoded.district || 'Bengaluru Rural',
+        street: geocoded.street || `GPS ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
+        areaLocality: geocoded.areaLocality || geocoded.city || 'Current Location',
+        city: geocoded.city || geocoded.areaLocality || 'Current Location',
+        district: geocoded.district || '',
         state: geocoded.state || 'Karnataka',
-        pincode: geocoded.pincode || '562110',
+        pincode: geocoded.pincode || '560001',
         landmark: geocoded.landmark,
         latitude,
         longitude,
@@ -149,7 +116,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({ isOpen, onClose })
       setSelectedAddress(detected);
       onClose();
     } catch {
-      setFormError('Could not detect GPS location. Please search or pin your address on the map.');
+      setFormError('Could not detect GPS location. Please allow browser location permission or pin your address on the map.');
     } finally {
       setIsDetecting(false);
     }
@@ -283,6 +250,12 @@ export const LocationModal: React.FC<LocationModalProps> = ({ isOpen, onClose })
                 {isDetecting ? 'Locating...' : 'Detect'}
               </span>
             </button>
+
+            {formError && (
+              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium">
+                {formError}
+              </div>
+            )}
 
             {/* Search Bar */}
             <div className="relative">
@@ -425,7 +398,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({ isOpen, onClose })
                               : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                           }`}
                         >
-                          {availability.isAnyAvailable ? 'Within 20 KM' : 'Outside 20 KM'}
+                          {availability.isAnyAvailable ? 'Serviceable' : 'Unavailable'}
                         </span>
                       </div>
                     </div>

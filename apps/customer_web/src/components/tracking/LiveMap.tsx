@@ -58,6 +58,9 @@ const DARK_STREET_MAP_STYLE: StyleSpecification = {
 const osrmRouteCache = new Map<string, OsrmRouteResult>();
 
 const getMapsApiBase = () => {
+  if (typeof window !== 'undefined' && window.location?.protocol === 'https:') {
+    return `${window.location.origin}/api/v1/maps`;
+  }
   if (typeof window !== 'undefined' && window.location?.hostname) {
     return `http://${window.location.hostname}:4000/api/v1/maps`;
   }
@@ -289,8 +292,7 @@ export const LiveMap: React.FC<LiveMapProps> = ({
       style: DARK_STREET_MAP_STYLE,
       center: [targetRiderLng, targetRiderLat],
       zoom: 12.5,
-      minZoom: 10,
-      maxBounds: SERVICE_BOUNDS,
+      minZoom: 3,
       attributionControl: false,
     });
 

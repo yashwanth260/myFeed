@@ -117,13 +117,14 @@ export const orderService = {
     };
 
     const dbNextStatus = statusMap[nextStatus] || nextStatus;
-    restaurantApiBridge.updateOrderStatus(orderId, nextStatus);
+    const apiOk = await restaurantApiBridge.updateOrderStatus(orderId, nextStatus, reason);
 
     if (isDemoMode()) {
       return createSuccessResponse({
         order_id: orderId,
         status: nextStatus,
         db_status: dbNextStatus,
+        apiSynced: apiOk,
         updated_at: new Date().toISOString(),
       });
     }

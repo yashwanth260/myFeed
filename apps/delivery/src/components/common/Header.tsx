@@ -1,94 +1,75 @@
 import React from 'react';
-import { useAuth } from '../../context/AuthContext';
-import { useDelivery } from '../../context/DeliveryContext';
-import { Headset, HeartHandshake, User } from 'lucide-react';
+import { Headset, HeartHandshake, ArrowLeft } from 'lucide-react';
 
 interface HeaderProps {
   onOpenSupport: () => void;
   onOpenCare: () => void;
-  onOpenProfile: () => void;
+  onOpenProfile?: () => void;
+  canGoBack?: boolean;
+  onBack?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   onOpenSupport,
   onOpenCare,
-  onOpenProfile,
+  canGoBack = false,
+  onBack,
 }) => {
-  const { partner } = useAuth();
-  const { isOnline } = useDelivery();
-
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-slate-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] px-4 py-2.5 font-sans">
-      <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
-        {/* Left Side: Feedo Logo */}
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/brand/feedo-logo.png"
-            alt="Feedo Logo"
-            className="w-9 h-9 sm:w-10 sm:h-10 object-contain drop-shadow-[0_2px_8px_rgba(250,204,21,0.4)] select-none pointer-events-none"
-          />
+      <div className="max-w-4xl mx-auto">
+        <div className="flex items-center justify-between gap-3">
+          {/* Left Side: Feedo Logo + Styled Wordmark */}
+          <div className="flex items-center gap-2">
+            <img
+              src="/brand/feedo-logo.png"
+              alt="Feedo Logo"
+              className="w-9 h-9 sm:w-10 sm:h-10 object-contain drop-shadow-[0_2px_8px_rgba(250,204,21,0.35)] select-none pointer-events-none"
+            />
+            <span className="font-black tracking-tight text-xl sm:text-2xl text-[#1A1A1A]">
+              Feed<span className="text-[#D4AF37]">o</span>
+            </span>
+          </div>
 
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
-              <span className="font-extrabold tracking-tight text-base sm:text-lg text-slate-900">
-                FEEDO
-              </span>
-              <span className="text-[8px] sm:text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300/80 uppercase tracking-wider shadow-xs">
-                DELIVERY PARTNER
-              </span>
-            </div>
+          {/* Right Side: Care + Help & Support (Profile removed from header) */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onOpenCare}
+              type="button"
+              className="w-9 h-9 rounded-full bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-200/90 hover:border-amber-400 flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95"
+              title="Care / Customer Assistance"
+              aria-label="Care / Customer Assistance"
+            >
+              <HeartHandshake size={17} strokeWidth={2.2} />
+            </button>
+
+            <button
+              onClick={onOpenSupport}
+              type="button"
+              className="w-9 h-9 rounded-full bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-200/90 hover:border-amber-400 flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95"
+              title="Help & Support"
+              aria-label="Help & Support"
+            >
+              <Headset size={17} strokeWidth={2.2} />
+            </button>
           </div>
         </div>
 
-        {/* Right Side, in exact sketch order: 1. Care, 2. Help, 3. Circular Profile */}
-        <div className="flex items-center gap-2">
-          {/* 1. Care / Customer Assistance Icon */}
-          <button
-            onClick={onOpenCare}
-            type="button"
-            className="w-9 h-9 rounded-full bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-200/90 hover:border-amber-400 flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95"
-            title="Care / Customer Assistance"
-            aria-label="Care / Customer Assistance"
-          >
-            <HeartHandshake size={17} strokeWidth={2.2} />
-          </button>
-
-          {/* 2. Help & Support Headset Icon */}
-          <button
-            onClick={onOpenSupport}
-            type="button"
-            className="w-9 h-9 rounded-full bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-200/90 hover:border-amber-400 flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95"
-            title="Help & Support"
-            aria-label="Help & Support"
-          >
-            <Headset size={17} strokeWidth={2.2} />
-          </button>
-
-          {/* 3. Circular Profile Icon */}
-          <button
-            onClick={onOpenProfile}
-            type="button"
-            className="relative w-9 h-9 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-amber-400 flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95 overflow-hidden group"
-            title="Profile"
-            aria-label="Profile"
-          >
-            {partner?.photoUrl ? (
-              <img
-                src={partner.photoUrl}
-                alt={partner.name || 'Partner Profile'}
-                className="w-full h-full object-cover rounded-full"
-              />
-            ) : (
-              <User size={17} className="text-slate-600 group-hover:text-slate-900" strokeWidth={2.2} />
-            )}
-
-            <span
-              className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white ${
-                isOnline ? 'bg-emerald-500' : 'bg-slate-400'
-              }`}
-            />
-          </button>
-        </div>
+        {/* Back Option Bar just below the logo */}
+        {canGoBack && onBack && (
+          <div className="mt-2 pt-2 border-t border-slate-100 flex items-center">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-amber-50 text-slate-800 hover:text-amber-900 border border-slate-200/80 hover:border-amber-300 text-xs font-bold transition-all cursor-pointer active:scale-95"
+              title="Back"
+              aria-label="Go Back"
+            >
+              <ArrowLeft size={15} strokeWidth={2.3} />
+              <span>Back</span>
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

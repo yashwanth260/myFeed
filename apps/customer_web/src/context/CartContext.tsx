@@ -114,7 +114,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [restaurantName, setRestaurantName] = useState<string | null>(() => {
-    return localStorage.getItem('feedo_cart_restaurant_name') || null;
+    const saved = localStorage.getItem('feedo_cart_restaurant_name');
+    return saved ? saved.replace(/\s*Dark Store\b/gi, '').trim() : null;
   });
 
   const [couponCode, setCouponCode] = useState<string | null>(() => {
@@ -127,8 +128,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [deliveryTip, setDeliveryTipState] = useState<number>(() => {
-    const tip = localStorage.getItem('feedo_cart_tip');
-    return tip ? Number(tip) : 20; // Default ₹20 tip as polite gesture
+    try {
+      localStorage.removeItem('feedo_cart_tip');
+    } catch {}
+    const tip = localStorage.getItem('feedo_cart_tip_v2');
+    return tip ? Number(tip) : 0;
   });
 
   const [deliveryInstructions, setDeliveryInstructionsState] = useState<string>('');
@@ -158,7 +162,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (coinsToRedeem > 0) localStorage.setItem('feedo_cart_coins_redeem', String(coinsToRedeem));
     else localStorage.removeItem('feedo_cart_coins_redeem');
 
-    localStorage.setItem('feedo_cart_tip', String(deliveryTip));
+    localStorage.setItem('feedo_cart_tip_v2', String(deliveryTip));
   }, [items, category, restaurantId, restaurantName, couponCode, deliveryTip, coinsToRedeem]);
 
   // If items empty, reset category and restaurant
@@ -216,13 +220,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [category, restaurantId, selectedAddress]);
 
   // -------------------------------------------------------------
-  // REWARD PRIORITY & DELIVERY FEE RULES
-  // 1. First-order free delivery
-  // 2. Referral free delivery
-  // 3. Existing delivery fee rules
+  // DELIVERY FEE RULES: Free delivery ONLY on the customer's 1st order
   // -------------------------------------------------------------
   const freeDeliveryThreshold = category === 'feedomart' ? 199 : 249;
-  const standardThresholdMet = items.length === 0 || subtotal >= freeDeliveryThreshold;
 
   // Background distance-based fee at ₹6/km (formula never displayed to customers)
   const calculatedDeliveryFee = Math.max(1, Math.round(deliveryDistanceKm * 6));
@@ -238,19 +238,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   let deliveryFee = calculatedDeliveryFee;
 
   if (items.length > 0) {
-    // Priority 1: First-order free delivery
     if (isFirstOrderEligible) {
       deliveryBenefit = 'FIRST_ORDER';
-      deliveryFee = 0;
-    }
-    // Priority 2: Referral free delivery
-    else if (availableReferralRewards > 0) {
-      deliveryBenefit = 'REFERRAL_REWARD';
-      deliveryFee = 0;
-    }
-    // Priority 3: Existing delivery fee rules
-    else if (standardThresholdMet) {
-      deliveryBenefit = 'STANDARD_FREE';
       deliveryFee = 0;
     } else {
       deliveryBenefit = 'STANDARD_PAID';
@@ -258,18 +247,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   } else {
     deliveryFee = 0;
-    deliveryBenefit = 'STANDARD_FREE';
+    deliveryBenefit = 'FIRST_ORDER';
   }
 
   const isFreeDelivery = deliveryFee === 0;
 
-  // Platform Fee must always be ₹0
+  // Platform Fee, Packaging Charges, and Taxes must always be ₹0
   const platformFee = 0;
-
-  // Packaging Charges must always be ₹0
   const packagingFee = 0;
-
-  // GST & Restaurant Charges completely removed (₹0)
   const taxes = 0;
 
   // Discount logic
@@ -284,8 +269,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     discountAmount = Math.min(150, Math.round(subtotal * 0.2));
   }
 
-  // 100 Feedo Coins = ₹2 (₹0.02 per coin)
-  const coinDiscountAmount = Number(((coinsToRedeem * 2) / 100).toFixed(2));
+  // 100 Feedo Coins = ₹1 (₹0.01 per coin)
+  const coinDiscountAmount = Number((coinsToRedeem / 100).toFixed(2));
 
   // Final Payable Amount = Item Total + Delivery Fee + Platform Fee (0) + Packaging Charges (0) + Optional Tip - Discounts
   const grossTotalBeforeCoins = Math.max(
@@ -329,7 +314,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setRestaurantName(item.restaurantName || 'Restaurant');
     } else if (item.category === 'feedomart') {
       setRestaurantId(null);
-      setRestaurantName('Feedomart Dark Store');
+      setRestaurantName('Feedomart');
     } else if (item.category === 'meat') {
       setRestaurantId(null);
       setRestaurantName('Feedo Prime Meat Butchery');
@@ -387,7 +372,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setRestaurantName(item.restaurantName || 'Restaurant');
     } else {
       setRestaurantId(null);
-      setRestaurantName(item.category === 'feedomart' ? 'Feedomart Dark Store' : 'Feedo Prime Meat Butchery');
+      setRestaurantName(item.category === 'feedomart' ? 'Feedomart' : 'Feedo Prime Meat Butchery');
     }
 
     const newItem: CartItem = {
@@ -446,7 +431,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setRestaurantName(null);
     setCouponCode(null);
     setCoinsToRedeemState(0);
-    setDeliveryTipState(20);
+    setDeliveryTipState(0);
     localStorage.removeItem('feedo_cart_items');
     localStorage.removeItem('feedo_cart_category');
     localStorage.removeItem('feedo_cart_restaurant_id');

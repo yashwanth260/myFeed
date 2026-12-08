@@ -90,30 +90,7 @@ export const FeedomartScreen: React.FC<FeedomartScreenProps> = ({
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-xl font-black text-white flex items-center gap-2">
-            <span>Feedomart</span>
-            <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-              10 Mins Delivery
-            </span>
-          </h1>
-          <p className="text-xs text-feedo-muted">Fresh fruits, vegetables, dairy & daily household essentials</p>
-        </div>
-      </div>
-
-      {/* Hero Delivery Banner */}
-      <div className="mb-4 p-4 rounded-3xl bg-gradient-to-r from-emerald-950/60 to-[#121217] border border-emerald-500/30 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-500 text-black flex items-center justify-center font-bold">
-            <Zap className="w-5 h-5 fill-black" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-white">Superfast 10-Minute Dispatch</h3>
-            <p className="text-xs text-emerald-300/80">From your nearest Feedomart Dark Store within 20 KM</p>
-          </div>
-        </div>
-        <div className="hidden sm:flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/20">
-          <ShieldCheck className="w-4 h-4" />
-          <span>Cold Chain Preserved</span>
+          <h1 className="text-xl font-black text-white">Feedomart</h1>
         </div>
       </div>
 

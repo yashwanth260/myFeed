@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { BusinessCategory } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -6,6 +6,7 @@ import { SettingsService } from '../settings/settings.service';
 import { SearchRestaurantsDto } from './dto/search-restaurants.dto';
 import { sharedRestaurants, SharedRestaurant } from './shared-restaurant-store';
 import { upsertSharedUser, recordSharedActivity, saveLocalDb } from '../admin/shared-platform-store';
+import { loadLocalDb, saveLocalDb as persistLocalDb } from '../admin/local-db';
 
 @Injectable()
 export class RestaurantsService {
@@ -45,6 +46,24 @@ export class RestaurantsService {
     const lat = Number(dto.latitude) || 12.9716;
     const lng = Number(dto.longitude) || 77.5946;
     const passwordHash = dto.password ? await bcrypt.hash(String(dto.password), 10) : 'OTP_MANAGED';
+
+    if (businessCategory === BusinessCategory.GROCERIES) {
+      const { takenCategories } = await this.getTakenCategoriesForLocation({
+        businessCategory: 'GROCERIES',
+        city: dto.city,
+        pincode: dto.pincode,
+        lat,
+        lng,
+        excludeRestaurantId: restId,
+      });
+      const takenLower = new Set(takenCategories.map((c) => c.toLowerCase()));
+      const conflicts = cuisines.filter((c: string) => takenLower.has(String(c).toLowerCase()));
+      if (conflicts.length > 0) {
+        throw new BadRequestException(
+          `Store categories (${conflicts.join(', ')}) are already registered by another mart at this location.`
+        );
+      }
+    }
 
     if (this.prisma.isDbAvailable) {
       try {
@@ -172,7 +191,15 @@ export class RestaurantsService {
     };
 
     if (existingIdx >= 0) {
-      sharedRestaurants[existingIdx] = { ...sharedRestaurants[existingIdx], ...newRestaurant };
+      const existing = sharedRestaurants[existingIdx];
+      sharedRestaurants[existingIdx] = {
+        ...existing,
+        ...newRestaurant,
+        isApproved: existing.isApproved ?? newRestaurant.isApproved,
+        isActive: existing.isActive ?? newRestaurant.isActive,
+        menuItems: Array.isArray(existing.menuItems) ? existing.menuItems : [],
+        _count: existing._count || newRestaurant._count,
+      };
     } else {
       sharedRestaurants.unshift(newRestaurant);
     }
@@ -494,7 +521,7 @@ export class RestaurantsService {
           orderBy: { displayOrder: 'asc' },
         });
 
-        if (items && items.length > 0) return items;
+        if (items) return items;
       } catch {
         // Offline fallback
       }
@@ -668,5 +695,360 @@ export class RestaurantsService {
     sharedItem.isAvailable = isAvailable;
     saveLocalDb();
     return sharedItem;
+  }
+
+  async submitBankDetails(
+    idOrSlug: string,
+    dto: {
+      restaurantName?: string;
+      bankName: string;
+      accountHolder: string;
+      accountNumber: string;
+      ifscCode: string;
+      proofDocumentName: string;
+      proofDocumentDataUrl: string;
+    },
+  ) {
+    const bankName = String(dto?.bankName || '').trim();
+    const accountHolder = String(dto?.accountHolder || '').trim();
+    const accountNumber = String(dto?.accountNumber || '').trim();
+    const ifscCode = String(dto?.ifscCode || '').trim().toUpperCase();
+    const proofDocumentName = String(dto?.proofDocumentName || '').trim();
+    const proofDocumentDataUrl = String(dto?.proofDocumentDataUrl || '').trim();
+
+    if (!bankName || !accountHolder || !accountNumber || !ifscCode) {
+      throw new BadRequestException('All bank details (bank name, account holder, account number, IFSC) are required.');
+    }
+    if (!proofDocumentName || !proofDocumentDataUrl) {
+      throw new BadRequestException('Please upload bank proof document (passbook / cancelled cheque / statement).');
+    }
+
+    const match = sharedRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
+    const restaurantId = match?.id || idOrSlug;
+    const restaurantName = match?.name || dto.restaurantName || idOrSlug;
+
+    const db = loadLocalDb();
+    const masked =
+      accountNumber.length > 4
+        ? `•••• •••• ${accountNumber.slice(-4)}`
+        : accountNumber;
+
+    const record = {
+      id: `bank_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      restaurantId,
+      restaurantName,
+      bankName,
+      accountHolder,
+      accountNumber,
+      accountNumberMasked: masked,
+      ifscCode,
+      proofDocumentName,
+      proofDocumentDataUrl,
+      status: 'PENDING_VERIFICATION' as 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED',
+      submittedAt: new Date().toISOString(),
+      reviewedAt: null as string | null,
+      reviewedBy: null as string | null,
+      rejectionReason: null as string | null,
+    };
+
+    if (this.prisma.isDbAvailable) {
+      try {
+        const created = await this.prisma.bankVerification.create({
+          data: {
+            id: record.id,
+            restaurantId,
+            restaurantName,
+            bankName,
+            accountHolder,
+            accountNumber,
+            accountNumberMasked: masked,
+            ifscCode,
+            proofDocumentName,
+            proofDocumentDataUrl,
+            status: 'PENDING_VERIFICATION',
+          },
+        });
+        record.submittedAt = created.submittedAt.toISOString();
+      } catch {
+        // Fallback to local JSON
+      }
+    }
+
+    db.bankVerifications = [record, ...(db.bankVerifications || [])];
+    persistLocalDb({ bankVerifications: db.bankVerifications });
+
+    recordSharedActivity({
+      actorId: restaurantId,
+      actorName: restaurantName,
+      actorRole: 'RESTAURANT',
+      action: 'BANK_DETAILS_SUBMITTED',
+      targetType: 'RESTAURANT',
+      targetId: restaurantId,
+      details: { bankName, accountNumberMasked: masked, ifscCode, proofDocumentName },
+    });
+
+    return record;
+  }
+
+  async getBankVerifications(restaurantId?: string) {
+    if (this.prisma.isDbAvailable) {
+      try {
+        const rows = await this.prisma.bankVerification.findMany({
+          where: restaurantId ? { restaurantId } : undefined,
+          orderBy: { submittedAt: 'desc' },
+        });
+        return rows;
+      } catch {
+        // Fallback to local JSON
+      }
+    }
+    const db = loadLocalDb();
+    const list = Array.isArray(db.bankVerifications) ? db.bankVerifications : [];
+    if (restaurantId) {
+      return list.filter((b) => b.restaurantId === restaurantId);
+    }
+    return list;
+  }
+
+  private haversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  async getTakenCategoriesForLocation(params: {
+    businessCategory?: string;
+    city?: string;
+    pincode?: string;
+    lat?: number;
+    lng?: number;
+    excludeRestaurantId?: string;
+  }) {
+    const targetCategory = this.normalizeCategory(params.businessCategory || 'GROCERIES');
+    const targetPincode = String(params.pincode || '').trim();
+    const targetCity = String(params.city || '').trim().toLowerCase();
+    const hasCoords =
+      typeof params.lat === 'number' &&
+      typeof params.lng === 'number' &&
+      !Number.isNaN(params.lat) &&
+      !Number.isNaN(params.lng);
+
+    const candidates: Array<{
+      id: string;
+      businessCategory: string;
+      postalCode?: string;
+      city?: string;
+      latitude?: number;
+      longitude?: number;
+      cuisineTypes?: string[];
+    }> = [];
+
+    for (const r of sharedRestaurants as any[]) {
+      candidates.push({
+        id: r.id,
+        businessCategory: String(r.businessCategory || 'FOOD'),
+        postalCode: r.postalCode || r.pincode,
+        city: r.city,
+        latitude: r.latitude,
+        longitude: r.longitude,
+        cuisineTypes: r.cuisineTypes || r.cuisines,
+      });
+    }
+
+    if (this.prisma.isDbAvailable) {
+      try {
+        const dbRows = await this.prisma.restaurant.findMany({
+          where: { businessCategory: targetCategory },
+          select: {
+            id: true,
+            businessCategory: true,
+            postalCode: true,
+            city: true,
+            latitude: true,
+            longitude: true,
+            cuisineTypes: true,
+          },
+        });
+        for (const row of dbRows) {
+          if (!candidates.some((c) => c.id === row.id)) {
+            candidates.push({
+              id: row.id,
+              businessCategory: String(row.businessCategory),
+              postalCode: row.postalCode || undefined,
+              city: row.city || undefined,
+              latitude: row.latitude ?? undefined,
+              longitude: row.longitude ?? undefined,
+              cuisineTypes: Array.isArray(row.cuisineTypes) ? row.cuisineTypes : [],
+            });
+          }
+        }
+      } catch {
+        // Fallback to sharedRestaurants
+      }
+    }
+
+    const takenSet = new Set<string>();
+    let matchedMartsCount = 0;
+
+    for (const store of candidates) {
+      if (params.excludeRestaurantId && store.id === params.excludeRestaurantId) continue;
+      if (this.normalizeCategory(store.businessCategory) !== targetCategory) continue;
+
+      const storePin = String(store.postalCode || '').trim();
+      const storeLat = typeof store.latitude === 'number' ? store.latitude : null;
+      const storeLng = typeof store.longitude === 'number' ? store.longitude : null;
+      const within20Km =
+        hasCoords &&
+        storeLat !== null &&
+        storeLng !== null &&
+        this.haversineDistanceKm(params.lat!, params.lng!, storeLat, storeLng) <= 20.0;
+      const samePinFallback = !hasCoords && Boolean(targetPincode && storePin && targetPincode === storePin);
+
+      if (within20Km || samePinFallback) {
+        matchedMartsCount += 1;
+        for (const cat of store.cuisineTypes || []) {
+          if (cat) takenSet.add(cat);
+        }
+      }
+    }
+
+    return {
+      takenCategories: Array.from(takenSet),
+      matchedMartsCount,
+    };
+  }
+
+  async approveBankVerification(verificationId: string, reviewedBy?: string) {
+    const reviewer = reviewedBy || 'Feedo Admin';
+    let target: any = null;
+
+    if (this.prisma.isDbAvailable) {
+      try {
+        target = await this.prisma.bankVerification.update({
+          where: { id: verificationId },
+          data: {
+            status: 'APPROVED',
+            reviewedAt: new Date(),
+            reviewedBy: reviewer,
+            rejectionReason: null,
+          },
+        });
+        await this.prisma.restaurant.updateMany({
+          where: { OR: [{ id: target.restaurantId }, { slug: target.restaurantId }] },
+          data: {
+            bankName: target.bankName,
+            bankAccountNumber: target.accountNumber,
+            bankIfscCode: target.ifscCode,
+          },
+        });
+      } catch {
+        target = null;
+      }
+    }
+
+    const db = loadLocalDb();
+    const list = Array.isArray(db.bankVerifications) ? db.bankVerifications : [];
+    const localTarget = list.find((b) => b.id === verificationId);
+    if (!target && !localTarget) {
+      throw new NotFoundException(`Bank verification request ${verificationId} not found`);
+    }
+    if (localTarget) {
+      localTarget.status = 'APPROVED';
+      localTarget.reviewedAt = new Date().toISOString();
+      localTarget.reviewedBy = reviewer;
+      localTarget.rejectionReason = null;
+    }
+    const resolved = target || localTarget;
+
+    const match = sharedRestaurants.find(
+      (r) => r.id === resolved.restaurantId || r.slug === resolved.restaurantId,
+    );
+    if (match) {
+      (match as any).bankDetails = {
+        bankName: resolved.bankName,
+        accountHolder: resolved.accountHolder,
+        accountNumberMasked: resolved.accountNumberMasked,
+        ifscCode: resolved.ifscCode,
+        isVerified: true,
+        verifiedAt: resolved.reviewedAt,
+      };
+    }
+
+    persistLocalDb({ bankVerifications: list });
+    saveLocalDb();
+
+    recordSharedActivity({
+      actorId: 'admin',
+      actorName: reviewer,
+      actorRole: 'ADMIN',
+      action: 'BANK_DETAILS_APPROVED',
+      targetType: 'RESTAURANT',
+      targetId: resolved.restaurantId,
+      details: {
+        restaurantName: resolved.restaurantName,
+        bankName: resolved.bankName,
+        accountNumberMasked: resolved.accountNumberMasked,
+      },
+    });
+
+    return resolved;
+  }
+
+  async rejectBankVerification(verificationId: string, reason?: string, reviewedBy?: string) {
+    const reviewer = reviewedBy || 'Feedo Admin';
+    const rejectionReason = reason || 'Bank document could not be verified. Please re-upload.';
+    let target: any = null;
+
+    if (this.prisma.isDbAvailable) {
+      try {
+        target = await this.prisma.bankVerification.update({
+          where: { id: verificationId },
+          data: {
+            status: 'REJECTED',
+            reviewedAt: new Date(),
+            reviewedBy: reviewer,
+            rejectionReason,
+          },
+        });
+      } catch {
+        target = null;
+      }
+    }
+
+    const db = loadLocalDb();
+    const list = Array.isArray(db.bankVerifications) ? db.bankVerifications : [];
+    const localTarget = list.find((b) => b.id === verificationId);
+    if (!target && !localTarget) {
+      throw new NotFoundException(`Bank verification request ${verificationId} not found`);
+    }
+    if (localTarget) {
+      localTarget.status = 'REJECTED';
+      localTarget.reviewedAt = new Date().toISOString();
+      localTarget.reviewedBy = reviewer;
+      localTarget.rejectionReason = rejectionReason;
+    }
+    const resolved = target || localTarget;
+
+    persistLocalDb({ bankVerifications: list });
+
+    recordSharedActivity({
+      actorId: 'admin',
+      actorName: reviewer,
+      actorRole: 'ADMIN',
+      action: 'BANK_DETAILS_REJECTED',
+      targetType: 'RESTAURANT',
+      targetId: resolved.restaurantId,
+      details: {
+        restaurantName: resolved.restaurantName,
+        reason: rejectionReason,
+      },
+    });
+
+    return resolved;
   }
 }

@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import { BusinessCategory, PaymentMethod } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+
+const SETTINGS_FILE = path.resolve(process.cwd(), 'apps/api/data/settings.json');
 
 export interface FreeDeliveryTier {
   minKm: number;
@@ -73,29 +77,53 @@ export class SettingsService {
     private readonly auditService: AuditService,
   ) {}
 
+  private getDefaultConfig() {
+    return {
+      id: 'default',
+      feedoCommissionPercent: 25.0,
+      razorpayCommissionPercent: 2.0,
+      deliveryFixedBelow2KmPaise: 2000,
+      deliveryPerKmAbove2KmPaise: 700,
+      deliveryAt2KmRule: 'FIXED',
+      maxDistanceFoodKm: 20.0,
+      maxDistanceMeatKm: 6.0,
+      maxDistanceGroceriesKm: 6.0,
+      maxDistanceSeafoodKm: 10.0,
+      radiusMultiplier: 1.0,
+      seafoodHideShopName: false,
+      freeDeliveryRules: DEFAULT_FREE_DELIVERY_RULES,
+      coinsPerOrder: 50,
+      coinsPerRupee: 100,
+      minRedeemCoins: 5000,
+      incentivesEnabled: true,
+      minCompletedSlotsForIncentive: 2,
+      incentiveTiers: DEFAULT_INCENTIVE_TIERS,
+      slotDefinitions: DEFAULT_SLOT_DEFINITIONS,
+    };
+  }
+
+  private loadOfflineConfig() {
+    const defaults = this.getDefaultConfig();
+    try {
+      if (fs.existsSync(SETTINGS_FILE)) {
+        const raw = fs.readFileSync(SETTINGS_FILE, 'utf-8');
+        return { ...defaults, ...JSON.parse(raw), id: 'default' };
+      }
+    } catch {}
+    return defaults;
+  }
+
+  private saveOfflineConfig(cfg: any) {
+    try {
+      const dir = path.dirname(SETTINGS_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(SETTINGS_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
+    } catch {}
+  }
+
   async getConfig() {
     if (!this.prisma.isDbAvailable) {
-      return {
-        id: 'default',
-        feedoCommissionPercent: 25.0,
-        razorpayCommissionPercent: 2.0,
-        deliveryFixedBelow2KmPaise: 2000,
-        deliveryPerKmAbove2KmPaise: 700,
-        deliveryAt2KmRule: 'FIXED',
-        maxDistanceFoodKm: 15.0,
-        maxDistanceMeatKm: 10.0,
-        maxDistanceGroceriesKm: 6.0,
-        maxDistanceSeafoodKm: 10.0,
-        seafoodHideShopName: false,
-        freeDeliveryRules: DEFAULT_FREE_DELIVERY_RULES,
-        coinsPerOrder: 50,
-        coinsPerRupee: 100,
-        minRedeemCoins: 5000,
-        incentivesEnabled: true,
-        minCompletedSlotsForIncentive: 2,
-        incentiveTiers: DEFAULT_INCENTIVE_TIERS,
-        slotDefinitions: DEFAULT_SLOT_DEFINITIONS,
-      };
+      return this.loadOfflineConfig();
     }
 
     let cfg = await this.prisma.platformConfig.findUnique({ where: { id: 'default' } });
@@ -125,6 +153,7 @@ export class SettingsService {
       'maxDistanceMeatKm',
       'maxDistanceGroceriesKm',
       'maxDistanceSeafoodKm',
+      'radiusMultiplier',
       'coinsPerOrder',
       'coinsPerRupee',
       'minRedeemCoins',
@@ -144,6 +173,19 @@ export class SettingsService {
     if (Array.isArray(dto.incentiveTiers)) data.incentiveTiers = dto.incentiveTiers;
     if (Array.isArray(dto.slotDefinitions)) data.slotDefinitions = dto.slotDefinitions;
 
+    if (!this.prisma.isDbAvailable) {
+      const updatedOffline = { ...current, ...data, id: 'default', updatedAt: new Date().toISOString() };
+      this.saveOfflineConfig(updatedOffline);
+      await this.auditService.log({
+        actorId: adminId,
+        action: 'UPDATE_PLATFORM_SETTINGS',
+        targetType: 'PLATFORM_CONFIG' as any,
+        targetId: 'default',
+        details: { before: current, changes: data },
+      });
+      return updatedOffline;
+    }
+
     const updated = await this.prisma.platformConfig.upsert({
       where: { id: 'default' },
       update: data,
@@ -161,18 +203,29 @@ export class SettingsService {
     return updated;
   }
 
-  getMaxDistanceKm(cfg: any, category: BusinessCategory): number {
-    switch (category) {
-      case BusinessCategory.MEAT:
-        return Number(cfg.maxDistanceMeatKm ?? 10);
-      case BusinessCategory.GROCERIES:
-        return Number(cfg.maxDistanceGroceriesKm ?? 6);
-      case BusinessCategory.SEAFOOD:
-        return Number(cfg.maxDistanceSeafoodKm ?? 10);
-      case BusinessCategory.FOOD:
-      default:
-        return Number(cfg.maxDistanceFoodKm ?? 15);
+  getMaxDistanceKm(cfg: any, category: BusinessCategory, customRadiusKm?: number | null): number {
+    const multiplier = Math.max(0.2, Math.min(2.0, Number(cfg?.radiusMultiplier ?? 1.0) || 1.0));
+    let baseKm: number;
+    if (customRadiusKm !== undefined && customRadiusKm !== null && Number(customRadiusKm) > 0) {
+      baseKm = Number(customRadiusKm);
+    } else {
+      switch (category) {
+        case BusinessCategory.MEAT:
+          baseKm = Number(cfg?.maxDistanceMeatKm ?? 6);
+          break;
+        case BusinessCategory.GROCERIES:
+          baseKm = Number(cfg?.maxDistanceGroceriesKm ?? 6);
+          break;
+        case BusinessCategory.SEAFOOD:
+          baseKm = Number(cfg?.maxDistanceSeafoodKm ?? 10);
+          break;
+        case BusinessCategory.FOOD:
+        default:
+          baseKm = Number(cfg?.maxDistanceFoodKm ?? 20);
+          break;
+      }
     }
+    return Number((baseKm * multiplier).toFixed(2));
   }
 
   calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -189,20 +242,14 @@ export class SettingsService {
     return Number((R * c * 1.25).toFixed(2));
   }
 
-  evaluateFreeDelivery(cfg: any, category: BusinessCategory, distanceKm: number, subtotalPaise: number) {
-    const maxDistanceKm = this.getMaxDistanceKm(cfg, category);
-    if (distanceKm > maxDistanceKm) {
-      return {
-        allowed: false,
-        distanceKm,
-        maxDistanceKm,
-        minOrderForFreeDeliveryPaise: 0,
-        deliveryFeePaise: 0,
-        shortfallForFreeDeliveryPaise: 0,
-        freeDeliveryUnlocked: false,
-        message: `Delivery unavailable: location is ${distanceKm.toFixed(1)} km away (max ${maxDistanceKm} km for ${category}).`,
-      };
-    }
+  evaluateFreeDelivery(
+    cfg: any,
+    category: BusinessCategory,
+    distanceKm: number,
+    subtotalPaise: number,
+    customRadiusKm?: number | null,
+  ) {
+    const maxDistanceKm = this.getMaxDistanceKm(cfg, category, customRadiusKm);
 
     const rulesByCat = (cfg.freeDeliveryRules && typeof cfg.freeDeliveryRules === 'object'
       ? cfg.freeDeliveryRules

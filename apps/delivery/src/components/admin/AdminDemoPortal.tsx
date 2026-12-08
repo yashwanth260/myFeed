@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useDelivery } from '../../context/DeliveryContext';
 import { PartnerProfile, AccountStatus } from '../../types';
@@ -77,6 +77,74 @@ export const AdminDemoPortal: React.FC<AdminDemoPortalProps> = ({ onClose }) => 
 
   // Storage notification feedback
   const [storageFeedback, setStorageFeedback] = useState<string | null>(null);
+
+  // Restaurant Bank Verifications (from unified backend)
+  const [bankVerifications, setBankVerifications] = useState<any[]>([]);
+  const [loadingBankVerifications, setLoadingBankVerifications] = useState(false);
+
+  const getApiBaseUrl = () => {
+    const viteUrl = (import.meta as any)?.env?.VITE_API_BASE_URL;
+    if (viteUrl) return viteUrl;
+    if (typeof window !== 'undefined' && window.location?.protocol === 'https:') {
+      return '/api/v1';
+    }
+    const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+    return `http://${host}:4000/api/v1`;
+  };
+
+  const fetchBankVerifications = async () => {
+    setLoadingBankVerifications(true);
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/restaurants/bank-verifications`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) setBankVerifications(data);
+      }
+    } catch {
+      // ignore offline
+    } finally {
+      setLoadingBankVerifications(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBankVerifications();
+  }, [activeTab]);
+
+  const handleApproveBankVerification = async (id: string) => {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/restaurants/bank-verifications/${encodeURIComponent(id)}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviewedBy: 'Feedo Admin' }),
+      });
+      if (res.ok) {
+        setStorageFeedback('Restaurant bank details verified & approved!');
+        await fetchBankVerifications();
+      }
+    } catch {
+      setStorageFeedback('Failed to approve bank verification');
+    }
+  };
+
+  const handleRejectBankVerification = async (id: string) => {
+    const reason = window.prompt('Enter rejection reason (optional):', 'Document unclear or details mismatch') ?? '';
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/restaurants/bank-verifications/${encodeURIComponent(id)}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reason || 'Document unclear or details mismatch', reviewedBy: 'Feedo Admin' }),
+      });
+      if (res.ok) {
+        setStorageFeedback('Restaurant bank verification rejected.');
+        await fetchBankVerifications();
+      }
+    } catch {
+      setStorageFeedback('Failed to reject bank verification');
+    }
+  };
+
+  const pendingBankCount = bankVerifications.filter((b) => b.status === 'PENDING_VERIFICATION').length;
 
   // Filtered partners
   const filteredPartners = registeredPartners.filter((p) => {
@@ -237,7 +305,11 @@ export const AdminDemoPortal: React.FC<AdminDemoPortalProps> = ({ onClose }) => 
             { id: 'banners' as AdminTab, label: 'Home Page Banner Management (5)', icon: LayoutGrid },
             { id: 'store' as AdminTab, label: 'Feedo Partner Store', icon: ShoppingBag },
             { id: 'logs' as AdminTab, label: `Partner Usage Logs (${usageLogs.length})`, icon: Activity },
-            { id: 'payouts' as AdminTab, label: 'Financials & Payouts', icon: Wallet },
+            {
+              id: 'payouts' as AdminTab,
+              label: pendingBankCount > 0 ? `Financials & Payouts (${pendingBankCount} Bank Pending)` : 'Financials & Payouts',
+              icon: Wallet,
+            },
             { id: 'storage' as AdminTab, label: 'Data Storage & Backup', icon: Database },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -769,6 +841,103 @@ export const AdminDemoPortal: React.FC<AdminDemoPortalProps> = ({ onClose }) => 
                   <div className="text-xl font-extrabold text-slate-900 mt-1">Next Wednesday</div>
                   <div className="text-[11px] text-slate-500 mt-1">06:00 AM Auto-Batch</div>
                 </div>
+              </div>
+
+              {/* Restaurant Bank Verification Requests */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                <div className="p-3.5 border-b border-slate-100 flex items-center justify-between">
+                  <div>
+                    <div className="font-extrabold text-xs text-slate-700 uppercase tracking-wider">
+                      Restaurant Bank Detail Verifications ({bankVerifications.length})
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Review uploaded bank proof documents before approving payout account changes
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchBankVerifications}
+                    className="px-2.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg cursor-pointer"
+                  >
+                    {loadingBankVerifications ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                </div>
+
+                {bankVerifications.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-slate-500">
+                    No restaurant bank verification requests submitted yet.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {bankVerifications.map((req) => (
+                      <div key={req.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-extrabold text-slate-900">{req.restaurantName}</span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                req.status === 'APPROVED'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : req.status === 'REJECTED'
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {req.status === 'APPROVED'
+                                ? '✓ Approved'
+                                : req.status === 'REJECTED'
+                                  ? 'Rejected'
+                                  : 'Pending Verification'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-600">
+                            <strong>{req.bankName}</strong> • {req.accountHolder} • A/C: <span className="font-mono">{req.accountNumber}</span> • IFSC: <span className="font-mono">{req.ifscCode}</span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                            <span>Proof: <strong>{req.proofDocumentName}</strong></span>
+                            {req.proofDocumentDataUrl && (
+                              <a
+                                href={req.proofDocumentDataUrl}
+                                download={req.proofDocumentName}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-amber-700 font-bold hover:underline"
+                              >
+                                View / Download Proof
+                              </a>
+                            )}
+                          </div>
+                          {req.proofDocumentDataUrl && req.proofDocumentDataUrl.startsWith('data:image/') && (
+                            <img
+                              src={req.proofDocumentDataUrl}
+                              alt={req.proofDocumentName}
+                              className="mt-1.5 h-20 rounded-lg border border-slate-200 object-contain bg-slate-50 p-1"
+                            />
+                          )}
+                        </div>
+
+                        {req.status === 'PENDING_VERIFICATION' && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleApproveBankVerification(req.id)}
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg cursor-pointer"
+                            >
+                              Approve &amp; Verify
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRejectBankVerification(req.id)}
+                              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs rounded-lg cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Partners Bank Ledger */}

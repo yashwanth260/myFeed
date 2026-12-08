@@ -111,7 +111,7 @@ export const OnboardingScreen: React.FC = () => {
             />
           </div>
           <div>
-            <span className="font-black text-slate-900 text-sm font-heading">FEEDO Partner</span>
+            <span className="font-black text-slate-900 text-sm font-heading">Feed<span className="text-[#D4AF37]">o</span> Partner</span>
             <span className="text-[10px] font-bold text-slate-400 block -mt-0.5">Step 6 of 8: Feature Overview</span>
           </div>
         </div>

@@ -47,3 +47,31 @@ export class PaymentsController {
     return this.paymentsService.handleWebhook(rawBody, signature || '', payload);
   }
 }
+
+@Controller()
+export class RazorpayCheckoutController {
+  constructor(private readonly paymentsService: PaymentsService) {}
+
+  @Post('create-order')
+  @HttpCode(HttpStatus.OK)
+  async createOrder(@Body() body: { amount: number; currency?: string; receipt?: string }) {
+    return this.paymentsService.createCheckoutOrder(body);
+  }
+
+  @Post('verify-payment')
+  @HttpCode(HttpStatus.OK)
+  async verifyPayment(
+    @Body()
+    body: {
+      razorpay_order_id?: string;
+      razorpay_payment_id?: string;
+      razorpay_signature?: string;
+      razorpayOrderId?: string;
+      razorpayPaymentId?: string;
+      razorpaySignature?: string;
+      orderId?: string;
+    },
+  ) {
+    return this.paymentsService.verifyCheckoutSignature(body);
+  }
+}

@@ -1,7 +1,9 @@
 import { ReferralProfileResponse, DeliveryBenefitType } from '../types';
 
 const API_BASE =
-  typeof window !== 'undefined' && window.location?.hostname
+  typeof window !== 'undefined' && window.location?.protocol === 'https:'
+    ? `${window.location.origin}/api/v1/referrals`
+    : typeof window !== 'undefined' && window.location?.hostname
     ? `http://${window.location.hostname}:4000/api/v1/referrals`
     : 'http://localhost:4000/api/v1/referrals';
 const LOCAL_PROFILE_KEY = 'feedo_referral_profile_v1';
@@ -126,8 +128,9 @@ export class ReferralService {
       return { valid: false, error: 'Please enter a referral code.' };
     }
 
+    const authApiBase = API_BASE.replace(/\/referrals\/?$/, '');
     try {
-      const res = await fetch(`${API_BASE}/validate-code/`, {
+      const res = await fetch(`${authApiBase}/auth/referral/validate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -136,24 +139,14 @@ export class ReferralService {
           customer_id: customerId || ''
         })
       });
-      if (res.ok) {
-        const data = await res.json();
-        return data;
-      } else {
-        const err = await res.json();
-        return { valid: false, error: err.error || 'Invalid referral code.' };
+      const json = await res.json().catch(() => ({}));
+      const payload = json?.data ?? json;
+      if (res.ok && payload && typeof payload.valid === 'boolean') {
+        return payload;
       }
+      return { valid: false, error: payload?.error || json?.message || 'Invalid referral code.' };
     } catch {
-      // Offline fallback validation
-      if (cleanCode.startsWith('FDO-')) {
-        return {
-          valid: true,
-          referral_code: cleanCode,
-          referrer_name: 'Feedo Friend',
-          message: 'Referral code accepted! Complete your first order to unlock free deliveries.'
-        };
-      }
-      return { valid: false, error: 'Invalid referral code. Please check and try again.' };
+      return { valid: false, error: 'Unable to verify referral code right now. Please check your connection.' };
     }
   }
 

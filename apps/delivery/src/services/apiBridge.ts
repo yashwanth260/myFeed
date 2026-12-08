@@ -13,6 +13,9 @@ const getBaseUrl = (): string => {
     return gProcess.env.REACT_APP_API_URL;
   }
   if (typeof window !== 'undefined' && window.location?.hostname) {
+    if (window.location.protocol === 'https:') {
+      return '/api/v1';
+    }
     const host = window.location.hostname;
     if (host === '10.0.2.2') {
       return 'http://10.0.2.2:4000/api/v1';
@@ -29,15 +32,79 @@ const getAuthHeaders = (): Record<string, string> => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
+export function isDeliveryJwtExpired(token: string | null): boolean {
+  if (!token) return true;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (!payload?.exp) return false;
+    return Date.now() >= payload.exp * 1000 - 30_000;
+  } catch {
+    return false;
+  }
+}
+
+export async function refreshDeliveryToken(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const refreshToken = window.localStorage.getItem('feedo_delivery_refresh_token');
+  if (!refreshToken) return null;
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) {
+      window.localStorage.removeItem('feedo_delivery_token');
+      window.localStorage.removeItem('feedo_delivery_refresh_token');
+      window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
+      return null;
+    }
+    const json = await res.json();
+    const payload = json?.data ?? json;
+    if (payload?.accessToken) {
+      window.localStorage.setItem('feedo_delivery_token', payload.accessToken);
+      if (payload.refreshToken) {
+        window.localStorage.setItem('feedo_delivery_refresh_token', payload.refreshToken);
+      }
+      window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
+      return payload.accessToken;
+    }
+  } catch {}
+  return null;
+}
+
+async function fetchWithDeliveryAuth(url: string, init: RequestInit = {}): Promise<Response> {
+  const cur = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_delivery_token') : null;
+  if (cur && isDeliveryJwtExpired(cur)) {
+    await refreshDeliveryToken();
+  }
+  let res = await fetch(url, {
+    ...init,
+    headers: { ...(init.headers || {}), ...getAuthHeaders() },
+  });
+  if (res.status === 401) {
+    const fresh = await refreshDeliveryToken();
+    if (fresh) {
+      res = await fetch(url, {
+        ...init,
+        headers: { ...(init.headers || {}), Authorization: `Bearer ${fresh}` },
+      });
+    }
+  }
+  return res;
+}
+
 export const deliveryApiBridge = {
   /**
    * Set Driver Duty Status (Online / Offline)
    */
   async setDutyStatus(isOnline: boolean, driverId: string = 'usr-delivery-01'): Promise<boolean> {
     try {
-      const res = await fetch(`${API_BASE_URL}/delivery/duty`, {
+      const res = await fetchWithDeliveryAuth(`${API_BASE_URL}/delivery/duty`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ driverId, isOnline }),
       });
       return res.ok;
@@ -51,9 +118,7 @@ export const deliveryApiBridge = {
    */
   async fetchAvailableOffers(driverId: string = 'usr-delivery-01'): Promise<any[]> {
     try {
-      const res = await fetch(`${API_BASE_URL}/delivery/offers?driverId=${encodeURIComponent(driverId)}`, {
-        headers: { ...getAuthHeaders() },
-      });
+      const res = await fetchWithDeliveryAuth(`${API_BASE_URL}/delivery/offers?driverId=${encodeURIComponent(driverId)}`);
       if (!res.ok) return [];
       const json = await res.json();
       const payload = json?.data ?? json;
@@ -69,9 +134,7 @@ export const deliveryApiBridge = {
   async fetchOrderHistory(driverId?: string): Promise<any[]> {
     try {
       const qs = driverId ? `?driverId=${encodeURIComponent(driverId)}` : '';
-      const res = await fetch(`${API_BASE_URL}/delivery/orders/history${qs}`, {
-        headers: { ...getAuthHeaders() },
-      });
+      const res = await fetchWithDeliveryAuth(`${API_BASE_URL}/delivery/orders/history${qs}`);
       if (!res.ok) return [];
       const json = await res.json();
       const payload = json?.data ?? json;
@@ -101,9 +164,9 @@ export const deliveryApiBridge = {
    */
   async acceptOffer(orderId: string, driverId: string = 'usr-delivery-01'): Promise<boolean> {
     try {
-      const res = await fetch(`${API_BASE_URL}/delivery/offers/${encodeURIComponent(orderId)}/accept`, {
+      const res = await fetchWithDeliveryAuth(`${API_BASE_URL}/delivery/offers/${encodeURIComponent(orderId)}/accept`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ driverId }),
       });
       return res.ok;
@@ -122,9 +185,9 @@ export const deliveryApiBridge = {
     code?: string
   ): Promise<boolean> {
     try {
-      const res = await fetch(`${API_BASE_URL}/delivery/orders/${encodeURIComponent(orderId)}/step`, {
+      const res = await fetchWithDeliveryAuth(`${API_BASE_URL}/delivery/orders/${encodeURIComponent(orderId)}/step`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ driverId, step, ...(code ? { code } : {}) }),
       });
       return res.ok;
@@ -142,9 +205,9 @@ export const deliveryApiBridge = {
     driverId: string = 'usr-delivery-01'
   ): Promise<boolean> {
     try {
-      const res = await fetch(`${API_BASE_URL}/delivery/location`, {
+      const res = await fetchWithDeliveryAuth(`${API_BASE_URL}/delivery/location`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           driverId,
           orderId,

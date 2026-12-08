@@ -1,6 +1,6 @@
 import { Restaurant } from '../types';
 
-export const MAX_RESTAURANT_RADIUS_KM = 6.0;
+export const MAX_RESTAURANT_RADIUS_KM = 99999;
 
 /**
  * Calculates the great-circle distance between two points on the Earth's surface
@@ -65,12 +65,7 @@ export function filterRestaurantsWithinRadius(
       };
     })
     .filter((restaurant) => {
-      // 1. Strict 0 to 20 KM radius check - completely exclude restaurants beyond 20 KM
-      if (restaurant.distanceKm > maxRadiusKm) {
-        return false;
-      }
-
-      // 2. Preserve existing restaurant availability and online/offline status
+      // Preserve existing restaurant availability and online/offline status (no radius exclusion)
       if (restaurant.isOpen === false) {
         return false;
       }

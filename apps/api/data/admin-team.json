@@ -13,7 +13,7 @@
       "isActive": true,
       "isMasterProtected": true,
       "createdAt": "2026-12-03T17:25:03.479Z",
-      "lastLoginAt": "2026-12-04T08:33:33.983Z"
+      "lastLoginAt": "2026-12-08T06:06:38.892Z"
     },
     {
       "id": "adm-view-managing-01",
@@ -54,6 +54,106 @@
     }
   ],
   "loginHistory": [
+    {
+      "id": "log-1796709998892-z5gq",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-08T06:06:38.892Z"
+    },
+    {
+      "id": "log-1796621625605-ai6v",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-07T05:33:45.605Z"
+    },
+    {
+      "id": "log-1796523724487-i1il",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-06T02:22:04.487Z"
+    },
+    {
+      "id": "log-1796499862220-r7up",
+      "accountId": "unknown",
+      "email": "admin@feedo.app",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "DENIED",
+      "note": "Account not found",
+      "timestamp": "2026-12-05T19:44:22.220Z"
+    },
+    {
+      "id": "log-1796496024387-5ux2",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-05T18:40:24.387Z"
+    },
+    {
+      "id": "log-1796495376902-u91g",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-05T18:29:36.902Z"
+    },
+    {
+      "id": "log-1796494723605-j7xa",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-05T18:18:43.605Z"
+    },
+    {
+      "id": "log-1796494699065-fybq",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-05T18:18:19.065Z"
+    },
+    {
+      "id": "log-1796494580886-u2tp",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-05T18:16:20.886Z"
+    },
+    {
+      "id": "log-1796491634066-gbqr",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-05T17:27:14.066Z"
+    },
+    {
+      "id": "log-1796460792564-n4bu",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-05T08:53:12.564Z"
+    },
     {
       "id": "log-1796373213983-gp8r",
       "accountId": "adm-master-01",

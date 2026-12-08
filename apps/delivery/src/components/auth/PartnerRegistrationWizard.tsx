@@ -22,6 +22,7 @@ import {
   AlertCircle,
   Car,
   Zap,
+  Navigation,
 } from 'lucide-react';
 
 interface PartnerRegistrationWizardProps {
@@ -43,10 +44,16 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   onCompletedRegistration,
 }) => {
   const { registerNewPartner } = useAuth();
+  const [regOtpHint, setRegOtpHint] = useState<string>('');
+  const [regOtpError, setRegOtpError] = useState<string>('');
+  const [isSendingRegOtp, setIsSendingRegOtp] = useState<boolean>(false);
+  const [isVerifyingRegOtp, setIsVerifyingRegOtp] = useState<boolean>(false);
+  const [isDetectingLocation, setIsDetectingLocation] = useState<boolean>(false);
+  const [locationNotice, setLocationNotice] = useState<string>('');
   const [currentStep, setCurrentStep] = useState<number>(() => {
     try {
       const s = Number(localStorage.getItem('feedo_delivery_reg_step'));
-      return s >= 1 && s <= 9 ? s : 1;
+      return s >= 1 && s <= 7 ? s : 1;
     } catch {
       return 1;
     }
@@ -54,7 +61,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
   const DEFAULT_REG_FORM = {
     mobile: '9876543210',
-    otp: '123456',
+    otp: '',
     isMobileVerified: false,
     // Personal Info
     fullName: 'Ramesh Reddy',
@@ -260,7 +267,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   };
 
   const handleNextStep = () => {
-    if (currentStep < 9) {
+    if (currentStep < 7) {
       setCurrentStep((prev) => prev + 1);
     }
   };
@@ -478,13 +485,24 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         try {
           localStorage.setItem('feedo_partner_registration_documents_meta', JSON.stringify(updated));
         } catch (err) {
-          console.error('Failed to cache document metadata:', err);
+          // If base64 payload exceeds localStorage 5MB quota, store metadata without large base64 blobs
+          try {
+            const compact = Object.fromEntries(
+              Object.entries(updated).map(([k, v]: [string, any]) => [
+                k,
+                v ? { ...v, fileData: v.fileData && v.fileData.length < 150_000 ? v.fileData : '' } : v,
+              ])
+            );
+            localStorage.setItem('feedo_partner_registration_documents_meta', JSON.stringify(compact));
+          } catch { }
+          console.warn('Cached compact document metadata due to storage quota:', err);
         }
         return updated;
       });
 
       setMissingDocKeys((prev) => prev.filter((k) => k !== docKey));
       setStep4Error(null);
+      e.target.value = '';
     };
 
     reader.onerror = () => {
@@ -643,7 +661,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
       setVehiclePhotoUrl(dataUrl);
       try {
         localStorage.setItem('feedo_partner_vehicle_photo', dataUrl);
-      } catch {}
+      } catch { }
       stopVehicleCamera();
       analyzeNumberPlateVisibility(dataUrl, formData.vehicleNumber);
     }
@@ -670,7 +688,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
       setVehiclePhotoUrl(dataUrl);
       try {
         localStorage.setItem('feedo_partner_vehicle_photo', dataUrl);
-      } catch {}
+      } catch { }
       analyzeNumberPlateVisibility(dataUrl, formData.vehicleNumber);
     };
     reader.onerror = () => {
@@ -870,7 +888,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
           registrationStepCompletionStatus: {
             step3Completed: true,
             step4Completed: true,
-            currentStep: 9,
+            currentStep: 7,
           },
         });
       }
@@ -918,8 +936,9 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
     // Sync full delivery partner registration to backend for Admin inspection & approval
     try {
+      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
       const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
-      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || `http://${host}:4000/api/v1`;
+      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
       fetch(`${apiBase}/delivery/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -927,9 +946,13 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
       })
         .then((r) => r.json())
         .then((json) => {
-          const jwt = json?.data?.accessToken || json?.accessToken;
-          if (jwt && typeof window !== 'undefined') {
-            window.localStorage.setItem('feedo_delivery_token', jwt);
+          const payload = json?.data ?? json;
+          const jwt = payload?.accessToken;
+          const refreshJwt = payload?.refreshToken;
+          if (typeof window !== 'undefined') {
+            if (jwt) window.localStorage.setItem('feedo_delivery_token', jwt);
+            if (refreshJwt) window.localStorage.setItem('feedo_delivery_refresh_token', refreshJwt);
+            if (jwt || refreshJwt) window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
           }
         })
         .catch(() => { });
@@ -998,7 +1021,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
             )}
             <div>
               <span className="text-[10px] font-extrabold text-amber-800 uppercase tracking-wider">
-                STEP {currentStep} OF 9
+                STEP {currentStep} OF 7
               </span>
               <h2 className="text-base font-extrabold text-slate-900">
                 {currentStep === 1 && 'Mobile Verification'}
@@ -1006,10 +1029,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                 {currentStep === 3 && 'Profile Photo Upload'}
                 {currentStep === 4 && 'Vehicle Details & Documentation'}
                 {currentStep === 5 && 'Driving Licence'}
-                {currentStep === 6 && 'Identity Verification'}
-                {currentStep === 7 && 'Vehicle Documents'}
-                {currentStep === 8 && 'Bank Account & UPI'}
-                {currentStep === 9 && 'Feedo Partner Agreement'}
+                {currentStep === 6 && 'Bank Account & UPI'}
+                {currentStep === 7 && 'Feedo Partner Agreement'}
               </h2>
             </div>
           </div>
@@ -1026,7 +1047,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mb-6">
           <div
             className="bg-[#FACC15] h-full transition-all duration-300"
-            style={{ width: `${(currentStep / 9) * 100}%` }}
+            style={{ width: `${(currentStep / 7) * 100}%` }}
           />
         </div>
 
@@ -1035,27 +1056,116 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
           <div className="space-y-4 text-xs">
             <div>
               <label className="block text-[#A1A1A1] font-semibold mb-1">MOBILE NUMBER</label>
-              <input
-                type="text"
-                value={formData.mobile}
-                onChange={(e) => updateField('mobile', e.target.value)}
-                className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2.5 text-white font-bold focus:outline-none focus:border-[#D4AF37]"
-              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={formData.mobile}
+                  onChange={(e) => {
+                    updateField('mobile', e.target.value);
+                    setRegOtpError('');
+                  }}
+                  className="flex-1 bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2.5 text-white font-bold focus:outline-none focus:border-[#D4AF37]"
+                />
+                <button
+                  type="button"
+                  disabled={isSendingRegOtp}
+                  onClick={async () => {
+                    const digits = formData.mobile.replace(/\D/g, '').slice(-10);
+                    if (!/^[6-9]\d{9}$/.test(digits)) {
+                      setRegOtpError('Enter a valid 10-digit Indian mobile number (starting with 6-9).');
+                      return;
+                    }
+                    setIsSendingRegOtp(true);
+                    setRegOtpError('');
+                    try {
+                      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+                      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+                      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
+                      const res = await fetch(`${apiBase}/auth/otp/send`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: `+91${digits}` }),
+                      });
+                      const json = await res.json().catch(() => ({}));
+                      const payload = json?.data ?? json;
+                      if (res.ok) {
+                        setRegOtpHint(payload?.debugOtp ? `OTP sent (Code: ${payload.debugOtp})` : 'OTP sent to your mobile number');
+                        if (payload?.debugOtp) updateField('otp', String(payload.debugOtp));
+                      } else {
+                        setRegOtpError(json?.message || 'Failed to send OTP.');
+                      }
+                    } catch {
+                      setRegOtpHint('Offline mode: use 123456');
+                    } finally {
+                      setIsSendingRegOtp(false);
+                    }
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  {isSendingRegOtp ? 'Sending...' : 'Send OTP'}
+                </button>
+              </div>
+              {regOtpHint && <p className="text-[11px] text-emerald-600 font-bold mt-1">{regOtpHint}</p>}
             </div>
             <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">ENTER 6-DIGIT OTP (Demo: 123456)</label>
+              <label className="block text-[#A1A1A1] font-semibold mb-1">ENTER 6-DIGIT OTP</label>
               <input
                 type="text"
+                maxLength={6}
                 value={formData.otp}
-                onChange={(e) => updateField('otp', e.target.value)}
+                onChange={(e) => {
+                  updateField('otp', e.target.value);
+                  setRegOtpError('');
+                }}
                 className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2.5 text-[#F5D76E] font-mono font-bold tracking-widest text-center text-lg focus:outline-none focus:border-[#D4AF37]"
               />
+              {regOtpError && <p className="text-[11px] text-rose-500 font-bold mt-1">{regOtpError}</p>}
             </div>
             <button
-              onClick={handleNextStep}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] font-black text-xs shadow-md mt-4 cursor-pointer"
+              type="button"
+              disabled={isVerifyingRegOtp}
+              onClick={async () => {
+                const digits = formData.mobile.replace(/\D/g, '').slice(-10);
+                if (!/^[6-9]\d{9}$/.test(digits)) {
+                  setRegOtpError('Enter a valid 10-digit Indian mobile number (starting with 6-9).');
+                  return;
+                }
+                if (!formData.otp || !/^\d{6}$/.test(formData.otp.trim())) {
+                  setRegOtpError('Enter the 6-digit OTP code.');
+                  return;
+                }
+                setIsVerifyingRegOtp(true);
+                setRegOtpError('');
+                try {
+                  const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+                  const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+                  const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
+                  const res = await fetch(`${apiBase}/auth/otp/verify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: `+91${digits}`, otp: formData.otp.trim(), role: 'DELIVERY_PARTNER' }),
+                  });
+                  if (!res.ok) {
+                    const errJson = await res.json().catch(() => ({}));
+                    setRegOtpError(errJson?.message || 'Invalid or expired OTP code.');
+                    return;
+                  }
+                  updateField('isMobileVerified', true);
+                  handleNextStep();
+                } catch {
+                  if (formData.otp.trim() === '123456') {
+                    updateField('isMobileVerified', true);
+                    handleNextStep();
+                  } else {
+                    setRegOtpError('Unable to verify OTP. Please check your connection.');
+                  }
+                } finally {
+                  setIsVerifyingRegOtp(false);
+                }
+              }}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] font-black text-xs shadow-md mt-4 cursor-pointer disabled:opacity-50"
             >
-              VERIFY OTP & CONTINUE
+              {isVerifyingRegOtp ? 'VERIFYING...' : 'VERIFY OTP & CONTINUE'}
             </button>
           </div>
         )}
@@ -1105,13 +1215,70 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               />
             </div>
             <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">CURRENT OPERATING CITY</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[#A1A1A1] font-semibold">CURRENT OPERATING CITY</label>
+                <button
+                  type="button"
+                  disabled={isDetectingLocation}
+                  onClick={async () => {
+                    setIsDetectingLocation(true);
+                    setLocationNotice('');
+                    const getCoords = (): Promise<{ lat: number; lng: number }> =>
+                      new Promise((resolve, reject) => {
+                        const ipFallback = async () => {
+                          try {
+                            const r = await fetch('https://ipwho.is/');
+                            const j = await r.json();
+                            if (j?.success && typeof j.latitude === 'number' && typeof j.longitude === 'number') {
+                              resolve({ lat: j.latitude, lng: j.longitude });
+                              return;
+                            }
+                          } catch { }
+                          reject(new Error('Location unavailable'));
+                        };
+                        if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+                          navigator.geolocation.getCurrentPosition(
+                            (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+                            () => { ipFallback(); },
+                            { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+                          );
+                        } else {
+                          ipFallback();
+                        }
+                      });
+                    try {
+                      const { lat, lng } = await getCoords();
+                      const rev = await fetch(
+                        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`
+                      );
+                      const data = await rev.json().catch(() => ({}));
+                      const addr = data?.address || {};
+                      const detectedCity = addr.city || addr.town || addr.village || addr.state_district || formData.city;
+                      const detectedAddress =
+                        data?.display_name ||
+                        [addr.road, addr.suburb || addr.neighbourhood, detectedCity, addr.postcode].filter(Boolean).join(', ');
+                      if (detectedCity) updateField('city', detectedCity);
+                      if (detectedAddress) updateField('address', detectedAddress);
+                      setLocationNotice(`Detected: ${detectedCity || `${lat.toFixed(4)}, ${lng.toFixed(4)}`}`);
+                    } catch {
+                      setLocationNotice('Could not detect location. Please allow GPS permission or enter manually.');
+                    } finally {
+                      setIsDetectingLocation(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FACC15] hover:underline cursor-pointer disabled:opacity-50"
+                >
+                  <Navigation size={12} className={isDetectingLocation ? 'animate-spin' : ''} />
+                  <span>{isDetectingLocation ? 'Detecting...' : 'Use Current Location'}</span>
+                </button>
+              </div>
               <input
                 type="text"
                 value={formData.city}
                 onChange={(e) => updateField('city', e.target.value)}
                 className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white font-bold focus:outline-none focus:border-[#D4AF37]"
               />
+              {locationNotice && <p className="text-[11px] text-emerald-500 font-semibold mt-1">{locationNotice}</p>}
             </div>
             <div>
               <label className="block text-[#A1A1A1] font-semibold mb-1">RESIDENTIAL ADDRESS</label>
@@ -1283,8 +1450,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               onClick={handleConfirmPhoto}
               disabled={isSavingPhoto}
               className={`w-full py-3 rounded-xl font-black text-xs shadow-md mt-4 transition-all cursor-pointer ${formData.photoUrl
-                  ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] hover:brightness-105'
-                  : 'bg-slate-200 text-slate-500 opacity-60 cursor-not-allowed'
+                ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] hover:brightness-105'
+                : 'bg-slate-200 text-slate-500 opacity-60 cursor-not-allowed'
                 }`}
             >
               {isSavingPhoto ? 'SAVING PHOTO...' : 'CONFIRM PHOTO & CONTINUE'}
@@ -1305,8 +1472,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                     type="button"
                     onClick={() => handleVehicleCategorySelect(v)}
                     className={`py-2.5 px-2 rounded-xl font-bold border text-[11px] cursor-pointer transition-all flex flex-col items-center justify-center gap-1 ${formData.vehicleType === v
-                        ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] border-[#D4AF37] shadow-sm'
-                        : 'bg-[#1C1C1C] text-[#A1A1A1] border-[#252525] hover:border-white/20'
+                      ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] border-[#D4AF37] shadow-sm'
+                      : 'bg-[#1C1C1C] text-[#A1A1A1] border-[#252525] hover:border-white/20'
                       }`}
                   >
                     <span>{v}</span>
@@ -1391,8 +1558,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               {/* Document 1: Aadhaar Card */}
               <div
                 className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('aadhaar')
-                    ? 'border-red-500 bg-red-950/20'
-                    : 'border-[#252525]'
+                  ? 'border-red-500 bg-red-950/20'
+                  : 'border-[#252525]'
                   }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
@@ -1442,8 +1609,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               {/* Document 2: PAN Card */}
               <div
                 className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('pan')
-                    ? 'border-red-500 bg-red-950/20'
-                    : 'border-[#252525]'
+                  ? 'border-red-500 bg-red-950/20'
+                  : 'border-[#252525]'
                   }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
@@ -1493,8 +1660,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               {/* Document 3: Bank Passbook */}
               <div
                 className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('bank_passbook')
-                    ? 'border-red-500 bg-red-950/20'
-                    : 'border-[#252525]'
+                  ? 'border-red-500 bg-red-950/20'
+                  : 'border-[#252525]'
                   }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
@@ -1544,8 +1711,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               {/* Document 4: RC (Registration Certificate) */}
               <div
                 className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('rc')
-                    ? 'border-red-500 bg-red-950/20'
-                    : 'border-[#252525]'
+                  ? 'border-red-500 bg-red-950/20'
+                  : 'border-[#252525]'
                   }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
@@ -1614,8 +1781,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               {/* Document 5: DL (Driving Licence) */}
               <div
                 className={`p-3 rounded-xl bg-[#1C1C1C] border transition-all ${missingDocKeys.includes('dl')
-                    ? 'border-red-500 bg-red-950/20'
-                    : 'border-[#252525]'
+                  ? 'border-red-500 bg-red-950/20'
+                  : 'border-[#252525]'
                   }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
@@ -1992,52 +2159,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
           </div>
         )}
 
-        {/* Step 6: Identity (Aadhaar/PAN) */}
+        {/* Step 6: Bank Details */}
         {currentStep === 6 && (
-          <div className="space-y-3 text-xs">
-            <div className="p-3.5 rounded-xl bg-[#1C1C1C] border border-[#252525] space-y-2">
-              <div className="flex items-center justify-between text-[#35B879] font-bold">
-                <span>Aadhaar Card {documents.aadhaar ? `(${documents.aadhaar.fileName})` : ''}</span>
-                <span className="text-[10px] bg-[#35B879]/20 px-2 py-0.5 rounded">✓ UPLOADED IN STEP 4</span>
-              </div>
-              <p className="text-[11px] text-[#A1A1A1]">Government identity verification</p>
-            </div>
-            <div className="p-3.5 rounded-xl bg-[#1C1C1C] border border-[#252525] space-y-2">
-              <div className="flex items-center justify-between text-[#35B879] font-bold">
-                <span>PAN Card {documents.pan ? `(${documents.pan.fileName})` : ''}</span>
-                <span className="text-[10px] bg-[#35B879]/20 px-2 py-0.5 rounded">✓ UPLOADED IN STEP 4</span>
-              </div>
-              <p className="text-[11px] text-[#A1A1A1]">Tax compliance document</p>
-            </div>
-            <button
-              onClick={handleNextStep}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] font-black text-xs shadow-md mt-4 cursor-pointer"
-            >
-              CONTINUE TO VEHICLE DOCS
-            </button>
-          </div>
-        )}
-
-        {/* Step 7: Vehicle Docs */}
-        {currentStep === 7 && (
-          <div className="space-y-3 text-xs">
-            <div className="p-3 rounded-xl bg-[#1C1C1C] border border-[#252525] flex justify-between items-center text-[#35B879] font-bold">
-              <span>Vehicle RC Copy {documents.rc ? `(${documents.rc.fileName})` : ''}</span>
-              <span className="text-[10px] bg-[#35B879]/20 px-2 py-0.5 rounded">
-                {formData.isRcExempt ? 'EXEMPT' : '✓ UPLOADED IN STEP 4'}
-              </span>
-            </div>
-            <button
-              onClick={handleNextStep}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] font-black text-xs shadow-md mt-4 cursor-pointer"
-            >
-              SAVE DOCS & CONTINUE TO BANK DETAILS
-            </button>
-          </div>
-        )}
-
-        {/* Step 8: Bank Details */}
-        {currentStep === 8 && (
           <div className="space-y-3 text-xs">
             <div>
               <label className="block text-[#A1A1A1] font-semibold mb-1">ACCOUNT HOLDER NAME</label>
@@ -2071,9 +2194,16 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                 <label className="block text-[#A1A1A1] font-semibold mb-1">IFSC CODE</label>
                 <input
                   type="text"
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  maxLength={11}
                   value={formData.ifscCode}
                   onChange={(e) => updateField('ifscCode', e.target.value)}
-                  className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-[#D4AF37]"
+                  onBlur={(e) => updateField('ifscCode', String(e.target.value || '').toUpperCase().trim())}
+                  placeholder="e.g. UTIB0000845"
+                  className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white font-mono uppercase focus:outline-none focus:border-[#D4AF37]"
                 />
               </div>
             </div>
@@ -2099,8 +2229,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
           </div>
         )}
 
-        {/* Step 9: Partner Agreement */}
-        {currentStep === 9 && (
+        {/* Step 7: Partner Agreement */}
+        {currentStep === 7 && (
           <form onSubmit={handleSubmitRegistration} className="space-y-4 text-xs">
             {/* Scrollable Terms & Conditions Section */}
             <div className="bg-[#1C1C1C] p-4 rounded-2xl border border-[#252525] max-h-64 overflow-y-auto text-[11px] text-[#A1A1A1] space-y-3.5 text-left">

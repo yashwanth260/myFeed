@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
+import { getSupabaseClient } from '../../utils/supabase';
 import { authService } from '../../services/authService';
 import { legalService } from '../../services/legalService';
 import { Phone, ArrowRight, ShieldCheck, Store, UtensilsCrossed, AlertCircle } from 'lucide-react';
@@ -9,6 +10,29 @@ export const LoginScreen: React.FC = () => {
   const { setScreen, restaurant, updateRestaurant, showToast, isDemoMode } = useApp();
   const [mobileNumber, setMobileNumber] = useState('9876543210');
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    const client = getSupabaseClient();
+    if (!client) return;
+    client.auth.getSession().then(({ data }) => {
+      if (data?.session?.user) {
+        setScreen('dashboard');
+      }
+    });
+  }, [setScreen]);
+
+  const handleGoogleLogin = async () => {
+    const client = getSupabaseClient();
+    if (!client) {
+      showToast('Supabase is not configured.', 'error');
+      return;
+    }
+    const { error: oauthError } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin },
+    });
+    if (oauthError) showToast(oauthError.message, 'error');
+  };
 
   useEffect(() => {
     // Ensure permissions setup is completed before displaying login
@@ -67,7 +91,7 @@ export const LoginScreen: React.FC = () => {
               />
             </div>
             <span className="text-3xl font-black tracking-tight text-slate-900 font-heading">
-              FEEDO
+              Feed<span className="text-[#D4AF37]">o</span>
             </span>
           </div>
 
@@ -145,6 +169,14 @@ export const LoginScreen: React.FC = () => {
           >
             <span>{isLoading ? 'Sending OTP...' : 'Get OTP'}</span>
             <ArrowRight className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            className="w-full py-3 px-4 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <span>Continue with Google</span>
           </button>
         </form>
 

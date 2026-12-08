@@ -36,7 +36,7 @@ export const CategoryUnavailableView: React.FC<CategoryUnavailableViewProps> = (
           icon: <ShoppingBag className="w-8 h-8 text-emerald-400" />,
           accentColor: 'emerald-400',
           mainMessage: 'Currently, FEEDOMART 10-Minute Delivery is not available in your area.',
-          supportingMessage: 'Coming Soon! We are setting up high-speed Feedomart dark stores within 20 KM of your location for instant groceries and dairy. Stay tuned!',
+          supportingMessage: 'Coming Soon! We are setting up Feedomart stores in your location for instant groceries and dairy. Stay tuned!',
           badgeText: 'FEEDOMART COMING SOON'
         };
       case 'meat':

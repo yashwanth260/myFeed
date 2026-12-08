@@ -15,6 +15,8 @@ interface ExploreScreenProps {
   onSelectRestaurant: (id: string) => void;
   onSelectCategory: (category: MainCategory) => void;
   onBack: () => void;
+  searchQuery?: string;
+  onSearchQueryChange?: (query: string) => void;
 }
 
 export const ExploreScreen: React.FC<ExploreScreenProps> = ({
@@ -23,9 +25,16 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   meatProducts,
   onSelectRestaurant,
   onSelectCategory,
-  onBack
+  onBack,
+  searchQuery: controlledSearchQuery,
+  onSearchQueryChange,
 }) => {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [localSearchQuery, setLocalSearchQuery] = useState('');
+  const searchQuery = controlledSearchQuery !== undefined ? controlledSearchQuery : localSearchQuery;
+  const setSearchQuery = (val: string) => {
+    setLocalSearchQuery(val);
+    onSearchQueryChange?.(val);
+  };
   const [activeTab, setActiveTab] = useState<'all' | 'food' | 'mart' | 'meat' | 'seafood'>('all');
   const { dietaryFilter, setDietaryFilter } = useDietary();
 

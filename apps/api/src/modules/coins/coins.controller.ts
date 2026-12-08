@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { AdminWriteGuard } from '../admin/admin-rbac.guard';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -24,6 +25,7 @@ export class CoinsController {
   }
 
   @Post('admin/coins/adjust')
+  @UseGuards(AdminWriteGuard)
   @Roles(Role.ADMIN)
   async adminAdjustCoins(
     @CurrentUser() admin: AuthenticatedUser,

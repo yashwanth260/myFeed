@@ -45,6 +45,10 @@
     body.view-admin-mode .edit-only {
       display: none !important;
     }
+
+    body:not(.view-admin-mode) .view-only {
+      display: none !important;
+    }
   </style>
 </head>
 
@@ -233,6 +237,12 @@
           &amp; Activities</button>
         <button onclick="switchTab('coupons')" id="tabBtn-coupons"
           class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Coupons</button>
+        <button onclick="switchTab('coins')" id="tabBtn-coins"
+          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Feedo Coins</button>
+        <button onclick="switchTab('slots')" id="tabBtn-slots"
+          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Slots &amp; Incentives</button>
+        <button onclick="switchTab('settings')" id="tabBtn-settings"
+          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Platform Settings</button>
         <button onclick="switchTab('team')" id="tabBtn-team"
           class="edit-only py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Admin Team &amp; Security</button>
       </div>
@@ -262,6 +272,20 @@
               class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition">Refresh</button>
           </div>
         </div>
+        <div id="bankVerificationsSection" class="card-surface p-5 rounded-2xl space-y-3 border border-yellow-500/30">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="font-heading font-bold text-sm gold-text">Restaurant Bank Detail Verifications</h3>
+              <p class="text-[11px] text-yellow-100/50">Verify uploaded bank proofs (Cancelled Cheque / Passbook) before approving payout account changes</p>
+            </div>
+            <button onclick="loadBankVerifications()"
+              class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1 rounded-lg hover:bg-yellow-500/20 transition cursor-pointer">Refresh</button>
+          </div>
+          <div id="bankVerificationsList" class="space-y-2.5">
+            <p class="text-xs text-yellow-100/50">Loading bank verifications...</p>
+          </div>
+        </div>
+
         <div id="restaurantsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- Dynamically Populated -->
         </div>
@@ -325,48 +349,6 @@
         </div>
       </section>
 
-      <!-- TAB 6: ADMIN TEAM & SECURITY (EDIT ADMIN / MASTER DEVELOPER ONLY) -->
-      <section id="tab-team" class="space-y-5 hidden">
-        <div>
-          <h2 class="font-heading font-bold text-lg gold-text">Admin Team &amp; Security (Master Developer Only)</h2>
-          <p class="text-xs text-yellow-100/50">Create read-only View Admin accounts for Managing Team &amp; Document Team, manage access, and audit login history</p>
-        </div>
-
-        <form id="createTeamForm" onsubmit="createTeamAccount(event)" class="card-surface p-5 rounded-2xl grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Full Name</label>
-            <input type="text" id="teamFullName" placeholder="e.g. Priya (Doc Team)" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Email</label>
-            <input type="email" id="teamEmail" placeholder="docs@freedom.dev" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Initial Password</label>
-            <input type="password" id="teamPassword" value="ViewPass@123" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Role (View Admin)</label>
-            <select id="teamRole" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-              <option value="MANAGING_TEAM">Managing Team (Read-Only)</option>
-              <option value="DOCUMENT_TEAM">Document Team (Read-Only)</option>
-            </select>
-          </div>
-          <button type="submit" class="gold-gradient text-black font-semibold py-2 px-4 rounded-xl shadow cursor-pointer">+ Create View Admin</button>
-        </form>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin &amp; Team Accounts</h3>
-            <div id="teamAccountsList" class="space-y-2 text-xs"></div>
-          </div>
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin Login History</h3>
-            <div id="teamLoginHistoryList" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
-          </div>
-        </div>
-      </section>
-
       <!-- TAB 3: ORDERS & PAYMENTS -->
       <section id="tab-orders" class="space-y-4 hidden">
         <div class="flex flex-wrap justify-between items-center gap-3">
@@ -416,48 +398,6 @@
               <!-- Dynamically Populated -->
             </tbody>
           </table>
-        </div>
-      </section>
-
-      <!-- TAB 6: ADMIN TEAM & SECURITY (EDIT ADMIN / MASTER DEVELOPER ONLY) -->
-      <section id="tab-team" class="space-y-5 hidden">
-        <div>
-          <h2 class="font-heading font-bold text-lg gold-text">Admin Team &amp; Security (Master Developer Only)</h2>
-          <p class="text-xs text-yellow-100/50">Create read-only View Admin accounts for Managing Team &amp; Document Team, manage access, and audit login history</p>
-        </div>
-
-        <form id="createTeamForm" onsubmit="createTeamAccount(event)" class="card-surface p-5 rounded-2xl grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Full Name</label>
-            <input type="text" id="teamFullName" placeholder="e.g. Priya (Doc Team)" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Email</label>
-            <input type="email" id="teamEmail" placeholder="docs@freedom.dev" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Initial Password</label>
-            <input type="password" id="teamPassword" value="ViewPass@123" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Role (View Admin)</label>
-            <select id="teamRole" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-              <option value="MANAGING_TEAM">Managing Team (Read-Only)</option>
-              <option value="DOCUMENT_TEAM">Document Team (Read-Only)</option>
-            </select>
-          </div>
-          <button type="submit" class="gold-gradient text-black font-semibold py-2 px-4 rounded-xl shadow cursor-pointer">+ Create View Admin</button>
-        </form>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin &amp; Team Accounts</h3>
-            <div id="teamAccountsList" class="space-y-2 text-xs"></div>
-          </div>
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin Login History</h3>
-            <div id="teamLoginHistoryList" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
-          </div>
         </div>
       </section>
 
@@ -514,48 +454,6 @@
         </div>
       </section>
 
-      <!-- TAB 6: ADMIN TEAM & SECURITY (EDIT ADMIN / MASTER DEVELOPER ONLY) -->
-      <section id="tab-team" class="space-y-5 hidden">
-        <div>
-          <h2 class="font-heading font-bold text-lg gold-text">Admin Team &amp; Security (Master Developer Only)</h2>
-          <p class="text-xs text-yellow-100/50">Create read-only View Admin accounts for Managing Team &amp; Document Team, manage access, and audit login history</p>
-        </div>
-
-        <form id="createTeamForm" onsubmit="createTeamAccount(event)" class="card-surface p-5 rounded-2xl grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Full Name</label>
-            <input type="text" id="teamFullName" placeholder="e.g. Priya (Doc Team)" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Email</label>
-            <input type="email" id="teamEmail" placeholder="docs@freedom.dev" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Initial Password</label>
-            <input type="password" id="teamPassword" value="ViewPass@123" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Role (View Admin)</label>
-            <select id="teamRole" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-              <option value="MANAGING_TEAM">Managing Team (Read-Only)</option>
-              <option value="DOCUMENT_TEAM">Document Team (Read-Only)</option>
-            </select>
-          </div>
-          <button type="submit" class="gold-gradient text-black font-semibold py-2 px-4 rounded-xl shadow cursor-pointer">+ Create View Admin</button>
-        </form>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin &amp; Team Accounts</h3>
-            <div id="teamAccountsList" class="space-y-2 text-xs"></div>
-          </div>
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin Login History</h3>
-            <div id="teamLoginHistoryList" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
-          </div>
-        </div>
-      </section>
-
       <!-- TAB 5: COUPONS -->
       <section id="tab-coupons" class="space-y-4 hidden">
         <div class="flex justify-between items-center">
@@ -584,48 +482,6 @@
               <!-- Dynamically Populated -->
             </tbody>
           </table>
-        </div>
-      </section>
-
-      <!-- TAB 6: ADMIN TEAM & SECURITY (EDIT ADMIN / MASTER DEVELOPER ONLY) -->
-      <section id="tab-team" class="space-y-5 hidden">
-        <div>
-          <h2 class="font-heading font-bold text-lg gold-text">Admin Team &amp; Security (Master Developer Only)</h2>
-          <p class="text-xs text-yellow-100/50">Create read-only View Admin accounts for Managing Team &amp; Document Team, manage access, and audit login history</p>
-        </div>
-
-        <form id="createTeamForm" onsubmit="createTeamAccount(event)" class="card-surface p-5 rounded-2xl grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Full Name</label>
-            <input type="text" id="teamFullName" placeholder="e.g. Priya (Doc Team)" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Email</label>
-            <input type="email" id="teamEmail" placeholder="docs@freedom.dev" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Initial Password</label>
-            <input type="password" id="teamPassword" value="ViewPass@123" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Role (View Admin)</label>
-            <select id="teamRole" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-              <option value="MANAGING_TEAM">Managing Team (Read-Only)</option>
-              <option value="DOCUMENT_TEAM">Document Team (Read-Only)</option>
-            </select>
-          </div>
-          <button type="submit" class="gold-gradient text-black font-semibold py-2 px-4 rounded-xl shadow cursor-pointer">+ Create View Admin</button>
-        </form>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin &amp; Team Accounts</h3>
-            <div id="teamAccountsList" class="space-y-2 text-xs"></div>
-          </div>
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin Login History</h3>
-            <div id="teamLoginHistoryList" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
-          </div>
         </div>
       </section>
 
@@ -677,48 +533,6 @@
         </div>
       </section>
 
-      <!-- TAB 6: ADMIN TEAM & SECURITY (EDIT ADMIN / MASTER DEVELOPER ONLY) -->
-      <section id="tab-team" class="space-y-5 hidden">
-        <div>
-          <h2 class="font-heading font-bold text-lg gold-text">Admin Team &amp; Security (Master Developer Only)</h2>
-          <p class="text-xs text-yellow-100/50">Create read-only View Admin accounts for Managing Team &amp; Document Team, manage access, and audit login history</p>
-        </div>
-
-        <form id="createTeamForm" onsubmit="createTeamAccount(event)" class="card-surface p-5 rounded-2xl grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Full Name</label>
-            <input type="text" id="teamFullName" placeholder="e.g. Priya (Doc Team)" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Email</label>
-            <input type="email" id="teamEmail" placeholder="docs@freedom.dev" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Initial Password</label>
-            <input type="password" id="teamPassword" value="ViewPass@123" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Role (View Admin)</label>
-            <select id="teamRole" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-              <option value="MANAGING_TEAM">Managing Team (Read-Only)</option>
-              <option value="DOCUMENT_TEAM">Document Team (Read-Only)</option>
-            </select>
-          </div>
-          <button type="submit" class="gold-gradient text-black font-semibold py-2 px-4 rounded-xl shadow cursor-pointer">+ Create View Admin</button>
-        </form>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin &amp; Team Accounts</h3>
-            <div id="teamAccountsList" class="space-y-2 text-xs"></div>
-          </div>
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin Login History</h3>
-            <div id="teamLoginHistoryList" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
-          </div>
-        </div>
-      </section>
-
       <!-- TAB 7: SLOTS & INCENTIVES -->
       <section id="tab-slots" class="space-y-6 hidden">
         <div class="flex flex-wrap justify-between items-center gap-3">
@@ -742,48 +556,6 @@
         <div class="card-surface rounded-2xl p-4 space-y-2">
           <h3 class="font-heading font-bold text-sm gold-text">Distance-Based Driver Earnings Ledger</h3>
           <div id="adminDriverEarningsList" class="space-y-2 max-h-80 overflow-y-auto text-xs"></div>
-        </div>
-      </section>
-
-      <!-- TAB 6: ADMIN TEAM & SECURITY (EDIT ADMIN / MASTER DEVELOPER ONLY) -->
-      <section id="tab-team" class="space-y-5 hidden">
-        <div>
-          <h2 class="font-heading font-bold text-lg gold-text">Admin Team &amp; Security (Master Developer Only)</h2>
-          <p class="text-xs text-yellow-100/50">Create read-only View Admin accounts for Managing Team &amp; Document Team, manage access, and audit login history</p>
-        </div>
-
-        <form id="createTeamForm" onsubmit="createTeamAccount(event)" class="card-surface p-5 rounded-2xl grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Full Name</label>
-            <input type="text" id="teamFullName" placeholder="e.g. Priya (Doc Team)" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Email</label>
-            <input type="email" id="teamEmail" placeholder="docs@freedom.dev" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Initial Password</label>
-            <input type="password" id="teamPassword" value="ViewPass@123" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Role (View Admin)</label>
-            <select id="teamRole" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-              <option value="MANAGING_TEAM">Managing Team (Read-Only)</option>
-              <option value="DOCUMENT_TEAM">Document Team (Read-Only)</option>
-            </select>
-          </div>
-          <button type="submit" class="gold-gradient text-black font-semibold py-2 px-4 rounded-xl shadow cursor-pointer">+ Create View Admin</button>
-        </form>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin &amp; Team Accounts</h3>
-            <div id="teamAccountsList" class="space-y-2 text-xs"></div>
-          </div>
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin Login History</h3>
-            <div id="teamLoginHistoryList" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
-          </div>
         </div>
       </section>
 
@@ -842,6 +614,15 @@
               <div><label class="block text-yellow-100/60 mb-1">Feedo Meat (km)</label><input id="cfgMaxMeat" type="number" step="0.5" class="w-full bg-[#121212] border border-yellow-700/40 rounded-lg px-3 py-2 text-white" /></div>
               <div><label class="block text-yellow-100/60 mb-1">Feedo Mart (km)</label><input id="cfgMaxGroc" type="number" step="0.5" class="w-full bg-[#121212] border border-yellow-700/40 rounded-lg px-3 py-2 text-white" /></div>
             </div>
+            <div class="pt-2 border-t border-yellow-700/20">
+              <label class="block text-yellow-100/60 mb-1">Dynamic Radius Multiplier (Rain / Peak Rush, e.g. 0.7 = 70%)</label>
+              <div class="flex items-center gap-2">
+                <input id="cfgRadiusMultiplier" type="number" min="0.2" max="2.0" step="0.05" value="1.0" class="w-32 bg-[#121212] border border-yellow-700/40 rounded-lg px-3 py-2 text-white" />
+                <button type="button" onclick="document.getElementById('cfgRadiusMultiplier').value='1.0'" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] text-white">1.0x Normal</button>
+                <button type="button" onclick="document.getElementById('cfgRadiusMultiplier').value='0.7'" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-[11px] text-amber-300">0.7x Rain/Peak</button>
+                <button type="button" onclick="document.getElementById('cfgRadiusMultiplier').value='0.5'" class="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-[11px] text-rose-300">0.5x Severe</button>
+              </div>
+            </div>
             <p class="text-[11px] text-yellow-100/50 pt-1">
               Feedo Mart &amp; Feedo Meat shop names are managed by Feedo branding in Customer App.
             </p>
@@ -883,48 +664,6 @@
             <button type="button" onclick="addIncRow()" class="px-3 py-1.5 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-yellow-300">+ Add Tier</button>
           </div>
           <div id="cfgIncRows" class="space-y-2"></div>
-        </div>
-      </section>
-
-      <!-- TAB 6: ADMIN TEAM & SECURITY (EDIT ADMIN / MASTER DEVELOPER ONLY) -->
-      <section id="tab-team" class="space-y-5 hidden">
-        <div>
-          <h2 class="font-heading font-bold text-lg gold-text">Admin Team &amp; Security (Master Developer Only)</h2>
-          <p class="text-xs text-yellow-100/50">Create read-only View Admin accounts for Managing Team &amp; Document Team, manage access, and audit login history</p>
-        </div>
-
-        <form id="createTeamForm" onsubmit="createTeamAccount(event)" class="card-surface p-5 rounded-2xl grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Full Name</label>
-            <input type="text" id="teamFullName" placeholder="e.g. Priya (Doc Team)" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Email</label>
-            <input type="email" id="teamEmail" placeholder="docs@freedom.dev" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Initial Password</label>
-            <input type="password" id="teamPassword" value="ViewPass@123" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-yellow-200/70 mb-1">Team Role (View Admin)</label>
-            <select id="teamRole" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2">
-              <option value="MANAGING_TEAM">Managing Team (Read-Only)</option>
-              <option value="DOCUMENT_TEAM">Document Team (Read-Only)</option>
-            </select>
-          </div>
-          <button type="submit" class="gold-gradient text-black font-semibold py-2 px-4 rounded-xl shadow cursor-pointer">+ Create View Admin</button>
-        </form>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin &amp; Team Accounts</h3>
-            <div id="teamAccountsList" class="space-y-2 text-xs"></div>
-          </div>
-          <div class="card-surface p-4 rounded-2xl space-y-3">
-            <h3 class="font-heading font-semibold text-sm gold-text">Admin Login History</h3>
-            <div id="teamLoginHistoryList" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
-          </div>
         </div>
       </section>
     </main>
@@ -995,7 +734,7 @@
   </div>
 
   <script>
-    const API_BASE = window.location.origin.includes(':4000')
+    const API_BASE = (window.location.origin.includes(':4000') || window.location.protocol === 'https:')
       ? '/api/v1'
       : `http://${window.location.hostname || 'localhost'}:4000/api/v1`;
 
@@ -1047,11 +786,15 @@
       const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
       if (token) headers['Authorization'] = `Bearer ${token}`;
       const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         handleLogout();
         throw new Error('Session expired. Please log in again.');
       }
       const data = await res.json().catch(() => null);
+      if (res.status === 403) {
+        const msg = Array.isArray(data?.message) ? data.message.join(', ') : data?.message;
+        throw new Error(msg || 'Permission denied: View Admin accounts are read-only.');
+      }
       if (!res.ok) {
         const msg = Array.isArray(data?.message) ? data.message.join(', ') : data?.message;
         throw new Error(msg || 'Request failed');
@@ -1197,7 +940,7 @@
     }
 
     function switchTab(tabId) {
-      ['restaurants', 'drivers', 'orders', 'users', 'coupons', 'team'].forEach((t) => {
+      ['restaurants', 'drivers', 'orders', 'users', 'coupons', 'coins', 'slots', 'settings', 'team'].forEach((t) => {
         const tabEl = document.getElementById(`tab-${t}`);
         if (tabEl) tabEl.classList.add('hidden');
         const btn = document.getElementById(`tabBtn-${t}`);
@@ -1214,21 +957,29 @@
       }
 
       loadOverview();
-      if (tabId === 'restaurants') loadRestaurants();
+      if (tabId === 'restaurants') { loadRestaurants(); loadBankVerifications(); }
       if (tabId === 'drivers') loadDrivers();
       if (tabId === 'orders') loadOrders();
       if (tabId === 'users') loadUsersAndActivities();
       if (tabId === 'coupons') loadCoupons();
+      if (tabId === 'coins') loadCoins();
+      if (tabId === 'slots') loadSlotsAndIncentives();
+      if (tabId === 'settings') loadSettings();
       if (tabId === 'team' && !isViewAdmin()) loadTeamManagement();
     }
 
     function refreshAll() {
       loadOverview();
       loadRestaurants();
+      loadBankVerifications();
       loadDrivers();
       loadOrders();
       loadUsersAndActivities();
       loadCoupons();
+      loadCoins();
+      loadSlotsAndIncentives();
+      loadSettings();
+      if (!isViewAdmin()) loadTeamManagement();
       showToast('All Admin data refreshed');
     }
 
@@ -1267,6 +1018,78 @@
     }
 
     // 1. RESTAURANTS & DOCS
+    async function loadBankVerifications() {
+      const container = document.getElementById('bankVerificationsList');
+      if (!container) return;
+      try {
+        const res = await api('/restaurants/bank-verifications');
+        const list = res.data || res;
+        const items = Array.isArray(list) ? list : [];
+        if (items.length === 0) {
+          container.innerHTML = '<p class="text-xs text-yellow-100/50">No bank detail verification requests submitted yet.</p>';
+          return;
+        }
+        container.innerHTML = items.map((b) => `
+          <div class="p-3.5 rounded-xl bg-black/40 border border-yellow-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1 text-xs">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold gold-text">${esc(b.restaurantName || b.restaurantId)}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded font-semibold ${
+                  b.status === 'APPROVED'
+                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                    : b.status === 'REJECTED'
+                      ? 'bg-red-500/15 text-red-400 border border-red-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                }">${esc(b.status)}</span>
+              </div>
+              <p class="text-[11px] text-yellow-100/70">
+                <strong>${esc(b.bankName)}</strong> • ${esc(b.accountHolder)} • A/C: <span class="font-mono">${esc(b.accountNumber || b.accountNumberMasked)}</span> • IFSC: <span class="font-mono">${esc(b.ifscCode)}</span>
+              </p>
+              <div class="flex items-center gap-2 text-[11px] text-yellow-100/60">
+                <span>Proof: <strong>${esc(b.proofDocumentName || 'Document')}</strong></span>
+                ${b.proofDocumentDataUrl ? `<a href="${esc(b.proofDocumentDataUrl)}" download="${esc(b.proofDocumentName || 'bank-proof')}" target="_blank" class="text-yellow-400 underline">View / Download</a>` : ''}
+              </div>
+            </div>
+            ${b.status === 'PENDING_VERIFICATION' ? `
+              <div class="flex items-center gap-2 shrink-0 edit-only">
+                <button onclick="approveBankReq('${esc(b.id)}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer">Approve</button>
+                <button onclick="rejectBankReq('${esc(b.id)}')" class="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-500 text-white text-[11px] font-bold cursor-pointer">Reject</button>
+              </div>
+            ` : ''}
+          </div>
+        `).join('');
+      } catch (e) {
+        container.innerHTML = `<p class="text-xs text-red-400">${esc(e.message || 'Failed to load bank verifications')}</p>`;
+      }
+    }
+
+    async function approveBankReq(id) {
+      try {
+        await api(`/restaurants/bank-verifications/${encodeURIComponent(id)}/approve`, {
+          method: 'POST',
+          body: JSON.stringify({ reviewedBy: adminMeta?.email || 'Feedo Admin' }),
+        });
+        showToast('Bank details approved & verified!');
+        loadBankVerifications();
+      } catch (e) {
+        showToast(e.message || 'Failed to approve bank details');
+      }
+    }
+
+    async function rejectBankReq(id) {
+      const reason = prompt('Enter rejection reason:', 'Document unclear or details mismatch') || 'Document unclear';
+      try {
+        await api(`/restaurants/bank-verifications/${encodeURIComponent(id)}/reject`, {
+          method: 'POST',
+          body: JSON.stringify({ reason, reviewedBy: adminMeta?.email || 'Feedo Admin' }),
+        });
+        showToast('Bank verification rejected');
+        loadBankVerifications();
+      } catch (e) {
+        showToast(e.message || 'Failed to reject bank details');
+      }
+    }
+
     async function loadRestaurants() {
       const container = document.getElementById('restaurantsList');
       container.innerHTML = '<p class="text-xs text-yellow-100/50">Loading restaurants...</p>';
@@ -1348,25 +1171,25 @@
             return `
             <div class="flex items-center justify-between gap-2 bg-black/40 border border-yellow-700/20 rounded-xl p-2.5">
               <div class="min-w-0">
-                <div class="font-semibold text-yellow-200 truncate">${esc(d.name)} <span class="text-yellow-100/40">(${esc(d.category || 'DOC')})</span></div>
-                <div class="text-[11px] text-yellow-100/50 truncate">File: ${esc(d.fileName || 'Uploaded')} • ${esc(d.fileSize || '')} • ${esc(d.uploadedAt || '')}</div>
+                <div class="font-semibold text-yellow-200 truncate">${esc(d.name || d.title || d.category || 'Document')} <span class="text-yellow-100/40">(${esc(d.category || 'DOC')})</span></div>
+                <div class="text-[11px] text-yellow-100/50 truncate">File: ${esc(d.fileName || d.filename || d.name || 'Uploaded')} • ${esc(d.fileSize || '')} • ${esc(d.uploadedAt || '')}</div>
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <button type="button" onclick="viewRestaurantDoc(${dIdx})" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${hasPreview ? 'bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 hover:bg-yellow-500/30' : 'bg-zinc-800 text-zinc-400 border border-zinc-700 hover:text-zinc-200'} transition cursor-pointer">
                   ${hasPreview ? 'View Doc' : 'Details'}
                 </button>
-                <span class="text-[10px] px-2 py-0.5 rounded font-semibold bg-emerald-500/10 text-emerald-400">${esc(d.status)}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded font-semibold bg-emerald-500/10 text-emerald-400">${esc(d.status || 'SUBMITTED')}</span>
               </div>
             </div>
           `;
           }).join('')}</div>
           <div id="docPreviewPane" class="hidden mt-3 bg-black/60 border border-yellow-500/30 rounded-xl p-3 space-y-2"></div>`;
 
-      openInspectorModal(`Restaurant Details: ${r.name}`, `
+      openInspectorModal(`Restaurant Details: ${r.displayName || r.name || 'Partner'}`, `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-black/30 p-3.5 rounded-xl border border-yellow-700/20">
-          <div><span class="text-yellow-100/50">Owner Name:</span> <strong class="text-white">${esc(r.ownerName || 'N/A')}</strong></div>
-          <div><span class="text-yellow-100/50">Login Phone:</span> <strong class="text-white">${esc(r.ownerPhone || r.phone)}</strong></div>
-          <div><span class="text-yellow-100/50">Login Email:</span> <strong class="text-white">${esc(r.ownerEmail || 'N/A')}</strong></div>
+          <div><span class="text-yellow-100/50">Owner Name:</span> <strong class="text-white">${esc(r.ownerName || r.owner || 'N/A')}</strong></div>
+          <div><span class="text-yellow-100/50">Login Phone:</span> <strong class="text-white">${esc(r.ownerPhone || r.phone || 'N/A')}</strong></div>
+          <div><span class="text-yellow-100/50">Login Email:</span> <strong class="text-white">${esc(r.ownerEmail || r.email || 'N/A')}</strong></div>
           <div><span class="text-yellow-100/50">Alt Phone:</span> <strong class="text-white">${esc(r.altPhone || 'N/A')}</strong></div>
           <div><span class="text-yellow-100/50">Type:</span> <strong class="text-white">${esc(r.restaurantType || 'Restaurant')}</strong></div>
           <div><span class="text-yellow-100/50">Last Login:</span> <strong class="text-white">${fmtDate(r.lastLoginAt)}</strong></div>
@@ -1445,6 +1268,7 @@
         });
         showToast('Restaurant status updated');
         loadRestaurants();
+      loadBankVerifications();
         loadOverview();
       } catch (err) {
         alert(err.message);
@@ -1971,9 +1795,12 @@
         document.getElementById('cfgDelivFixed').value = Math.round((cachedSettings.deliveryFixedBelow2KmPaise ?? 2000) / 100);
         document.getElementById('cfgDelivPerKm').value = Math.round((cachedSettings.deliveryPerKmAbove2KmPaise ?? 700) / 100);
         document.getElementById('cfgDelivAt2').value = cachedSettings.deliveryAt2KmRule || 'FIXED';
-        document.getElementById('cfgMaxFood').value = cachedSettings.maxDistanceFoodKm ?? 15;
-        document.getElementById('cfgMaxMeat').value = cachedSettings.maxDistanceMeatKm ?? 10;
+        document.getElementById('cfgMaxFood').value = cachedSettings.maxDistanceFoodKm ?? 20;
+        document.getElementById('cfgMaxMeat').value = cachedSettings.maxDistanceMeatKm ?? 6;
         document.getElementById('cfgMaxGroc').value = cachedSettings.maxDistanceGroceriesKm ?? 6;
+        if (document.getElementById('cfgRadiusMultiplier')) {
+          document.getElementById('cfgRadiusMultiplier').value = cachedSettings.radiusMultiplier ?? 1.0;
+        }
         document.getElementById('cfgCoinsOrder').value = cachedSettings.coinsPerOrder ?? 50;
         document.getElementById('cfgCoinsPerRe').value = cachedSettings.coinsPerRupee ?? 100;
         document.getElementById('cfgMinRedeem').value = cachedSettings.minRedeemCoins ?? 5000;
@@ -2033,6 +1860,13 @@
       renderIncentiveEditor();
     }
 
+    function updateCommPreview() {
+      const feedo = Number(document.getElementById('cfgFeedoComm')?.value || 0);
+      const rzp = Number(document.getElementById('cfgRazorpayComm')?.value || 0);
+      const el = document.getElementById('cfgTotalCommPreview');
+      if (el) el.innerText = `Total Commission: ${(feedo + rzp).toFixed(1)}%`;
+    }
+
     async function saveSettings() {
       try {
         const body = {
@@ -2044,6 +1878,7 @@
           maxDistanceFoodKm: Number(document.getElementById('cfgMaxFood').value),
           maxDistanceMeatKm: Number(document.getElementById('cfgMaxMeat').value),
           maxDistanceGroceriesKm: Number(document.getElementById('cfgMaxGroc').value),
+          radiusMultiplier: Number(document.getElementById('cfgRadiusMultiplier')?.value || 1.0),
           maxDistanceSeafoodKm: 0,
           seafoodHideShopName: false,
           coinsPerOrder: parseInt(document.getElementById('cfgCoinsOrder').value, 10),

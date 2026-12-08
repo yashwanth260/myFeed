@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LocationModal } from '../components/common/LocationModal';
 import { FeedoLogo } from '../components/common/FeedoLogo';
+import { FeedoCoinIcon } from '../components/common/FeedoCoinIcon';
 import { AuthService } from '../services/api';
 import { referralService } from '../services/referralService';
 import { ReferralProfileResponse } from '../types';
@@ -32,15 +33,17 @@ import {
   Copy,
   Share2,
   Check,
-  X
+  X,
+  ArrowLeft
 } from 'lucide-react';
 
 interface ProfileScreenProps {
   onNavigate: (screen: string) => void;
   onLogout: () => void;
+  onBack?: () => void;
 }
 
-export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogout }) => {
+export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogout, onBack }) => {
   const { user, updateProfile, changePrimaryPhone, deleteAccount } = useAuth();
 
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
@@ -285,9 +288,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogo
   return (
     <div className="pb-32 space-y-5">
       {/* Top Header */}
-      <div className="py-3 border-b border-white/5">
-        <h1 className="text-xl font-black text-white">Customer Profile</h1>
-        <p className="text-xs text-feedo-muted">Manage your personal details & preferences</p>
+      <div className="py-3 border-b border-white/5 flex items-center gap-3">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Go Back"
+            className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-gray-200 transition-colors cursor-pointer flex-shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+        )}
+        <div>
+          <h1 className="text-xl font-black text-white">Customer Profile</h1>
+          <p className="text-xs text-feedo-muted">Manage your personal details & preferences</p>
+        </div>
       </div>
 
       {/* User Info Card */}
@@ -378,7 +393,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogo
       >
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-gold-gradient flex items-center justify-center text-black shadow-gold-sm">
-            <Coins className="w-6 h-6 fill-black" />
+            <FeedoCoinIcon className="w-7 h-7" />
           </div>
           <div>
             <div className="flex items-center gap-2">

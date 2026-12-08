@@ -77,7 +77,7 @@ const PERMISSION_STEPS: SinglePermissionConfig[] = [
 ];
 
 export const PermissionsScreen: React.FC = () => {
-  const { setScreen, showToast, restaurant } = useApp();
+  const { setScreen, showToast, restaurant, unlockAudio } = useApp();
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
   const [currentStatus, setCurrentStatus] = useState<PermissionStatus>('prompt');
   const [isRequesting, setIsRequesting] = useState<boolean>(false);
@@ -130,6 +130,11 @@ export const PermissionsScreen: React.FC = () => {
       setCurrentStatus(res.status);
 
       if ((res.success && res.status === 'granted') || res.status === 'unsupported') {
+        if (step.key === 'notifications') {
+          try {
+            await unlockAudio();
+          } catch {}
+        }
         if (res.status === 'unsupported') {
           showToast(`${step.title}: continuing with in-app fallback.`, 'info');
         } else {
@@ -154,8 +159,10 @@ export const PermissionsScreen: React.FC = () => {
 
   // Optional manual recheck / retry
   const handleRetry = async () => {
-    await probeCurrentPermission();
-    if (currentStatus === 'granted') {
+    const latest = await permissionService.probeStatus(step.key);
+    setCurrentStatus(latest);
+    if (latest === 'granted') {
+      showToast(`✓ ${step.title} granted!`, 'success');
       handleProceedToNext();
     } else {
       await handleAllow();
@@ -213,7 +220,7 @@ export const PermissionsScreen: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-lg font-black tracking-tight text-slate-900 font-heading">
-                    FEEDO
+                    Feed<span className="text-[#D4AF37]">o</span>
                   </span>
                   <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 bg-amber-100 border border-amber-300 px-2 py-0.2 rounded-md ml-1.5">
                     Partner
@@ -326,18 +333,6 @@ export const PermissionsScreen: React.FC = () => {
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>{isRequesting ? 'Requesting Permission...' : step.allowButtonText}</span>
-              </button>
-            )}
-
-            {!isGranted && (
-              <button
-                type="button"
-                id={`btn-skip-${step.key}`}
-                onClick={handleProceedToNext}
-                className="w-full py-2.5 px-4 text-slate-500 hover:text-slate-700 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>Skip for now &bull; {step.nextStepText}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
           </div>

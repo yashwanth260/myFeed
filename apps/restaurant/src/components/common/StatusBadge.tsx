@@ -8,7 +8,9 @@ interface StatusBadgeProps {
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'md' }) => {
   const getBadgeStyle = () => {
-    switch (status) {
+    switch (status as string) {
+      case 'PENDING':
+      case 'PLACED':
       case 'CREATED':
       case 'PAYMENT_CONFIRMED':
         return {
@@ -16,6 +18,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'md' })
           dot: 'bg-amber-500 animate-pulse',
           label: 'New Order',
         };
+      case 'CONFIRMED':
       case 'RESTAURANT_ACCEPTED':
       case 'ACCEPTED':
         return {

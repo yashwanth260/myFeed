@@ -81,30 +81,7 @@ export const MeatListingScreen: React.FC<MeatListingScreenProps> = ({
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-xl font-black text-white flex items-center gap-2">
-            <span>Prime Fresh Meat</span>
-            <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">
-              100% Fresh within 20 KM
-            </span>
-          </h1>
-          <p className="text-xs text-feedo-muted">Freshly cut antibiotic-free chicken & tender pasture-raised mutton</p>
-        </div>
-      </div>
-
-      {/* Trust Banner */}
-      <div className="mb-4 p-4 rounded-3xl bg-gradient-to-r from-rose-950/60 to-[#121217] border border-rose-500/30 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-rose-500 text-white flex items-center justify-center font-bold">
-            <Snowflake className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-white">Chilled at 4°C • Never Frozen</h3>
-            <p className="text-xs text-rose-300/80">Cut fresh strictly after your order is confirmed</p>
-          </div>
-        </div>
-        <div className="hidden sm:flex items-center gap-1.5 text-xs text-rose-400 bg-rose-500/10 px-3 py-1.5 rounded-xl border border-rose-500/20">
-          <ShieldCheck className="w-4 h-4" />
-          <span>Halal Certified</span>
+          <h1 className="text-xl font-black text-white">Fresh Meat</h1>
         </div>
       </div>
 

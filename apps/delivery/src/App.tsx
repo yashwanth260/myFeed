@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { DeliveryProvider, useDelivery } from './context/DeliveryContext';
@@ -7,10 +7,10 @@ import { BottomNav, NavTab } from './components/common/BottomNav';
 import { Sidebar } from './components/common/Sidebar';
 import { SplashScreen } from './components/common/SplashScreen';
 import { DashboardView } from './components/dashboard/DashboardView';
-import { OrdersView } from './components/orders/OrdersView';
 import { EarningsView } from './components/earnings/EarningsView';
 import { ProfileView } from './components/profile/ProfileView';
 import { HelpSupportView } from './components/support/HelpSupportView';
+import { BookSlotView } from './components/shifts/BookSlotView';
 import { CustomerCareModal } from './components/support/CustomerCareModal';
 import { ReferralModal } from './components/referral/ReferralModal';
 import { EmergencySOSModal } from './components/emergency/EmergencySOSModal';
@@ -37,15 +37,163 @@ const AppContent: React.FC = () => {
   } = useDelivery();
 
   const [showSplash, setShowSplash] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [activeTab, setActiveTab] = useState<NavTab>(() => {
+    try {
+      const hash = window.location.hash.replace(/^#\/?/, '');
+      if (hash === 'home' || hash === 'earnings' || hash === 'shifts' || hash === 'profile') {
+        return hash;
+      }
+      if (hash === 'book-slot') return 'shifts';
+      if (hash === 'orders') return 'earnings';
+      const saved = sessionStorage.getItem('feedo_delivery_active_tab');
+      if (saved === 'home' || saved === 'earnings' || saved === 'shifts' || saved === 'profile') {
+        return saved;
+      }
+      if (saved === 'orders') return 'earnings';
+    } catch {}
+    return 'home';
+  });
+  const [earningsSection, setEarningsSection] = useState<'earnings' | 'trips'>(() => {
+    try {
+      const hash = window.location.hash.replace(/^#\/?/, '');
+      if (hash === 'orders' || sessionStorage.getItem('feedo_delivery_earnings_section') === 'trips') {
+        return 'trips';
+      }
+    } catch {}
+    return 'earnings';
+  });
+  const [tabHistory, setTabHistory] = useState<NavTab[]>([]);
   const [showNotifications, setShowNotifications] = useState<boolean>(false);
+  const isHandlingPopStateRef = useRef(false);
+
+  const pushNavHistory = (hash: string) => {
+    try {
+      if (!isHandlingPopStateRef.current) {
+        window.history.pushState({ feedoStep: true }, '', hash);
+      }
+    } catch {}
+  };
+
+  const navigateToTab = (nextTab: NavTab, nextEarningsSection?: 'earnings' | 'trips') => {
+    setShowHelpCenter(false);
+    if (nextTab === 'earnings' && nextEarningsSection) {
+      setEarningsSection(nextEarningsSection);
+    } else if (nextTab === 'earnings' && nextTab !== activeTab) {
+      setEarningsSection('earnings');
+    }
+    if (nextTab !== activeTab) {
+      setTabHistory((prev) => [...prev, activeTab]);
+      setActiveTab(nextTab);
+      pushNavHistory(`#/${nextTab}`);
+    }
+  };
+
+  const openHelpCenter = () => {
+    if (!showHelpCenter) {
+      setShowHelpCenter(true);
+      pushNavHistory('#/help');
+    }
+  };
+
+  const openBookSlot = () => {
+    navigateToTab('shifts');
+  };
+
+  const openTripsInEarnings = () => {
+    navigateToTab('earnings', 'trips');
+  };
+
+  const handleBack = () => {
+    if (isAdminPortalOpen) {
+      setIsAdminPortalOpen(false);
+      return;
+    }
+    if (showReferralModal) {
+      setShowReferralModal(false);
+      return;
+    }
+    if (showCareModal) {
+      setShowCareModal(false);
+      return;
+    }
+    if (showNotifications) {
+      setShowNotifications(false);
+      return;
+    }
+    if (showSosModal) {
+      setShowSosModal(false);
+      return;
+    }
+    if (showHelpCenter) {
+      setShowHelpCenter(false);
+      return;
+    }
+    if (tabHistory.length > 0) {
+      const previous = tabHistory[tabHistory.length - 1];
+      setTabHistory((prev) => prev.slice(0, -1));
+      setActiveTab(previous);
+      return;
+    }
+    if (activeTab !== 'home') {
+      setActiveTab('home');
+    }
+  };
+
+  const handleBackRef = useRef(handleBack);
+  handleBackRef.current = handleBack;
+
+  useEffect(() => {
+    const onPopState = () => {
+      isHandlingPopStateRef.current = true;
+      handleBackRef.current();
+      setTimeout(() => {
+        isHandlingPopStateRef.current = false;
+      }, 0);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [showSosModal, setShowSosModal] = useState<boolean>(false);
-  const [showHelpCenter, setShowHelpCenter] = useState<boolean>(false);
+  const [showHelpCenter, setShowHelpCenter] = useState<boolean>(() => {
+    try {
+      return window.location.hash === '#/help' || sessionStorage.getItem('feedo_delivery_help_center') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [showCareModal, setShowCareModal] = useState<boolean>(false);
   const [showReferralModal, setShowReferralModal] = useState<boolean>(false);
 
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('feedo_delivery_earnings_section', earningsSection);
+      if (showHelpCenter) {
+        sessionStorage.setItem('feedo_delivery_help_center', '1');
+        if (window.location.hash !== '#/help') {
+          window.history.replaceState(null, '', '#/help');
+        }
+      } else {
+        sessionStorage.removeItem('feedo_delivery_help_center');
+        sessionStorage.setItem('feedo_delivery_active_tab', activeTab);
+        const targetHash = `#/${activeTab}`;
+        if (window.location.hash !== targetHash) {
+          window.history.replaceState(null, '', targetHash);
+        }
+      }
+    } catch {}
+  }, [activeTab, showHelpCenter, earningsSection]);
+
   if (showSplash) {
-    return <SplashScreen onFinish={() => setShowSplash(false)} />;
+    return (
+      <SplashScreen
+        onFinish={() => {
+          try {
+            sessionStorage.setItem('feedo_delivery_splash_shown', '1');
+          } catch {}
+          setShowSplash(false);
+        }}
+      />
+    );
   }
 
   if (!isAuthenticated) {
@@ -76,15 +224,14 @@ const AppContent: React.FC = () => {
 
         {/* Top Header: Feedo branding, Care, Support & Profile */}
         <Header
-          onOpenSupport={() => {
-            setActiveTab('home');
-            setShowHelpCenter(true);
+          canGoBack={showHelpCenter || activeTab !== 'home'}
+          onBack={handleBack}
+          onOpenSupport={openHelpCenter}
+          onOpenCare={() => {
+            setShowCareModal(true);
+            pushNavHistory(window.location.hash || `#/${activeTab}`);
           }}
-          onOpenCare={() => setShowCareModal(true)}
-          onOpenProfile={() => {
-            setShowHelpCenter(false);
-            setActiveTab('profile');
-          }}
+          onOpenProfile={() => navigateToTab('profile')}
         />
 
         {/* Main Content View (Scrollable phone viewport) */}
@@ -103,19 +250,31 @@ const AppContent: React.FC = () => {
             <>
               {activeTab === 'home' && (
                 <DashboardView
-                  onNavigateTab={(tab) => {
-                    setShowHelpCenter(false);
-                    setActiveTab(tab);
+                  onNavigateTab={navigateToTab}
+                  onOpenTrips={openTripsInEarnings}
+                  onOpenHelp={openHelpCenter}
+                  onOpenCare={() => {
+                    setShowCareModal(true);
+                    pushNavHistory(window.location.hash || `#/${activeTab}`);
                   }}
-                  onOpenHelp={() => setShowHelpCenter(true)}
-                  onOpenCare={() => setShowCareModal(true)}
-                  onOpenReferralModal={() => setShowReferralModal(true)}
+                  onOpenReferralModal={() => {
+                    setShowReferralModal(true);
+                    pushNavHistory(window.location.hash || `#/${activeTab}`);
+                  }}
+                  onOpenBookSlot={openBookSlot}
                 />
               )}
-              {activeTab === 'earnings' && <EarningsView />}
-              {activeTab === 'orders' && <OrdersView />}
+              {activeTab === 'earnings' && (
+                <EarningsView
+                  defaultSection={earningsSection}
+                  onSectionChange={setEarningsSection}
+                />
+              )}
+              {activeTab === 'shifts' && (
+                <BookSlotView onBookedAndGoOnline={() => navigateToTab('home')} />
+              )}
               {activeTab === 'profile' && (
-                <ProfileView onOpenHelpSupport={() => setShowHelpCenter(true)} />
+                <ProfileView onOpenHelpSupport={openHelpCenter} />
               )}
             </>
           )}
@@ -124,10 +283,7 @@ const AppContent: React.FC = () => {
         {/* Mobile Bottom Navigation (4 items: Home, Earnings, Orders, Profile) */}
         <BottomNav
           activeTab={showHelpCenter ? 'home' : activeTab}
-          setActiveTab={(tab) => {
-            setShowHelpCenter(false);
-            setActiveTab(tab);
-          }}
+          setActiveTab={navigateToTab}
           activeOrderCount={activeOrders && activeOrders.length > 0 ? activeOrders.length : (activeOrder ? 1 : 0)}
         />
 
@@ -170,7 +326,7 @@ const AppContent: React.FC = () => {
             onClose={closeSuccessModal}
             onViewOrders={() => {
               closeSuccessModal();
-              setActiveTab('orders');
+              openTripsInEarnings();
             }}
           />
         )}

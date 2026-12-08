@@ -1,27 +1,33 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavTab } from '../common/BottomNav';
 import { OnlineStatusCard } from '../home/OnlineStatusCard';
 import { ReferFriendCard } from '../home/ReferFriendCard';
 import { FiveBannerCarousel, BannerItem } from '../home/FiveBannerCarousel';
 import { TodayProgressThreeCards } from '../home/TodayProgressThreeCards';
 import { HomeBrandFooter } from '../home/HomeBrandFooter';
+import { LoginHistoryModal } from '../profile/LoginHistoryModal';
 import { useDelivery } from '../../context/DeliveryContext';
 import { Navigation, ArrowRight } from 'lucide-react';
 
 interface DashboardViewProps {
   onNavigateTab: (tab: NavTab) => void;
+  onOpenTrips?: () => void;
   onOpenHelp: () => void;
   onOpenCare: () => void;
   onOpenReferralModal: () => void;
+  onOpenBookSlot?: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigateTab,
+  onOpenTrips,
   onOpenHelp,
   onOpenCare,
   onOpenReferralModal,
+  onOpenBookSlot,
 }) => {
   const { activeOrder } = useDelivery();
+  const [showLoginHistory, setShowLoginHistory] = useState(false);
 
   const handleBannerAction = (banner: BannerItem) => {
     if (banner.actionDestination === 'care' || banner.id === 'banner-1') {
@@ -30,8 +36,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       onOpenHelp();
     } else if (banner.actionDestination === 'profile') {
       onNavigateTab('profile');
+    } else if (onOpenTrips) {
+      onOpenTrips();
     } else {
-      onNavigateTab('orders');
+      onNavigateTab('earnings');
     }
   };
 
@@ -40,7 +48,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* On-Duty Active Trip Notification Banner (if a live delivery is active) */}
       {activeOrder && (
         <div
-          onClick={() => onNavigateTab('orders')}
+          onClick={() => (onOpenTrips ? onOpenTrips() : onNavigateTab('earnings'))}
           className="rounded-3xl bg-white border-2 border-amber-400 p-3.5 sm:p-4 shadow-sm flex items-center justify-between gap-3 cursor-pointer group hover:shadow-md transition-all"
         >
           <div className="flex items-center gap-3">
@@ -68,7 +76,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {/* 2 & 3. "Let's serve the food!" & Online / Offline Toggle unified in ONE box */}
-      <OnlineStatusCard />
+      <OnlineStatusCard onRequestGoOnline={onOpenBookSlot} />
 
       {/* 4. Refer a Friend Section: "Refer the friend" */}
       <ReferFriendCard onOpenReferralModal={onOpenReferralModal} />
@@ -80,13 +88,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <TodayProgressThreeCards
         onCardClick={(type) => {
           if (type === 'earnings') onNavigateTab('earnings');
-          if (type === 'trips') onNavigateTab('orders');
-          if (type === 'time') onNavigateTab('profile');
+          if (type === 'trips') (onOpenTrips ? onOpenTrips() : onNavigateTab('earnings'));
+          if (type === 'time') setShowLoginHistory(true);
         }}
       />
 
       {/* 7. Brand Footer: "Eat happy. Live hearty!" */}
       <HomeBrandFooter />
+
+      {showLoginHistory && (
+        <LoginHistoryModal onClose={() => setShowLoginHistory(false)} />
+      )}
     </div>
   );
 };

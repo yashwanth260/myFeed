@@ -92,6 +92,27 @@ async function bootstrap() {
     logger.log(`Swagger OpenAPI documentation live at http://localhost:${envConfig.port}/api/docs`, 'Bootstrap');
   }
 
+  const httpAdapter = app.getHttpAdapter().getInstance();
+  const apiInfoHandler = (_req: any, res: any) => {
+    res.status(200).json({
+      success: true,
+      service: 'Feedo Enterprise API',
+      version: 'v1',
+      health: '/api/v1/health',
+      docs: '/api/docs',
+      endpoints: {
+        auth: '/api/v1/auth',
+        restaurants: '/api/v1/restaurants',
+        orders: '/api/v1/orders',
+        delivery: '/api/v1/delivery',
+        admin: '/api/v1/admin',
+      },
+    });
+  };
+  httpAdapter.get('/', apiInfoHandler);
+  httpAdapter.get('/api', apiInfoHandler);
+  httpAdapter.get('/api/v1', apiInfoHandler);
+
   // 6. Graceful Process Signal Handling
   const shutdown = async (signal: string) => {
     logger.warn(`Received ${signal}. Initiating graceful zero-downtime shutdown...`, 'Bootstrap');

@@ -290,7 +290,7 @@ export const ServiceUnavailableView: React.FC<ServiceUnavailableViewProps> = ({
       </div>
 
       <p className="text-[11px] text-gray-500 max-w-xs mx-auto">
-        FEEDO only shows active, verified sellers within our strict 20 KM fresh-delivery radius.
+        FEEDO shows active, verified sellers for your selected location.
       </p>
     </div>
   );

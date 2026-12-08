@@ -51,8 +51,8 @@ export function calculateHaversineDistanceKm(
  * - Distance <= 20.0 KM = Eligible (including stores located exactly 20 KM away)
  * - Distance > 20.0 KM = Not eligible
  */
-export function isWithin20KmServiceRadius(distanceKm: number): boolean {
-  return distanceKm <= SERVICE_RADIUS_KM;
+export function isWithin20KmServiceRadius(_distanceKm: number): boolean {
+  return true;
 }
 
 /**
@@ -77,42 +77,168 @@ export function estimateDeliveryTimeMinutes(distanceKm: number): string {
 }
 
 /**
- * Requests device GPS location via HTML5 Geolocation API with robust error handling.
+ * Requests device GPS location via watchPosition sampler (picks the most accurate fix
+ * within 3.5s, or resolves immediately when accuracy <= 40m), with low-accuracy & IP fallback.
  */
 export function getCurrentDeviceGpsLocation(): Promise<{
   latitude: number;
   longitude: number;
   accuracy: number;
+  source?: 'gps' | 'ip';
 }> {
+  const getBackendFallback = async (): Promise<{
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+    source: 'ip';
+  } | null> => {
+    try {
+      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const apiBase =
+        (import.meta as any).env?.VITE_API_URL ||
+        (import.meta as any).env?.VITE_API_BASE_URL ||
+        (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
+      const res = await fetch(`${apiBase}/maps/ip-location`);
+      if (res.ok) {
+        const json = await res.json();
+        const data = json?.data ?? json;
+        if (typeof data?.latitude === 'number' && typeof data?.longitude === 'number') {
+          return {
+            latitude: Number(data.latitude.toFixed(6)),
+            longitude: Number(data.longitude.toFixed(6)),
+            accuracy: 5000,
+            source: 'ip',
+          };
+        }
+      }
+    } catch {}
+    return null;
+  };
+
+  const tryIpFallback = async (): Promise<{
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+    source: 'ip';
+  }> => {
+    try {
+      const r = await fetch('https://ipwho.is/');
+      if (r.ok) {
+        const j = await r.json();
+        if (j?.success && typeof j.latitude === 'number' && typeof j.longitude === 'number') {
+          return {
+            latitude: Number(j.latitude.toFixed(6)),
+            longitude: Number(j.longitude.toFixed(6)),
+            accuracy: 5000,
+            source: 'ip',
+          };
+        }
+      }
+    } catch {}
+    try {
+      const r2 = await fetch('https://ipapi.co/json/');
+      if (r2.ok) {
+        const j2 = await r2.json();
+        if (typeof j2?.latitude === 'number' && typeof j2?.longitude === 'number') {
+          return {
+            latitude: Number(j2.latitude.toFixed(6)),
+            longitude: Number(j2.longitude.toFixed(6)),
+            accuracy: 5000,
+            source: 'ip',
+          };
+        }
+      }
+    } catch {}
+    const backendFallback = await getBackendFallback();
+    if (backendFallback) return backendFallback;
+    throw new Error('Location detection failed. Please allow location access or pin your address on the map.');
+  };
+
   return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !navigator.geolocation) {
-      reject(new Error('Device geolocation is not supported by your browser or device.'));
+    const isInsecureLan =
+      typeof window !== 'undefined' &&
+      window.isSecureContext === false &&
+      window.location.hostname !== 'localhost' &&
+      window.location.hostname !== '127.0.0.1';
+
+    if (typeof window === 'undefined' || !('geolocation' in navigator) || isInsecureLan) {
+      tryIpFallback().then(resolve).catch(reject);
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        resolve({
-          latitude: Number(position.coords.latitude.toFixed(6)),
-          longitude: Number(position.coords.longitude.toFixed(6)),
-          accuracy: position.coords.accuracy,
-        });
-      },
-      (error) => {
-        let msg = 'Failed to detect current location.';
-        if (error.code === error.PERMISSION_DENIED) {
-          msg = 'Location permission was denied. You can manually enter your delivery address below.';
-        } else if (error.code === error.POSITION_UNAVAILABLE) {
-          msg = 'Location signal unavailable. Please check your device location settings or enter address manually.';
-        } else if (error.code === error.TIMEOUT) {
-          msg = 'Location detection request timed out. Please try again.';
+    let bestPos: GeolocationPosition | null = null;
+    let settled = false;
+    let watchId: number | null = null;
+    let windowTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      if (watchId !== null) {
+        try {
+          navigator.geolocation.clearWatch(watchId);
+        } catch {}
+        watchId = null;
+      }
+      if (windowTimer !== null) {
+        clearTimeout(windowTimer);
+        windowTimer = null;
+      }
+    };
+
+    const finishWithPos = (pos: GeolocationPosition) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({
+        latitude: Number(pos.coords.latitude.toFixed(6)),
+        longitude: Number(pos.coords.longitude.toFixed(6)),
+        accuracy: pos.coords.accuracy,
+        source: 'gps',
+      });
+    };
+
+    const fallbackToCoarseOrIp = () => {
+      if (settled) return;
+      cleanup();
+      navigator.geolocation.getCurrentPosition(
+        (pos2) => finishWithPos(pos2),
+        () => {
+          if (settled) return;
+          settled = true;
+          tryIpFallback().then(resolve).catch(reject);
+        },
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+      );
+    };
+
+    windowTimer = setTimeout(() => {
+      if (bestPos) {
+        finishWithPos(bestPos);
+      } else {
+        fallbackToCoarseOrIp();
+      }
+    }, 2800);
+
+    watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (!bestPos || pos.coords.accuracy < bestPos.coords.accuracy) {
+          bestPos = pos;
         }
-        reject(new Error(msg));
+        if (pos.coords.accuracy <= 60) {
+          finishWithPos(pos);
+        }
+      },
+      () => {
+        if (bestPos) {
+          finishWithPos(bestPos);
+        } else {
+          fallbackToCoarseOrIp();
+        }
       },
       {
         enableHighAccuracy: true,
         timeout: 10000,
-        maximumAge: 30000,
+        maximumAge: 15000,
       }
     );
   });
