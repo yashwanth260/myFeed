@@ -412,6 +412,7 @@ export class AuthService {
           phone: `+91${cleanPhone}`,
           email: newUser.email,
           address: initialAddress,
+          referralCode: data.referralCode ? data.referralCode.trim().toUpperCase() : undefined,
         }),
       });
       if (apiRes.ok) {

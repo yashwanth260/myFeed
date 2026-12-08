@@ -23,7 +23,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const activeCount = activeOrders && activeOrders.length > 0 ? activeOrders.length : (activeOrder ? 1 : 0);
   const mainItems = [
     { id: 'home' as NavTab, label: 'Home', icon: Home },
-    { id: 'earnings' as NavTab, label: 'Earnings', icon: Wallet },
+    { id: 'earnings' as NavTab, label: 'Feedo Pay', icon: Wallet },
     { id: 'orders' as NavTab, label: 'Online Trips', icon: Bike, badge: activeCount },
     { id: 'profile' as NavTab, label: 'Profile', icon: User },
   ];

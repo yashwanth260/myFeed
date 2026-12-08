@@ -46,7 +46,7 @@ export const HeroEarningsStatsCard: React.FC<HeroEarningsStatsCardProps> = ({
           <div className="flex items-center justify-between">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#F5D76E] text-[11px] font-black uppercase tracking-wider">
               <Sparkles size={12} className="text-[#D4AF37]" />
-              <span>Today's Total Earnings</span>
+              <span>Today's Total Feedo Pay</span>
             </div>
 
             <span className="text-[10px] font-semibold text-[#A1A1A1] uppercase tracking-wider">
@@ -67,7 +67,7 @@ export const HeroEarningsStatsCard: React.FC<HeroEarningsStatsCardProps> = ({
               onClick={onViewEarnings}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#252525] hover:bg-[#2E2E2E] border border-[#D4AF37]/30 text-[#F5D76E] text-xs font-bold transition-all shadow-md cursor-pointer hover:border-[#D4AF37]"
             >
-              <span>Earnings Details</span>
+              <span>Feedo Pay Details</span>
               <ArrowRight size={14} />
             </button>
           </div>

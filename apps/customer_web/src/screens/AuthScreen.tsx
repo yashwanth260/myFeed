@@ -574,6 +574,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
       return;
     }
 
+    const trimmedRefCode = referralCodeInput.trim().toUpperCase();
+    if (trimmedRefCode && !referralApplied) {
+      setIsValidatingReferral(true);
+      const check = await referralService.validateReferralCode(trimmedRefCode, verifiedPrimaryPhone);
+      setIsValidatingReferral(false);
+      if (!check.valid) {
+        setReferralError(check.error || 'Invalid referral code.');
+        setGlobalError(check.error || 'Please enter a valid referral code or clear it to continue.');
+        return;
+      }
+      setReferralApplied(check.message || `Verified! Referral from ${check.referrer_name || 'friend'} applied.`);
+    }
+
     setIsSubmitting(true);
     const regPayload: CustomerRegistrationData = {
       fullName: fullName.trim(),
@@ -596,7 +609,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
       },
       termsAccepted: true,
       termsAcceptedAt: new Date().toISOString(),
-      policyVersion: POLICY_VERSION
+      policyVersion: POLICY_VERSION,
+      referralCode: trimmedRefCode || undefined,
     };
 
     try {

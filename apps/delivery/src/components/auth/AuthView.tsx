@@ -44,7 +44,7 @@ interface CarouselBanner {
 const FIVE_LOGIN_BANNERS: CarouselBanner[] = [
   {
     id: 'banner-1',
-    badge: 'HIGH EARNING POTENTIAL',
+    badge: 'HIGH FEEDO PAY POTENTIAL',
     badgeColor: 'bg-amber-100',
     badgeTextColor: 'text-amber-950',
     badgeBorder: 'border-amber-300',

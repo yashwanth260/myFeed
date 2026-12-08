@@ -6,9 +6,6 @@ interface SettingsModalProps {
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
-  const [orderAlerts, setOrderAlerts] = useState<boolean>(true);
-  const [voiceGuidance, setVoiceGuidance] = useState<boolean>(true);
-  const [hapticFeedback, setHapticFeedback] = useState<boolean>(true);
   const [cacheCleared, setCacheCleared] = useState<boolean>(false);
 
   const handleClearCache = () => {
@@ -58,16 +55,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                   <div className="text-[10px] text-slate-500">High volume chime for incoming delivery offers</div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setOrderAlerts(!orderAlerts)}
-                className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer flex items-center ${
-                  orderAlerts ? 'bg-[#FACC15] justify-end' : 'bg-slate-300 justify-start'
-                }`}
-                aria-label="Toggle loud order alert ring"
-              >
-                <div className="w-5 h-5 rounded-full bg-slate-950 shadow-md" />
-              </button>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0">
+                <CheckCircle2 size={11} />
+                <span>Always On</span>
+              </span>
             </div>
 
             <div className="flex items-center justify-between pt-2.5 border-t border-slate-200/70">
@@ -80,16 +71,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                   <div className="text-[10px] text-slate-500">Audio directions during active trips</div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setVoiceGuidance(!voiceGuidance)}
-                className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer flex items-center ${
-                  voiceGuidance ? 'bg-[#FACC15] justify-end' : 'bg-slate-300 justify-start'
-                }`}
-                aria-label="Toggle voice navigation"
-              >
-                <div className="w-5 h-5 rounded-full bg-slate-950 shadow-md" />
-              </button>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0">
+                <CheckCircle2 size={11} />
+                <span>Always On</span>
+              </span>
             </div>
 
             <div className="flex items-center justify-between pt-2.5 border-t border-slate-200/70">
@@ -102,16 +87,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                   <div className="text-[10px] text-slate-500">Haptic pulse when new request arrives</div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setHapticFeedback(!hapticFeedback)}
-                className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer flex items-center ${
-                  hapticFeedback ? 'bg-[#FACC15] justify-end' : 'bg-slate-300 justify-start'
-                }`}
-                aria-label="Toggle vibration on offer"
-              >
-                <div className="w-5 h-5 rounded-full bg-slate-950 shadow-md" />
-              </button>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0">
+                <CheckCircle2 size={11} />
+                <span>Always On</span>
+              </span>
             </div>
           </div>
 

@@ -81,9 +81,12 @@ export interface Order {
   deliveryOtp: string;
   status: DeliveryState;
   createdAt: string;
+  createdAtIso?: string;
   acceptedAt?: string;
   pickedUpAt?: string;
+  pickedUpAtIso?: string;
   deliveredAt?: string;
+  deliveredAtIso?: string;
   cancellationReason?: string;
   isBatched?: boolean;
   batchOrderCount?: number;

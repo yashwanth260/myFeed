@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LocationModal } from '../components/common/LocationModal';
 import { FeedoLogo } from '../components/common/FeedoLogo';
+import { FEEDO_CUSTOMER_TERMS, FEEDO_CUSTOMER_TERMS_TAGLINE } from '../components/common/PolicyModal';
 import { FeedoCoinIcon } from '../components/common/FeedoCoinIcon';
 import { AuthService } from '../services/api';
 import { referralService } from '../services/referralService';
@@ -785,19 +786,29 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogo
 
       {termsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="w-full max-w-md bg-feedo-card border border-feedo-gold/30 rounded-3xl p-6 shadow-2xl space-y-4">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
+          <div className="w-full max-w-md bg-feedo-card border border-feedo-gold/30 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+            <h3 className="text-base font-bold text-white flex items-center gap-2 shrink-0">
               <FileText className="w-4 h-4 text-feedo-gold" />
-              <span>Feedo Terms of Service</span>
+              <span>Feedo Terms &amp; Conditions</span>
             </h3>
-            <p className="text-xs text-gray-300 leading-relaxed">
-              By using Feedo, customers agree to timely order reception, fair usage of coupons, and respectful
-              communication with delivery partners. Strict 20 KM restaurant radius discovery and 8-stage tracking
-              apply to all verified customer accounts.
-            </p>
+            <div className="flex-1 overflow-y-auto pr-1 space-y-2.5 text-xs text-gray-300 leading-relaxed">
+              <ol className="space-y-2">
+                {FEEDO_CUSTOMER_TERMS.map((term, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="font-bold text-feedo-gold shrink-0 tabular-nums">
+                      {idx + 1}.
+                    </span>
+                    <span>{term}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="pt-2 border-t border-white/10 font-extrabold text-white">
+                {FEEDO_CUSTOMER_TERMS_TAGLINE}
+              </p>
+            </div>
             <button
               onClick={() => setTermsModal(false)}
-              className="w-full py-3 rounded-2xl bg-gold-gradient text-black font-extrabold text-xs shadow"
+              className="w-full py-3 rounded-2xl bg-gold-gradient text-black font-extrabold text-xs shadow shrink-0"
             >
               Close
             </button>

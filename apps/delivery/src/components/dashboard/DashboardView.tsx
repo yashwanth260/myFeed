@@ -3,10 +3,11 @@ import { NavTab } from '../common/BottomNav';
 import { OnlineStatusCard } from '../home/OnlineStatusCard';
 import { ReferFriendCard } from '../home/ReferFriendCard';
 import { FiveBannerCarousel, BannerItem } from '../home/FiveBannerCarousel';
-import { TodayProgressThreeCards } from '../home/TodayProgressThreeCards';
 import { HomeBrandFooter } from '../home/HomeBrandFooter';
-import { LoginHistoryModal } from '../profile/LoginHistoryModal';
+import { InsuranceModal } from '../profile/InsuranceModal';
 import { useDelivery } from '../../context/DeliveryContext';
+import { useAuth } from '../../context/AuthContext';
+import { mockInsuranceDetails } from '../../data/mockProfile';
 import { Navigation, ArrowRight } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -27,11 +28,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenBookSlot,
 }) => {
   const { activeOrder } = useDelivery();
-  const [showLoginHistory, setShowLoginHistory] = useState(false);
+  const { partner } = useAuth();
+  const [showCareCoverageModal, setShowCareCoverageModal] = useState(false);
 
-  const handleBannerAction = (banner: BannerItem) => {
-    if (banner.actionDestination === 'care' || banner.id === 'banner-1') {
+  const handleBannerAction = (banner: BannerItem, source: 'card' | 'cta' = 'cta') => {
+    if (banner.id === 'banner-1' || banner.actionDestination === 'care') {
+      if (banner.id === 'banner-4') {
+        if (source === 'cta') {
+          onOpenCare();
+        } else {
+          setShowCareCoverageModal(true);
+        }
+        return;
+      }
       onOpenCare();
+    } else if (banner.id === 'banner-4') {
+      if (source === 'cta') {
+        onOpenCare();
+      } else {
+        setShowCareCoverageModal(true);
+      }
     } else if (banner.actionDestination === 'help' || banner.id === 'banner-5') {
       onOpenHelp();
     } else if (banner.actionDestination === 'profile') {
@@ -44,7 +60,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   return (
-    <div className="space-y-4 sm:space-y-4.5 pb-28 md:pb-12 max-w-xl mx-auto w-full font-sans">
+    <div className="space-y-3 pb-28 md:pb-12 max-w-xl mx-auto w-full font-sans">
       {/* On-Duty Active Trip Notification Banner (if a live delivery is active) */}
       {activeOrder && (
         <div
@@ -84,20 +100,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* 5. Swipeable Banner Carousel (Exactly 5 banners) */}
       <FiveBannerCarousel onBannerAction={handleBannerAction} />
 
-      {/* 6. Today's Progress (Earnings, Online Time, Trips) — Directly after carousel, NO incentives */}
-      <TodayProgressThreeCards
-        onCardClick={(type) => {
-          if (type === 'earnings') onNavigateTab('earnings');
-          if (type === 'trips') (onOpenTrips ? onOpenTrips() : onNavigateTab('earnings'));
-          if (type === 'time') setShowLoginHistory(true);
-        }}
-      />
-
-      {/* 7. Brand Footer: "Eat happy. Live hearty!" */}
+      {/* Brand Footer: "Eat happy. Live hearty!" */}
       <HomeBrandFooter />
 
-      {showLoginHistory && (
-        <LoginHistoryModal onClose={() => setShowLoginHistory(false)} />
+      {showCareCoverageModal && (
+        <InsuranceModal
+          insurance={partner?.insurance || mockInsuranceDetails}
+          onClose={() => setShowCareCoverageModal(false)}
+          onViewCarePolicy={() => {
+            setShowCareCoverageModal(false);
+            onOpenCare();
+          }}
+        />
       )}
     </div>
   );

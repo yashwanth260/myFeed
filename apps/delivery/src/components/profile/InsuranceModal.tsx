@@ -5,9 +5,10 @@ import { InsuranceDetails } from '../../types';
 interface InsuranceModalProps {
   insurance: InsuranceDetails;
   onClose: () => void;
+  onViewCarePolicy?: () => void;
 }
 
-export const InsuranceModal: React.FC<InsuranceModalProps> = ({ insurance, onClose }) => {
+export const InsuranceModal: React.FC<InsuranceModalProps> = ({ insurance, onClose, onViewCarePolicy }) => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
       <div className="relative w-full max-w-lg bg-[#121826] border border-slate-800 rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
@@ -70,7 +71,7 @@ export const InsuranceModal: React.FC<InsuranceModalProps> = ({ insurance, onClo
           {/* Key Inclusions */}
           <div className="space-y-2">
             <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-              Coverage Highlights
+              Partner Coverage &amp; Complimentary Benefits
             </h3>
             <div className="space-y-2">
               {insurance.coverageDetails.map((detail, index) => (
@@ -106,11 +107,20 @@ export const InsuranceModal: React.FC<InsuranceModalProps> = ({ insurance, onClo
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-800/80 bg-[#0f1523] flex justify-end">
+        <div className="p-4 border-t border-slate-800/80 bg-[#0f1523] flex items-center justify-between gap-2">
+          {onViewCarePolicy && (
+            <button
+              onClick={onViewCarePolicy}
+              type="button"
+              className="px-4 py-2.5 rounded-xl bg-[#FACC15] hover:bg-[#EAB308] text-slate-950 text-xs font-black transition-colors cursor-pointer"
+            >
+              View Care Policy
+            </button>
+          )}
           <button
             onClick={onClose}
             type="button"
-            className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+            className="ml-auto px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-colors cursor-pointer"
           >
             Close
           </button>

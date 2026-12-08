@@ -17,7 +17,7 @@ export const WaysToEarnModal: React.FC<WaysToEarnModalProps> = ({ onClose }) => 
             </div>
             <div>
               <h2 className="text-lg font-extrabold text-slate-900">Ways to Earn</h2>
-              <p className="text-xs text-slate-500">Transparent earnings structure & compensation</p>
+              <p className="text-xs text-slate-500">Transparent Feedo Pay structure & compensation</p>
             </div>
           </div>
           <button
@@ -80,7 +80,7 @@ export const WaysToEarnModal: React.FC<WaysToEarnModalProps> = ({ onClose }) => 
               <span>Automatic Wednesday Payouts</span>
             </div>
             <p className="text-slate-700 leading-relaxed pl-10">
-              All eligible weekly earnings are consolidated and automatically transferred directly to your registered bank account every Wednesday. You do not need to request withdrawals.
+              All eligible weekly Feedo Pay is consolidated and automatically transferred directly to your registered bank account every Wednesday. You do not need to request withdrawals.
             </p>
           </div>
         </div>

@@ -19,252 +19,289 @@ import {
 
 export interface TermsSection {
   number: number;
+  category?: string;
   title: string;
   summary: string;
   content: string[];
 }
 
+export const PARTNER_TERMS_HEADER = {
+  title: 'FEEDO – RESTAURANT & STORE PARTNER TERMS & CONDITIONS',
+  lastUpdated: 'Last Updated: 8 December 2026',
+  intro:
+    'By registering and operating as a Partner on the Feedo platform, all restaurants, hotels, cafés, cloud kitchens, meat shops, grocery stores, fruit shops, and vegetable vendors agree to comply with the following Terms & Conditions.',
+  closingBrand: 'FEEDO',
+  closingTagline: 'Your Food. Your Choice. Delivered with Care.',
+  closingThanks: 'Thank you for partnering with Feedo!',
+};
+
 export const TERMS_SECTIONS: TermsSection[] = [
   {
     number: 1,
-    title: 'Introduction',
-    summary: 'Binding merchant agreement between the Restaurant Partner and FEEDO Technologies Private Limited.',
+    category: 'General Platform & Payment Conditions',
+    title: 'Platform Commission',
+    summary: '25% platform commission on every eligible order.',
     content: [
-      'These Restaurant Partner Terms and Conditions ("Agreement") constitute a legally binding electronic agreement under the Information Technology Act, 2000, between the Restaurant Partner ("You", "Partner", "Merchant") and FEEDO Technologies Private Limited ("FEEDO", "We", "Us").',
-      'By clicking "Continue", registering your restaurant, or accepting online orders through the FEEDO Partner Portal, You explicitly agree to comply with and be bound by all terms, policies, operational SLAs, and service agreements set forth herein.',
-      'If You are entering into this Agreement on behalf of an incorporated entity, partnership, or proprietorship, You warrant that You hold the requisite legal power and authorization to bind that business entity to these terms.',
+      'Feedo will charge a 25% platform commission on every eligible order received through the Feedo platform.',
     ],
   },
   {
     number: 2,
-    title: 'Eligibility and Account Registration',
-    summary: 'Statutory qualifications, business entity verification, and authorized personnel declarations.',
+    category: 'General Platform & Payment Conditions',
+    title: 'Payment Gateway Charges',
+    summary: 'Additional 2% Razorpay payment gateway processing charge.',
     content: [
-      'To register and operate as a Restaurant Partner on FEEDO, the business must be a legally recognized entity (Sole Proprietorship, Partnership Firm, LLP, Private Limited, or Public Company) validly existing under Indian laws.',
-      'The Partner warrants that all information provided during digital registration, including trade names, kitchen addresses, ownership identities, contact details, and banking information, is accurate, truthful, and updated.',
-      'FEEDO reserves the absolute right to reject onboarding applications or revoke account approval if registration details are found to be fraudulent, misleading, or in violation of applicable laws.',
+      'An additional 2% charge will apply towards Razorpay payment gateway processing.',
     ],
   },
   {
     number: 3,
-    title: 'Document Verification and KYC',
-    summary: 'Mandatory PAN, Aadhaar guidelines, GSTIN, and business registration validations.',
+    category: 'General Platform & Payment Conditions',
+    title: 'Total Deductions',
+    summary: '27% total deduction (25% Feedo + 2% Razorpay); Partner receives remaining 73%.',
     content: [
-      'Statutory KYC Compliance: Every Partner must submit authentic documentation: (a) Permanent Account Number (PAN) of the proprietor or commercial entity; (b) Goods and Services Tax Identification Number (GSTIN) if statutorily registered; (c) Valid municipal trade license or business registration certificate; and (d) Proof of verified commercial address.',
-      'Voluntary Aadhaar Masking: Where Aadhaar is provided for identity verification, the Partner must adhere to UIDAI guidelines by masking the first eight (8) digits. FEEDO systems automatically redact sensitive identifiers and maintain strict encryption standards.',
-      'Document Re-verification: FEEDO reserves the right to request updated KYC documents periodically. Failure to furnish authentic records within forty-eight (48) hours of formal notice may result in temporary storefront deactivation.',
+      'The total deduction will be 27% (25% Feedo commission + 2% Razorpay charges). The Partner will receive the remaining 73% of the applicable order value, subject to applicable adjustments and taxes.',
     ],
   },
   {
     number: 4,
-    title: 'FSSAI and Food Business Compliance',
-    summary: '14-digit FSSAI license mandate, display rules, renewal duties, and food safety standards.',
+    category: 'General Platform & Payment Conditions',
+    title: 'Next-Day Payment Settlement',
+    summary: 'Next-working-day settlement after bank opening in the morning.',
     content: [
-      'Mandatory 14-Digit FSSAI License: The Partner warrants that it possesses an active, valid 14-digit FSSAI Registration or State/Central License under the Food Safety and Standards Act, 2006, covering the physical kitchen address listed on FEEDO.',
-      'Continuous License Validity: The Partner is strictly responsible for renewing its FSSAI license prior to its expiry date. If an FSSAI license expires or is cancelled by regulatory authorities, FEEDO shall immediately suspend the Partner\'s listing without prior notice.',
-      'Marketplace Display: The Partner agrees that FEEDO will display its 14-digit FSSAI license number and hygiene rating publicly on the consumer application alongside all menu listings.',
+      'Feedo follows a next-working-day settlement policy. Eligible partner payments will be processed on the next banking working day after the bank opens in the morning.',
     ],
   },
   {
     number: 5,
-    title: 'Restaurant Menu and Product Listing',
-    summary: 'Accurate descriptions, allergen tags, price parity, and prohibited item restrictions.',
+    category: 'General Platform & Payment Conditions',
+    title: 'Sunday and Bank Holidays',
+    summary: 'No settlements on Sundays or bank holidays; carried forward to next working day.',
     content: [
-      'Menu Accuracy: The Partner is solely responsible for listing item names, accurate food descriptions, pricing, portion sizes, dietary markers (Vegetarian, Non-Vegetarian, Vegan), and common allergen alerts.',
-      'Price Parity: Prices displayed on FEEDO must not exceed the prices offered by the restaurant for offline dine-in or direct customer takeaway, save for reasonable, transparently disclosed packaging surcharges.',
-      'Prohibited Items: The listing or delivery of tobacco, nicotine, unapproved intoxicants, wild game meat, raw milk, unpasteurized dairy, or any substance prohibited under Indian food safety statutes is strictly forbidden.',
+      'No payment settlements will be processed on Sundays or officially declared bank holidays. Payments scheduled for these days will be carried forward to the next available banking working day.',
     ],
   },
   {
     number: 6,
-    title: 'Order Management and Acceptance',
-    summary: 'Acceptance response SLAs, auto-rejection rules, and kitchen operational readiness.',
+    category: 'General Platform & Payment Conditions',
+    title: 'Bank Account Details',
+    summary: 'Partners must provide valid bank details; delays from incorrect details excluded.',
     content: [
-      'Order Notification SLA: Upon notification of a new customer order via visual and audio alarms, the Partner agrees to accept or reject the order within three (3) minutes (180 seconds).',
-      'Auto-Rejection: Orders not accepted within the SLA window will automatically be cancelled to prevent customer delay. High auto-rejection rates degrade restaurant algorithmic ranking and may trigger automated cooling periods.',
-      'Kitchen Readiness: The Partner agrees to operate the kitchen actively during declared operating hours and update the app immediately if unexpected kitchen stockouts occur.',
+      'Partners must provide correct and valid bank account details. Feedo is not responsible for payment delays caused by incorrect account information or bank-side issues.',
     ],
   },
   {
     number: 7,
-    title: 'Food Quality, Hygiene and Packaging',
-    summary: 'Tamper-evident packaging, temperature integrity, spill resistance, and fresh preparation standards.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Food Quality',
+    summary: 'Maintain food quality, freshness, taste, hygiene, and safety for every order.',
     content: [
-      'Fresh Preparation: Every order must be prepared fresh upon order receipt. Stale, reheated, contaminated, or adulterated food products are strictly prohibited and constitute a material breach of this Agreement.',
-      'Tamper-Evident Packaging: The Partner agrees to package all food items in food-grade, spill-resistant, tamper-evident containers with security seals. If packaging fails due to substandard materials, the refund cost shall be debited to the Partner.',
-      'Hygiene Protocols: Kitchen personnel must follow strict food safety procedures, including hair nets, sanitized cooking surfaces, and clean food prep zones as mandated by FSSAI Schedule 4 regulations.',
+      'Restaurants must maintain proper food quality, freshness, taste, hygiene, and safety standards for every order.',
     ],
   },
   {
     number: 8,
-    title: 'Order Preparation and Delivery Partner Handover',
-    summary: 'Mandatory 4-digit pickup code verification, rider dispatch sync, and handover SLAs.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Food Safety Licence',
+    summary: 'Maintain valid FSSAI registration or licences and comply with food safety rules.',
     content: [
-      'Food Ready Notification: Kitchen staff must tap "FOOD READY" on the partner device ONLY when the food parcel is completely cooked, packaged, sealed, and ready for immediate handover.',
-      'Mandatory 4-Digit Pickup Code: Food packages must NEVER be released to any delivery rider without successful 4-digit code verification on the partner device. FEEDO shall not reimburse lost food parcels released without code authentication.',
-      'Delivery Partner Handover SLA: The Partner agrees to hand over prepared parcels to arriving delivery riders within two (2) minutes of rider arrival, ensuring prompt customer dispatch.',
+      'Restaurants must maintain valid FSSAI registration or licences, as applicable, and comply with government food safety regulations.',
     ],
   },
   {
     number: 9,
-    title: 'Commission and Service Charges',
-    summary: 'FEEDO platform commission (20%–25%), separate 2% Razorpay payment gateway charge, and statutory GST.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Order Acceptance',
+    summary: 'Accept or reject incoming orders promptly without unnecessary delay.',
     content: [
-      'In consideration of marketplace listing, algorithmic routing, delivery fleet orchestration, payment gateway access, and partner technology, FEEDO charges a platform service commission.\n\nThe agreed platform service commission shall range from 20% to 25%, depending on the restaurant\'s applicable partnership tier or as specified in the Merchant Agreement.\n\nThe commission is calculated on the net food bill, excluding government taxes and customer delivery fees.',
-      'An additional 2% payment gateway processing charge shall apply to transactions processed through Razorpay, subject to the applicable payment processing agreement and actual charges levied by Razorpay.\n\nThis charge is separate from the FEEDO platform service commission.',
-      'GST and other applicable statutory taxes shall be charged on the FEEDO platform service commission and payment gateway charges, as legally applicable.\n\nFEEDO will provide appropriate invoices with applicable tax details and input tax credit information wherever eligible under applicable GST laws.',
+      'Restaurants must accept or reject incoming orders promptly and must not unnecessarily delay order confirmation.',
     ],
   },
   {
     number: 10,
-    title: 'Payments and Restaurant Settlements',
-    summary: 'Daily 10:00 AM IST payouts, Sunday & bank holiday carry-forwards, transparent deductions, and 2FA bank cooling.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Order Preparation',
+    summary: 'Prepare accepted orders within estimated time with all items accurate.',
     content: [
-      'Daily Settlement Cadence: Net accumulated earnings for fulfilled customer orders must be settled daily by 10:00 AM IST on the next business day, directly to the restaurant\'s verified primary bank account.',
-      'Sundays – No Payouts: FEEDO must not process or release restaurant payouts on Sundays. Any payout scheduled for Sunday must be carried forward to the next available business day. Accumulated restaurant earnings remain completely safe and are automatically included in the next eligible settlement cycle.',
-      'Bank Holidays – No Payouts: FEEDO must not process or release restaurant payouts on applicable bank holidays or public holidays when banking services are unavailable. If a scheduled payout falls on a bank holiday, it is carried forward to the next available business day. Accumulated earnings must not be cancelled, deducted or forfeited because of holidays, and payouts resume according to the normal settlement schedule on the next eligible business day.',
-      'Settlement Calculation: Net Payout = Gross Food Order Revenue − FEEDO Platform Commission (20%–25%) − Razorpay Payment Gateway Charge (2%) − Applicable GST on charges − Applicable Statutory TCS/TDS Withholdings + Contractual Merchant Incentives/Credits. All applicable deductions and credits shall be displayed transparently in the partner settlement breakdown.',
-      'Bank Account Changes: To prevent financial fraud: Changes to bank account numbers or IFSC details must require dual-factor authorization. Apply a mandatory 24-hour verification cooling period. Keep payouts to the newly updated account on hold until successful verification. Resume settlements according to the applicable business-day payout schedule.',
+      'Once an order is accepted, restaurants must prepare it within the estimated preparation time and ensure all ordered items are correct.',
     ],
   },
   {
     number: 11,
-    title: 'Refunds, Cancellations and Customer Complaints',
-    summary: 'Fair resolution mechanisms, kitchen payout protections, and defective dish audits.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Order Availability',
+    summary: 'Keep menu and item availability updated accurately.',
     content: [
-      '100% Kitchen Payout Guarantee: Once order preparation begins and is updated to "PREPARING", the Restaurant Partner is guaranteed full settlement for food preparation costs even if the customer cancels mid-transit.',
-      'Defective Orders and Missing Items: Where a customer complaint regarding missing dishes, wrong items, or spoiled food is verified through photographs and rider dispatch audits, the refund cost for the defective portion will be debited from the merchant settlement ledger.',
-      'Dispute Redressal: Partners have forty-eight (48) hours from statement generation to raise formal dispute tickets with FEEDO Merchant Support regarding any settlement deduction.',
+      'Restaurants must keep their menu and item availability updated. Unavailable items must not be shown as available.',
     ],
   },
   {
     number: 12,
-    title: 'Pricing, Taxes and Invoicing',
-    summary: 'Price parity with dine-in menus, GST compliance, and e-invoicing standards.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Order Accuracy',
+    summary: 'Provide exact food items, quantities, customisations, and customer instructions.',
     content: [
-      'Price Parity: The Restaurant Partner warrants that prices listed on the FEEDO marketplace do not unfairly exceed the dine-in or takeaway prices listed at the physical premises, subject to reasonable packaging surcharges.',
-      'Tax Compliance: Restaurant Partners registered under GST must furnish their active GSTIN. FEEDO shall collect and remit Tax Collected at Source (TCS) under Section 52 of the CGST Act where statutory provisions apply.',
-      'Customer Invoices: FEEDO generates system-standardized digital invoices to customers on behalf of the Partner detailing itemized food costs, applicable taxes, and restaurant GSTIN.',
+      'Restaurants are responsible for providing the correct food items, quantities, customisations, and customer instructions.',
     ],
   },
   {
     number: 13,
-    title: 'Restaurant Responsibilities',
-    summary: 'Operational readiness, staff conduct, kitchen maintenance, and equipment requirements.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Order Handover',
+    summary: 'Hand over orders only to authorised Feedo delivery partners after verification.',
     content: [
-      'The Partner agrees to maintain a reliable smartphone or POS tablet with active internet connectivity to run the FEEDO Partner App during all declared operating hours.',
-      'Staff Conduct: Restaurant personnel must treat FEEDO delivery partners with courtesy, dignity, and promptness upon arrival. Discrimination, verbal abuse, or undue detention of delivery personnel is strictly prohibited.',
-      'Operating Hours: The restaurant must ensure staff is present during all scheduled business hours published on the app to prevent unfulfilled incoming orders.',
+      'Orders must be handed over only to authorised Feedo delivery partners after verifying the order details.',
     ],
   },
   {
     number: 14,
-    title: 'Prohibited Activities',
-    summary: 'Actions strictly barred including off-platform solicitations and fake reviews.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Order Cancellation',
+    summary: 'Avoid cancelling accepted orders; repeated cancellations risk suspension.',
     content: [
-      'Off-Platform Solicitation: Restaurant staff shall not insert leaflets, business cards, or promotional flyers into FEEDO food parcels directing consumers to order directly or through rival portals.',
-      'Review Manipulation: Partners shall not create fake customer orders, self-reviews, or artificially inflate ratings through illicit incentives.',
-      'Unauthorized Re-packaging: Food parcels must not be combined or re-routed through unverified third-party couriers outside the FEEDO dispatch infrastructure.',
+      'Restaurants must avoid cancelling accepted orders. Unnecessary or repeated cancellations may result in warnings, restrictions, or account suspension.',
     ],
   },
   {
     number: 15,
-    title: 'Customer Data and Privacy',
-    summary: 'Customer data protection, masked communications, and strict non-disclosure obligations.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Refunds and Complaints',
+    summary: 'Refunds from restaurant issues may be adjusted against partner settlements.',
     content: [
-      'Customer Data Confidentiality: Restaurant Partners receive access to limited customer information (first name, partial address, dietary instructions) strictly to fulfill specific orders.',
-      'Masked Telephony: Communication with customers must be conducted exclusively through FEEDO virtual telephone numbers with automatic call masking. Direct storage or harvesting of customer numbers is forbidden.',
-      'Data Protection Compliance: Partners warrant strict compliance with the Digital Personal Data Protection Act, 2023, and agree to purge customer delivery records immediately after order delivery.',
+      'Refunds arising from restaurant-related issues, including missing items, incorrect orders, or poor food quality, may be adjusted against partner settlements following investigation and applicable law.',
     ],
   },
   {
     number: 16,
-    title: 'Intellectual Property',
-    summary: 'Trademarks, dish photos, restaurant branding, and mutual license grants.',
+    category: 'Restaurant & Food Partner Conditions',
+    title: 'Menu and Pricing',
+    summary: 'Keep menu descriptions, prices, and availability up to date.',
     content: [
-      'License to FEEDO: The Partner grants FEEDO a royalty-free, worldwide license to display restaurant trade names, logos, menu descriptions, and food photographs on FEEDO platforms and marketing collateral.',
-      'FEEDO Property: All software, algorithmic routing tools, user interfaces, logos, sounds, and partner application IP belong solely to FEEDO Technologies Private Limited.',
-      'Infringement Protection: The Partner warrants that all trademarks and photographs furnished to FEEDO do not infringe any third-party intellectual property rights.',
+      'Restaurants must provide accurate menu descriptions and prices and update Feedo whenever menu items, prices, or availability change.',
     ],
   },
   {
     number: 17,
-    title: 'Account Suspension and Termination',
-    summary: 'Grounds for deactivation, notice periods, and post-termination settlement resolution.',
+    category: 'Meat & Non-Vegetarian Product Conditions',
+    title: 'Meat Quality and Freshness',
+    summary: 'Supply fresh, hygienically handled meat and poultry suitable for consumption.',
     content: [
-      'Termination for Convenience: Either party may terminate this partnership by providing thirty (30) days written notice via official registered email.',
-      'Immediate Suspension: FEEDO may immediately suspend or deactivate a Partner storefront for: (a) repeated food hygiene complaints or FSSAI license cancellation; (b) commercial fraud or payment tampering; (c) harassment of riders or customers; or (d) order auto-cancellation rates exceeding 15%.',
-      'Post-Termination Reconciliation: Upon termination, FEEDO shall reconcile all outstanding order credits and transfer net payable balances within seven (7) business days.',
+      'Meat partners must supply fresh, hygienically handled meat and poultry products that are suitable for human consumption.',
     ],
   },
   {
     number: 18,
-    title: 'Limitation of Liability',
-    summary: 'Statutory liability caps, indirect damage disclaimers, and platform availability thresholds.',
+    category: 'Meat & Non-Vegetarian Product Conditions',
+    title: 'Meat Storage and Packaging',
+    summary: 'Store meat at proper temperatures and pack in leak-resistant, food-safe packaging.',
     content: [
-      'Platform "As-Is": While FEEDO strives for 99.9% uptime, the platform is provided on an "as-is" and "as-available" basis without warranties against transient cellular network dropouts.',
-      'Indirect Damages: In no event shall FEEDO be liable for indirect, incidental, punitive, or consequential damages, including loss of anticipated restaurant profits or business interruptions.',
-      'Total Aggregate Liability: FEEDO\'s total aggregate liability for any direct claim arising under this agreement shall be limited to the total platform commission earned by FEEDO from the Partner in the thirty (30) days preceding the incident.',
+      'Meat must be stored at appropriate temperatures and packed securely using clean, leak-resistant, food-safe packaging.',
     ],
   },
   {
     number: 19,
-    title: 'Indemnification',
-    summary: 'Merchant obligations protecting FEEDO against food safety claims, licensing flaws, and tax liabilities.',
+    category: 'Meat & Non-Vegetarian Product Conditions',
+    title: 'Legal Compliance for Meat',
+    summary: 'Legally sourced meat with FSSAI licences; no spoiled, contaminated, or expired meat.',
     content: [
-      'The Partner agrees to defend, indemnify, and hold harmless FEEDO, its directors, employees, and logistics affiliates from any third-party claims, customer health liabilities, legal penalties, or consumer forum complaints resulting from:',
-      '(a) Contaminated, spoiled, defective, or mislabeled food prepared at the Partner kitchen;',
-      '(b) Lapses in FSSAI, GST, or municipal statutory licenses; and',
-      '(c) Any breach of representation, warranty, or covenant contained in this Agreement.',
+      'Meat partners must sell only legally sourced products and maintain applicable FSSAI licences and other required permissions. Spoiled, contaminated, expired, or unsafe meat products must never be supplied.',
     ],
   },
   {
     number: 20,
-    title: 'Force Majeure',
-    summary: 'Excused delays for natural disasters, severe weather, civil unrest, and network outages.',
+    category: 'Grocery Product Conditions',
+    title: 'Grocery Quality',
+    summary: 'Supply genuine, properly packaged, and non-expired grocery products.',
     content: [
-      'Neither party shall be held liable for delayed fulfillment or platform unavailability resulting from events beyond reasonable control, including earthquakes, floods, severe monsoon deluges, public health lockdowns, labor strikes, civil riots, or telecom grid failures.',
-      'Both parties agree to exercise commercially reasonable diligence to resume normal operations promptly once Force Majeure circumstances abate.',
+      'Grocery partners must supply genuine, properly packaged, and non-expired products. Counterfeit, damaged, defective, or expired products must not be supplied.',
     ],
   },
   {
     number: 21,
-    title: 'Changes to Terms and Conditions',
-    summary: 'Transparent notice procedures, digital publication, and continued usage assent.',
+    category: 'Grocery Product Conditions',
+    title: 'Product Information',
+    summary: 'Packaged goods must carry name, MRP, manufacturing/packing & expiry dates.',
     content: [
-      'FEEDO reserves the right to revise commercial terms, platform commission structures, or operational policies with reasonable advance notice.',
-      'Notice of Revision: Partners shall be notified of material modifications via partner portal announcements or registered email at least seven (7) days prior to the effective date.',
-      'Assent by Continued Usage: Continued operation of the restaurant storefront following published revisions constitutes formal acceptance of the updated terms.',
+      'Packaged products must carry legally required information, including product name, MRP, manufacturing or packing date, expiry or best-before date, and other applicable declarations.',
     ],
   },
   {
     number: 22,
-    title: 'Governing Law and Dispute Resolution',
-    summary: 'Jurisdiction of Bengaluru courts, mandatory good-faith mediation, and arbitration clauses.',
+    category: 'Grocery Product Conditions',
+    title: 'Product Accuracy',
+    summary: 'Match listed brand, description, quantity, specs, and live inventory.',
     content: [
-      'Governing Law: This Agreement shall be governed by, construed, and interpreted strictly in accordance with the substantive laws of India.',
-      'Amicable Settlement: In the event of any commercial dispute or claim, the parties agree to engage in good-faith executive mediation for thirty (30) days before initiating formal legal proceedings.',
-      'Arbitration and Jurisdiction: Unresolved disputes shall be submitted to binding arbitration in Bengaluru, Karnataka, under the Arbitration and Conciliation Act, 1996. The Courts of Bengaluru have exclusive jurisdiction.',
+      'Grocery products must match the listed brand, description, quantity, and specifications displayed on Feedo. Inventory and availability must be updated regularly.',
     ],
   },
   {
     number: 23,
-    title: 'Contact and Customer Support',
-    summary: 'Merchant help desk channels, escalation matrices, and emergency contact details.',
+    category: 'Fruits & Vegetables Conditions',
+    title: 'Freshness and Quality',
+    summary: 'Supply fresh, clean produce; no rotten, spoiled, or damaged items.',
     content: [
-      'Restaurant Partners can reach FEEDO Merchant Support through multiple dedicated channels:',
-      'Email Support: partner@feedodelivery.com (Response SLA: under 4 business hours)',
-      'Partner Help Desk: In-app 24x7 merchant ticketing portal',
-      'Escalation Officer: Legal and Merchant Relations Desk, FEEDO Technologies Private Limited, Outer Ring Road, Bellandur, Bengaluru 560103.',
+      'Fruits and vegetables must be fresh, clean, and suitable for consumption. Rotten, spoiled, damaged, or poor-quality produce must not be supplied.',
     ],
   },
   {
     number: 24,
-    title: 'Final Acknowledgement',
-    summary: 'Affirmation of complete legal understanding and voluntary commercial entry.',
+    category: 'Fruits & Vegetables Conditions',
+    title: 'Accurate Weight and Quantity',
+    summary: 'Weigh produce accurately using legally compliant weighing equipment.',
     content: [
-      'By clicking "Continue" and checking the mandatory agreement box below, You certify that You have thoroughly read, understood, and voluntarily accepted all twenty-four (24) sections of this Agreement.',
-      'You confirm that You understand all commercial terms, FSSAI hygiene duties, 4-digit order pickup code protocols, 10:00 AM daily bank settlement mechanics, and customer privacy mandates, and agree to be bound by them without reservation.',
+      "Fruits and vegetables must be weighed accurately using suitable and legally compliant weighing equipment. The quantity supplied must match the customer's order.",
+    ],
+  },
+  {
+    number: 25,
+    category: 'Fruits & Vegetables Conditions',
+    title: 'Fruits and Vegetables Packaging',
+    summary: 'Pack produce securely to prevent damage, contamination, and spoilage.',
+    content: [
+      'Products must be packed properly to prevent damage, contamination, and spoilage during delivery.',
+    ],
+  },
+  {
+    number: 26,
+    category: 'Common Product & Packaging Conditions',
+    title: 'Product Weight, Quantity and Substitution',
+    summary: 'Correct ordered weight/quantity; obtain customer approval before substitution.',
+    content: [
+      'Meat, grocery, fruit, and vegetable partners must supply the correct ordered weight and quantity. Unavailable items, substitutions, or price changes must be communicated through Feedo and must not be made without customer approval.',
+    ],
+  },
+  {
+    number: 27,
+    category: 'Common Product & Packaging Conditions',
+    title: 'Packaging and Plastic Restrictions',
+    summary: 'Clean food-safe packaging; banned single-use plastic bags/covers prohibited.',
+    content: [
+      'All partners must use clean, hygienic, food-safe packaging and comply with applicable Indian government regulations. Government-banned single-use plastic carry bags, covers, and packaging materials must not be used.',
+    ],
+  },
+  {
+    number: 28,
+    category: 'Common Product & Packaging Conditions',
+    title: 'Eco-Friendly Packaging',
+    summary: 'Encouraged to use paper bags, cardboard boxes, and food-safe eco alternatives.',
+    content: [
+      'Partners are encouraged to use permitted alternatives such as paper bags, cardboard boxes, and other environmentally friendly, food-safe packaging materials. Paper packaging must also meet applicable food safety requirements.',
+    ],
+  },
+  {
+    number: 29,
+    category: 'General Platform Rules & Acceptance',
+    title: 'Partner Responsibilities, Complaints, Suspension and Acceptance',
+    summary: 'Conduct, customer data use, complaint investigations, suspension, and acceptance.',
+    content: [
+      '• Partners must treat customers and Feedo delivery partners professionally and must not engage in harassment, discrimination, threats, or misconduct.',
+      '• Customer names, phone numbers, addresses, and other personal information must only be used for legitimate order-related purposes and must not be shared with unauthorised parties.',
+      '• Partners are responsible for the quality, safety, authenticity, weight, and condition of the products they supply.',
+      '• Feedo may investigate complaints involving spoiled meat, expired groceries, damaged products, incorrect weights, missing items, or poor-quality food.',
+      '• Verified partner-related issues may result in refunds, settlement adjustments, warnings, or account suspension, subject to applicable law.',
+      '• Feedo reserves the right to issue warnings, restrict, suspend, or deactivate partner accounts for fraud, repeated cancellations, poor quality, hygiene violations, prohibited packaging, misconduct, or violations of these Terms & Conditions.',
+      '• Feedo reserves the right to update these Terms & Conditions. Material changes to commercial terms will be communicated before implementation.',
+      '• By registering, selecting "I Agree", or continuing to use Feedo, Partners confirm that they have read, understood, and accepted all these Terms & Conditions, including the 27% total deduction and next-working-day payment settlement policy.',
     ],
   },
 ];
@@ -372,7 +409,7 @@ export const TermsConditionsScreen: React.FC = () => {
                   <FileText className="w-5 h-5" />
                 </div>
                 <span className="text-[11px] font-bold font-mono px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                  24 Mandatory Sections
+                  29 Clauses
                 </span>
               </div>
 
@@ -381,30 +418,30 @@ export const TermsConditionsScreen: React.FC = () => {
                   Terms &amp; Conditions
                 </h2>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Comprehensive commercial merchant agreement covering:
+                  Restaurant &amp; Store Partner agreement covering:
                 </p>
               </div>
 
               <ul className="text-xs text-slate-600 space-y-1.5 font-sans">
                 <li className="flex items-start gap-2">
                   <span className="text-feedo-600 font-bold">•</span>
-                  <span><strong>Platform Service Commission:</strong> 20% to 25% on net food bill</span>
+                  <span><strong>Platform Commission:</strong> 25% Feedo commission on eligible orders</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-feedo-600 font-bold">•</span>
-                  <span><strong>Razorpay Gateway Charge:</strong> Separate 2% payment processing fee</span>
+                  <span><strong>Total Deductions:</strong> 27% (25% + 2% Razorpay); Partner gets 73%</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-feedo-600 font-bold">•</span>
-                  <span><strong>Daily Settlements:</strong> Settle by 10:00 AM IST on next business day</span>
+                  <span><strong>Next-Day Settlement:</strong> Processed next banking working day morning</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-feedo-600 font-bold">•</span>
-                  <span><strong>Sundays &amp; Holidays:</strong> Zero payouts; safely carried forward</span>
+                  <span><strong>Sundays &amp; Holidays:</strong> Carried forward to next banking working day</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-feedo-600 font-bold">•</span>
-                  <span><strong>Food Safety &amp; Pickup:</strong> FSSAI rules &amp; 4-digit code handovers</span>
+                  <span><strong>Quality &amp; Packaging:</strong> FSSAI, meat/grocery/produce &amp; plastic rules</span>
                 </li>
               </ul>
             </div>
@@ -420,7 +457,7 @@ export const TermsConditionsScreen: React.FC = () => {
               className="w-full py-2.5 px-4 rounded-xl border border-feedo-200 bg-orange-50/80 hover:bg-orange-100/80 text-feedo-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5 text-feedo-600" />
-              <span>Read Full Terms &amp; Conditions (24 Sections)</span>
+              <span>Read Full Terms &amp; Conditions (29 Clauses)</span>
               <ArrowRight className="w-3.5 h-3.5 text-feedo-600" />
             </button>
           </div>
@@ -510,7 +547,7 @@ export const TermsConditionsScreen: React.FC = () => {
                 I have read and agree to the Terms &amp; Conditions and Privacy Policy.
               </span>
               <p className="text-[11px] sm:text-xs text-slate-500 mt-1 font-sans">
-                By selecting this box and continuing, you legally assent to both FEEDO's 24-section Merchant Agreement and 22-section Partner Privacy Policy under Indian IT and DPDP Acts.
+                By selecting this box and continuing, you legally assent to both FEEDO's 29-clause Restaurant &amp; Store Partner Terms &amp; Conditions and 22-section Partner Privacy Policy under Indian IT and DPDP Acts.
               </p>
             </div>
           </label>
@@ -572,7 +609,7 @@ export const TermsConditionsScreen: React.FC = () => {
                 <div>
                   <h3 className="text-base font-bold font-heading text-slate-900">
                     {activeModal === 'TERMS'
-                      ? 'Terms & Conditions (24 Sections)'
+                      ? 'Restaurant & Store Partner Terms & Conditions (29 Clauses)'
                       : 'Partner Privacy Policy (22 Sections)'}
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -625,6 +662,22 @@ export const TermsConditionsScreen: React.FC = () => {
 
             {/* Modal Scrollable Document Body */}
             <div className="p-5 overflow-y-auto space-y-3 flex-1 font-sans">
+              {activeModal === 'TERMS' && (
+                <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">
+                      {PARTNER_TERMS_HEADER.title}
+                    </h4>
+                    <span className="text-[11px] font-bold text-amber-800">
+                      {PARTNER_TERMS_HEADER.lastUpdated}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    {PARTNER_TERMS_HEADER.intro}
+                  </p>
+                </div>
+              )}
+
               {(activeModal === 'TERMS' ? TERMS_SECTIONS : PRIVACY_SECTIONS)
                 .filter(
                   (sec) =>
@@ -655,6 +708,11 @@ export const TermsConditionsScreen: React.FC = () => {
                             {sec.number}
                           </span>
                           <div className="min-w-0">
+                            {'category' in sec && sec.category && (
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-feedo-600 mb-0.5">
+                                {sec.category}
+                              </div>
+                            )}
                             <h4 className="text-xs sm:text-sm font-bold text-slate-900">
                               {sec.title}
                             </h4>
@@ -684,6 +742,20 @@ export const TermsConditionsScreen: React.FC = () => {
                     </div>
                   );
                 })}
+
+              {activeModal === 'TERMS' && (
+                <div className="p-4 rounded-2xl bg-slate-900 text-white text-center space-y-1 mt-2">
+                  <div className="text-sm font-black tracking-wider text-[#FACC15]">
+                    {PARTNER_TERMS_HEADER.closingBrand}
+                  </div>
+                  <div className="text-xs italic text-slate-200">
+                    {PARTNER_TERMS_HEADER.closingTagline}
+                  </div>
+                  <div className="text-xs font-bold text-white pt-0.5">
+                    {PARTNER_TERMS_HEADER.closingThanks}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Modal Footer */}

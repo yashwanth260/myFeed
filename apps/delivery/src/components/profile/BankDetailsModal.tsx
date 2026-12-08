@@ -73,7 +73,7 @@ export const BankDetailsModal: React.FC<BankDetailsModalProps> = ({ partner, onC
               <span>Automatic Wednesday Payouts</span>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-600">
-              Your weekly eligible earnings are automatically deposited directly to this account every Wednesday. No withdrawal request or manual cashout is required.
+              Your weekly eligible Feedo Pay is automatically deposited directly to this account every Wednesday. No withdrawal request or manual cashout is required.
             </p>
           </div>
 

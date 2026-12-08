@@ -8,11 +8,13 @@ import { deliveryApiBridge } from '../services/apiBridge';
 import { getCurrentDeviceGpsLocation } from '../utils/geolocation';
 import { recordLoginHistoryEvent } from '../services/loginHistoryService';
 import { useAuth } from './AuthContext';
+import { getConfirmedTodayBookedSlots, hasActiveBookedSlot } from '../utils/slotSchedule';
 
 interface DeliveryContextType {
   isOnline: boolean;
   toggleOnline: () => void;
   bookedSlots: string[];
+  rememberBookedSlots: (slotIds: string[]) => void;
   setOnlineWithSlots: (slotIds: string[]) => void;
   goOffline: () => void;
   rejectedOrdersToday: number;
@@ -68,27 +70,42 @@ const mapDeliveryCategory = (raw?: string): CategoryType => {
 export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { partner } = useAuth();
   const driverId = partner?.id || 'usr-delivery-01';
-  const [isOnline, setIsOnline] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('feedo_delivery_online_status') === 'true' && partner?.accountStatus === 'APPROVED';
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    if (isOnline && partner?.accountStatus === 'APPROVED') {
-      deliveryApiBridge.setDutyStatus(true, driverId).catch(() => {});
-    }
-  }, [driverId]);
   const [bookedSlots, setBookedSlots] = useState<string[]>(() => {
     try {
+      const confirmedToday = getConfirmedTodayBookedSlots();
+      if (confirmedToday.length > 0) return confirmedToday;
       const saved = sessionStorage.getItem('feedo_delivery_booked_slots');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
+  const [isOnline, setIsOnline] = useState<boolean>(() => {
+    try {
+      const confirmedToday = getConfirmedTodayBookedSlots();
+      const savedSession = sessionStorage.getItem('feedo_delivery_booked_slots');
+      const slots = confirmedToday.length > 0 ? confirmedToday : (savedSession ? JSON.parse(savedSession) : []);
+      return (
+        localStorage.getItem('feedo_delivery_online_status') === 'true' &&
+        partner?.accountStatus === 'APPROVED' &&
+        hasActiveBookedSlot(slots)
+      );
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (isOnline && partner?.accountStatus === 'APPROVED' && hasActiveBookedSlot(bookedSlots)) {
+      deliveryApiBridge.setDutyStatus(true, driverId).catch(() => {});
+    } else if (isOnline && !hasActiveBookedSlot(bookedSlots)) {
+      setIsOnline(false);
+      try {
+        localStorage.setItem('feedo_delivery_online_status', 'false');
+      } catch {}
+      deliveryApiBridge.setDutyStatus(false, driverId).catch(() => {});
+    }
+  }, [driverId]);
   const [rejectedOrdersToday, setRejectedOrdersToday] = useState<number>(() => {
     try {
       const todayKey = new Date().toISOString().slice(0, 10);
@@ -447,10 +464,19 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     };
   }, [isOnline, activeOrders.length, activeOrder, offeredOrder, handledOfferIds, driverId]);
 
-  const setOnlineWithSlots = (slotIds: string[]) => {
+  const rememberBookedSlots = (slotIds: string[]) => {
     setBookedSlots(slotIds);
     try {
       sessionStorage.setItem('feedo_delivery_booked_slots', JSON.stringify(slotIds));
+    } catch {}
+  };
+
+  const setOnlineWithSlots = (slotIds: string[]) => {
+    rememberBookedSlots(slotIds);
+    if (!hasActiveBookedSlot(slotIds)) {
+      return;
+    }
+    try {
       localStorage.setItem('feedo_delivery_online_status', 'true');
     } catch {}
     setIsOnline(true);
@@ -458,7 +484,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     recordLoginHistoryEvent({
       eventType: 'GO_ONLINE',
       location: partner?.currentZone || 'Bengaluru • Active Zone',
-      details: `Booked ${slotIds.length} slot${slotIds.length === 1 ? '' : 's'} • Went Online`,
+      details: `Booked ${slotIds.length} Feedo Prime Hours • Went Online`,
     });
   };
 
@@ -476,10 +502,27 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     });
   };
 
+  // Automatically enforce slot timing window while Online
+  useEffect(() => {
+    if (!isOnline) return;
+    const timer = setInterval(() => {
+      const confirmedToday = getConfirmedTodayBookedSlots();
+      const slotsToCheck = confirmedToday.length > 0 ? confirmedToday : bookedSlots;
+      if (!hasActiveBookedSlot(slotsToCheck)) {
+        goOffline();
+      }
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [isOnline, bookedSlots]);
+
   const toggleOnline = () => {
     const nextState = !isOnline;
     if (nextState) {
-      setOnlineWithSlots(bookedSlots);
+      const confirmedToday = getConfirmedTodayBookedSlots();
+      const effectiveSlots = confirmedToday.length > 0 ? confirmedToday : bookedSlots;
+      if (hasActiveBookedSlot(effectiveSlots)) {
+        setOnlineWithSlots(effectiveSlots);
+      }
     } else {
       goOffline();
     }
@@ -539,6 +582,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     const accepted: Order = {
       ...offeredOrder,
       status: 'ACCEPTED',
+      createdAtIso: offeredOrder.createdAtIso || new Date().toISOString(),
       acceptedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
@@ -576,7 +620,16 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     setActiveOrders((prev) =>
       prev.map((ord) => {
         if (ord.id === targetId) {
-          return { ...ord, status: newState };
+          return {
+            ...ord,
+            status: newState,
+            ...(newState === 'PICKED_UP'
+              ? {
+                  pickedUpAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  pickedUpAtIso: new Date().toISOString(),
+                }
+              : {}),
+          };
         }
         return ord;
       })
@@ -654,7 +707,9 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
         tip,
       },
       status: 'COMPLETED',
+      createdAtIso: target.createdAtIso || new Date().toISOString(),
       deliveredAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      deliveredAtIso: new Date().toISOString(),
     };
 
     setOrdersHistory((prev) => [completedOrder, ...prev]);
@@ -847,6 +902,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
         isOnline,
         toggleOnline,
         bookedSlots,
+        rememberBookedSlots,
         setOnlineWithSlots,
         goOffline,
         rejectedOrdersToday,

@@ -10,7 +10,7 @@ import {
   AlertCircle,
   MessageCircle,
   PhoneCall,
-  ExternalLink,
+  Mail,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -27,16 +27,45 @@ export const CustomerCareModal: React.FC<CustomerCareModalProps> = ({
   const [callbackRequested, setCallbackRequested] = useState<boolean>(false);
   const [selectedIssue, setSelectedIssue] = useState<string>('order_issue');
 
+  const phoneDigits = (partner?.phone || '').replace(/\D/g, '').slice(-5);
+  const dynamicRiderId =
+    partner?.id ||
+    partner?.applicationId ||
+    (phoneDigits ? `FD-P-${phoneDigits}` : 'Not Assigned');
+
   const emergencyContacts = [
     {
       id: 'helpline',
-      title: 'Feedo Partner 24x7 Helpline',
-      subtitle: 'Toll-free emergency rider care line',
-      number: '1800-419-FEEDO (3336)',
+      title: 'Helpline Number',
+      subtitle: '24x7 rider & delivery helpline',
+      number: '8123999769',
       icon: PhoneCall,
       color: 'text-[#00E676]',
       bg: 'bg-emerald-500/15 border-emerald-500/30',
-      action: 'tel:18004193336',
+      action: 'tel:8123999769',
+      cta: 'Call',
+    },
+    {
+      id: 'customer_support',
+      title: 'Customer Support Number',
+      subtitle: 'Direct customer & order assistance line',
+      number: '8123999769',
+      icon: Phone,
+      color: 'text-amber-600',
+      bg: 'bg-amber-500/15 border-amber-500/30',
+      action: 'tel:8123999769',
+      cta: 'Call',
+    },
+    {
+      id: 'support_email',
+      title: 'Customer Support Email',
+      subtitle: 'Official support & partner helpdesk',
+      number: 'feedodelivery@gmail.com',
+      icon: Mail,
+      color: 'text-sky-600',
+      bg: 'bg-sky-500/15 border-sky-500/30',
+      action: 'mailto:feedodelivery@gmail.com',
+      cta: 'Email',
     },
     {
       id: 'roadside',
@@ -47,6 +76,7 @@ export const CustomerCareModal: React.FC<CustomerCareModalProps> = ({
       color: 'text-blue-400',
       bg: 'bg-blue-500/15 border-blue-500/30',
       action: 'tel:+918047192200',
+      cta: 'Call',
     },
     {
       id: 'medical',
@@ -57,6 +87,7 @@ export const CustomerCareModal: React.FC<CustomerCareModalProps> = ({
       color: 'text-rose-400',
       bg: 'bg-rose-500/15 border-rose-500/30',
       action: 'tel:+918047193300',
+      cta: 'Call',
     },
   ];
 
@@ -93,11 +124,11 @@ export const CustomerCareModal: React.FC<CustomerCareModalProps> = ({
           <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs">
             <div>
               <span className="text-slate-500">Rider ID: </span>
-              <strong className="text-slate-900 font-mono">{partner?.applicationId || 'FP-88421'}</strong>
+              <strong className="text-slate-900 font-mono">{dynamicRiderId}</strong>
             </div>
             <div className="flex items-center gap-1.5 text-emerald-700 font-bold">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Priority Care Active</span>
+              <span>Priority Care – Active</span>
             </div>
           </div>
 
@@ -129,8 +160,8 @@ export const CustomerCareModal: React.FC<CustomerCareModalProps> = ({
                   </div>
 
                   <div className="px-3.5 py-1.5 rounded-xl bg-slate-900 group-hover:bg-[#FACC15] text-white group-hover:text-slate-950 font-black text-xs transition-colors flex items-center gap-1 flex-shrink-0 shadow-xs">
-                    <Phone size={13} />
-                    <span>Call</span>
+                    {contact.cta === 'Email' ? <Mail size={13} /> : <Phone size={13} />}
+                    <span>{contact.cta}</span>
                   </div>
                 </a>
               );

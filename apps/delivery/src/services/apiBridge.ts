@@ -284,5 +284,17 @@ export const deliveryApiBridge = {
       return null;
     }
   },
+
+  async fetchWeeklyEarnings(partnerId: string, weekStart?: string): Promise<any | null> {
+    try {
+      const url = `${API_BASE_URL}/delivery/weekly-earnings?partnerId=${encodeURIComponent(partnerId)}${weekStart ? `&weekStart=${encodeURIComponent(weekStart)}` : ''}`;
+      const res = await fetch(url, { headers: { ...getAuthHeaders() } });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json?.data ?? json;
+    } catch {
+      return null;
+    }
+  },
 };
 
