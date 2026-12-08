@@ -29,22 +29,44 @@ export async function consumeSupabaseGoogleCallback(): Promise<GoogleOAuthUser |
   const anonKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
 
   try {
-    const res = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...(anonKey ? { apikey: anonKey } : {}),
-      },
-    });
-    if (!res.ok) return null;
-    const user = await res.json();
-    window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
-    return {
-      id: user.id,
-      email: user.email || '',
-      name: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Feedo User',
-      avatarUrl: user.user_metadata?.avatar_url,
-      accessToken,
-    };
+    if (anonKey) {
+      const res = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          apikey: anonKey,
+        },
+      });
+      if (res.ok) {
+        const user = await res.json();
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        return {
+          id: user.id,
+          email: user.email || '',
+          name: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Feedo User',
+          avatarUrl: user.user_metadata?.avatar_url,
+          accessToken,
+        };
+      }
+    }
+
+    // Fallback: decode Supabase JWT access_token directly when anonKey is not configured
+    const parts = accessToken.split('.');
+    if (parts.length === 3) {
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const payload = JSON.parse(atob(base64));
+      if (payload?.sub || payload?.email) {
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        const meta = payload.user_metadata || {};
+        return {
+          id: payload.sub || '',
+          email: payload.email || '',
+          name: meta.full_name || meta.name || payload.email?.split('@')[0] || 'Feedo User',
+          avatarUrl: meta.avatar_url,
+          accessToken,
+        };
+      }
+    }
+    return null;
   } catch {
     return null;
   }

@@ -53,15 +53,92 @@ import {
 } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
-  const [showIntroSplash, setShowIntroSplash] = React.useState(true);
+  const [showIntroSplash, setShowIntroSplash] = React.useState(() => {
+    try {
+      return !window.location.hash.includes('access_token=');
+    } catch {
+      return true;
+    }
+  });
   const {
     currentScreen,
     setScreen,
+    updateRestaurant,
     goBack,
     isAudioUnlocked,
     unlockAudio,
     showToast,
   } = useApp();
+
+  React.useEffect(() => {
+    const hash = typeof window !== 'undefined' && window.location.hash ? window.location.hash.replace(/^#/, '') : '';
+    if (!hash.includes('access_token=')) return;
+    const params = new URLSearchParams(hash);
+    const accessToken = params.get('access_token');
+    if (!accessToken) return;
+    const parts = accessToken.split('.');
+    if (parts.length !== 3) return;
+    try {
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const payloadJwt = JSON.parse(atob(base64));
+      if (!payloadJwt?.email) return;
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+      const meta = payloadJwt.user_metadata || {};
+      const gEmail = payloadJwt.email as string;
+      const gName = (meta.full_name || meta.name || gEmail.split('@')[0] || '') as string;
+
+      localStorage.setItem('feedo_permissions_setup_done', 'true');
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+      const apiBase =
+        (import.meta as any)?.env?.VITE_API_BASE_URL ||
+        (isHttps ? `${window.location.origin}/api/v1` : `http://${host}:4000/api/v1`);
+
+      fetch(`${apiBase}/auth/google-session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: gEmail,
+          fullName: gName,
+          role: 'RESTAURANT_OWNER',
+        }),
+      })
+        .then((r) => r.json())
+        .then((json) => {
+          const data = json?.data ?? json;
+          if (data?.accessToken) {
+            localStorage.setItem('feedo_restaurant_token', data.accessToken);
+            if (data.refreshToken) localStorage.setItem('feedo_restaurant_refresh_token', data.refreshToken);
+            window.dispatchEvent(new Event('feedo-restaurant-auth-changed'));
+          }
+          if (data?.restaurant) {
+            updateRestaurant({
+              id: data.restaurant.id,
+              restaurantName: data.restaurant.name,
+              ownerName: data.restaurant.ownerName || gName,
+              ownerEmail: gEmail,
+              ownerPhone: data.restaurant.ownerPhone || '',
+              regStatus: data.restaurant.isApproved ? 'APPROVED' : 'UNDER_REVIEW',
+            });
+            setScreen(data.restaurant.isApproved ? 'dashboard' : 'verification_status');
+            return;
+          }
+          updateRestaurant({
+            ownerName: gName,
+            ownerEmail: gEmail,
+          });
+          localStorage.setItem('feedo_rest_auth_view', 'register');
+          sessionStorage.setItem('feedo_new_registration', 'true');
+          setScreen('register');
+        })
+        .catch(() => {
+          updateRestaurant({ ownerName: gName, ownerEmail: gEmail });
+          localStorage.setItem('feedo_rest_auth_view', 'register');
+          sessionStorage.setItem('feedo_new_registration', 'true');
+          setScreen('register');
+        });
+    } catch {}
+  }, [setScreen, updateRestaurant]);
 
   const isPreAuth = [
     'splash',

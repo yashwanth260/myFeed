@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Bike, Wallet, User, ShieldAlert, HelpCircle, LogOut, SlidersHorizontal } from 'lucide-react';
+import { Home, Bike, Wallet, User, ShieldAlert, HelpCircle, LogOut } from 'lucide-react';
 import { NavTab } from './BottomNav';
 import { useAuth } from '../../context/AuthContext';
 import { useDelivery } from '../../context/DeliveryContext';
@@ -17,7 +17,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenHelp,
   onOpenSos,
 }) => {
-  const { logout, setIsAdminPortalOpen } = useAuth();
+  const { logout } = useAuth();
   const { isOnline, toggleOnline, activeOrder, activeOrders } = useDelivery();
 
   const activeCount = activeOrders && activeOrders.length > 0 ? activeOrders.length : (activeOrder ? 1 : 0);
@@ -90,19 +90,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Secondary Bottom Actions */}
       <div className="space-y-1.5 pt-4 border-t border-slate-100">
-        <button
-          onClick={() => setIsAdminPortalOpen(true)}
-          type="button"
-          className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100/70 border border-amber-300/80 transition-all cursor-pointer shadow-xs group"
-        >
-          <div className="flex items-center gap-2.5">
-            <SlidersHorizontal size={15} className="text-amber-600 group-hover:rotate-45 transition-transform" />
-            <span>Admin Dashboard</span>
-          </div>
-          <span className="text-[9px] font-black bg-[#FACC15] text-slate-950 px-1.5 py-0.5 rounded-full border border-amber-300">
-            ALL DATA
-          </span>
-        </button>
 
         <button
           onClick={onOpenHelp}

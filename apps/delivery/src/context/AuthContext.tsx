@@ -75,9 +75,43 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   });
 
   const [partner, setPartner] = useState<PartnerProfile>(() => {
-    const list = adminStorage.getPartners();
-    const approved = list.find((p) => p.accountStatus === 'APPROVED');
-    return approved || mockPartnerProfile;
+    const hasAuth = localStorage.getItem('feedo_partner_auth') === 'true';
+    if (hasAuth) {
+      const list = adminStorage.getPartners();
+      const approved = list.find((p) => p.accountStatus === 'APPROVED');
+      if (approved) return approved;
+    }
+    return {
+      id: '',
+      applicationId: '',
+      accountStatus: 'REGISTERED',
+      name: '',
+      phone: '',
+      email: '',
+      photoUrl: '',
+      rating: 5.0,
+      totalRatings: 0,
+      partnerSince: '',
+      city: '',
+      currentZone: '',
+      vehicle: {
+        type: 'Scooter',
+        model: '',
+        number: '',
+        fuelType: 'Petrol',
+        insuranceValidUntil: '',
+        rcNumber: '',
+        pucValidUntil: '',
+      },
+      bankDetails: {
+        accountHolder: '',
+        bankName: '',
+        accountNumberMasked: '',
+        ifscCode: '',
+        upiId: '',
+        isVerified: false,
+      },
+    };
   });
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
@@ -569,30 +603,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       id: `FD-P-${Math.floor(10000 + Math.random() * 90000)}`,
       applicationId: newAppId,
       accountStatus: 'UNDER_REVIEW',
-      name: data.name || 'New Partner',
-      phone: data.phone || '+91 98765 43210',
-      email: data.email || 'partner@feedo.in',
-      photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+      name: data.name || '',
+      phone: data.phone || '',
+      email: data.email || '',
+      photoUrl: data.photoUrl || '',
       rating: 5.0,
       totalRatings: 0,
       partnerSince: 'Just now',
-      city: data.city || 'Bengaluru',
-      currentZone: `${data.city || 'Indiranagar'} Zone`,
+      city: data.city || '',
+      currentZone: data.city ? `${data.city} Zone` : '',
       vehicle: data.vehicle || {
         type: 'Scooter',
-        model: 'TVS Jupiter',
-        number: 'KA 01 XX 9988',
+        model: '',
+        number: '',
         fuelType: 'Petrol',
-        insuranceValidUntil: '2027-12-31',
-        rcNumber: 'KA0120240099881',
-        pucValidUntil: '2026-12-31',
+        insuranceValidUntil: '',
+        rcNumber: '',
+        pucValidUntil: '',
       },
       bankDetails: data.bankDetails || {
-        accountHolder: data.name || 'New Partner',
-        bankName: 'HDFC Bank',
-        accountNumberMasked: '•••• •••• 9988',
-        ifscCode: 'HDFC0001245',
-        upiId: 'partner@okhdfc',
+        accountHolder: data.name || '',
+        bankName: '',
+        accountNumberMasked: '',
+        ifscCode: '',
+        upiId: '',
         isVerified: false,
       },
     };

@@ -223,15 +223,21 @@
     <!-- TAB SELECTOR -->
     <div class="border-b border-yellow-700/20 bg-[#14120d] px-6 flex items-center justify-between overflow-x-auto">
       <div class="flex space-x-6 whitespace-nowrap">
+        <button onclick="switchTab('fleet-overview')" id="tabBtn-fleet-overview"
+          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Overview &amp; Fleet Metrics</button>
         <button onclick="switchTab('restaurants')" id="tabBtn-restaurants"
           class="py-3 text-sm font-heading font-semibold border-b-2 border-yellow-400 gold-text transition">Restaurants
           &amp; Docs</button>
         <button onclick="switchTab('drivers')" id="tabBtn-drivers"
-          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Delivery
-          Partners</button>
+          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Partners Directory (<span id="tabCount-drivers">0</span>)</button>
         <button onclick="switchTab('orders')" id="tabBtn-orders"
-          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Orders
-          &amp; Payments</button>
+          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Live Orders &amp; Trips</button>
+        <button onclick="switchTab('banners')" id="tabBtn-banners"
+          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Home Page Banner Management (<span id="tabCount-banners">5</span>)</button>
+        <button onclick="switchTab('store')" id="tabBtn-store"
+          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Feedo Partner Store</button>
+        <button onclick="switchTab('partner-logs')" id="tabBtn-partner-logs"
+          class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Partner Usage Logs</button>
         <button onclick="switchTab('users')" id="tabBtn-users"
           class="py-3 text-sm font-heading font-semibold border-b-2 border-transparent text-yellow-100/60 hover:text-yellow-200 transition">Users
           &amp; Activities</button>
@@ -335,14 +341,26 @@
 
       <!-- TAB 2: DELIVERY PARTNERS -->
       <section id="tab-drivers" class="space-y-4 hidden">
-        <div class="flex justify-between items-center">
+        <div class="flex flex-wrap justify-between items-center gap-3">
           <div>
             <h2 class="font-heading font-bold text-lg gold-text">Delivery Partner Onboarding &amp; Fleet Control</h2>
             <p class="text-xs text-yellow-100/50">Review rider registration forms, vehicle RC/DL, bank details, duty
               status, and approve or suspend</p>
           </div>
-          <button onclick="loadDrivers()"
-            class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition">Refresh</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="driverSearchInput" type="text" oninput="renderDrivers()" placeholder="Search name, phone, city..."
+              class="bg-[#121212] border border-yellow-700/40 rounded-lg px-3 py-1.5 text-xs text-white focus:border-yellow-400 focus:outline-none" />
+            <select id="driverStatusFilter" onchange="renderDrivers()"
+              class="bg-[#1E1B14] border border-yellow-700/40 rounded-lg px-3 py-1.5 text-xs text-yellow-100">
+              <option value="ALL">All Statuses</option>
+              <option value="APPROVED">APPROVED</option>
+              <option value="PENDING_REVIEW">PENDING REVIEW</option>
+              <option value="REJECTED">REJECTED</option>
+              <option value="SUSPENDED">SUSPENDED</option>
+            </select>
+            <button onclick="loadDrivers()"
+              class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition">Refresh</button>
+          </div>
         </div>
         <div id="driversList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- Dynamically Populated -->
@@ -666,6 +684,241 @@
           <div id="cfgIncRows" class="space-y-2"></div>
         </div>
       </section>
+
+      <!-- TAB: FLEET OVERVIEW & METRICS (FROM CENTRAL ADMIN DASHBOARD) -->
+      <section id="tab-fleet-overview" class="space-y-5 hidden">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="font-heading font-bold text-lg gold-text">Feedo Central Fleet Dashboard</h2>
+              <span class="text-[10px] bg-yellow-500/15 text-yellow-300 border border-yellow-500/30 px-2 py-0.5 rounded-full font-bold">FLEET STORE</span>
+            </div>
+            <p class="text-xs text-yellow-100/50">Full Access Controller &amp; Persistent Data Store for Delivery Partner Fleet</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="exportStoreJson()" class="text-xs bg-[#1E1B14] border border-yellow-600/40 text-yellow-300 px-3 py-1.5 rounded-lg hover:bg-yellow-500/10 transition cursor-pointer">Export Store</button>
+            <button onclick="loadFleetOverview()" class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition cursor-pointer">Refresh Fleet</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="card-surface rounded-2xl p-4">
+            <div class="text-xs text-yellow-100/60">Total Registered</div>
+            <div id="fleetTotalRegistered" class="text-2xl font-heading font-bold text-white mt-1">0</div>
+            <div id="fleetVerifiedActive" class="text-[11px] text-emerald-400 mt-1">0 Verified Active</div>
+          </div>
+          <div class="card-surface rounded-2xl p-4 border-amber-500/40">
+            <div class="text-xs text-amber-300">Under Review</div>
+            <div id="fleetUnderReview" class="text-2xl font-heading font-bold text-amber-300 mt-1">0</div>
+            <div class="text-[11px] text-amber-200/70 mt-1">Requires admin approval</div>
+          </div>
+          <div class="card-surface rounded-2xl p-4">
+            <div class="text-xs text-yellow-100/60">Live Riders Duty</div>
+            <div id="fleetOnlineDuty" class="text-2xl font-heading font-bold text-emerald-400 mt-1">0 Online</div>
+            <div id="fleetActiveRiderLabel" class="text-[11px] text-yellow-100/50 mt-1">Active rider: None</div>
+          </div>
+          <div class="card-surface rounded-2xl p-4">
+            <div class="text-xs text-yellow-100/60">Fleet Deliveries</div>
+            <div id="fleetDeliveriesCount" class="text-2xl font-heading font-bold gold-text mt-1">0</div>
+            <div id="fleetPayoutBalance" class="text-[11px] text-yellow-100/50 mt-1">Gross value: ₹0.00</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="card-surface rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-heading font-bold text-sm gold-text">Active Rider Sessions</h3>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">LIVE</span>
+            </div>
+            <div id="fleetActiveSessionsList" class="space-y-2 text-xs text-yellow-100/70">
+              <p class="text-yellow-100/50">Loading active riders...</p>
+            </div>
+          </div>
+
+          <div class="card-surface rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-heading font-bold text-sm gold-text">Persistent Fleet Data Store</h3>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">ACTIVE</span>
+            </div>
+            <p class="text-xs text-yellow-100/60">All delivery partner records, banners, store catalog, and event audit logs can be exported as a JSON backup.</p>
+            <button onclick="exportFleetJsonBackup()"
+              class="w-full gold-gradient text-black font-semibold text-xs py-2.5 px-4 rounded-xl shadow hover:opacity-95 transition cursor-pointer">
+              Download Fleet JSON Backup
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="card-surface rounded-2xl p-4">
+            <div class="text-xs text-yellow-100/60">Wednesday Settlement Cycle</div>
+            <div id="fleetWednesdaySettlement" class="text-xl font-heading font-bold text-white mt-1">₹0.00</div>
+            <div class="text-[11px] text-emerald-400 mt-1">Automated Bank Transfer</div>
+          </div>
+          <div class="card-surface rounded-2xl p-4">
+            <div class="text-xs text-yellow-100/60">Bank Accounts Verified</div>
+            <div id="fleetBankVerifiedCount" class="text-xl font-heading font-bold text-white mt-1">0 / 0</div>
+            <div class="text-[11px] text-yellow-100/50 mt-1">NPCI IMPS Ready</div>
+          </div>
+          <div class="card-surface rounded-2xl p-4">
+            <div class="text-xs text-yellow-100/60">Disbursement Schedule</div>
+            <div class="text-xl font-heading font-bold gold-text mt-1">Next Wednesday</div>
+            <div class="text-[11px] text-yellow-100/50 mt-1">06:00 AM Auto-Batch</div>
+          </div>
+        </div>
+
+        <div class="card-surface rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-heading font-bold text-sm gold-text">Real-Time Delivery Partner Uses &amp; Activity</h3>
+            <button onclick="switchTab('partner-logs')" class="text-xs text-yellow-400 hover:underline cursor-pointer">View All →</button>
+          </div>
+          <div id="fleetRecentLogsList" class="space-y-2 text-xs"></div>
+        </div>
+      </section>
+
+      <!-- TAB: HOME PAGE BANNER MANAGEMENT -->
+      <section id="tab-banners" class="space-y-4 hidden">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 class="font-heading font-bold text-lg gold-text">Home Page Banner Management</h2>
+            <p class="text-xs text-yellow-100/50">Manage the promotional banners displayed on the Delivery Partner home screen</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="resetDefaultBanners()" class="edit-only text-xs border border-yellow-600/40 text-yellow-300 px-3 py-1.5 rounded-lg hover:bg-yellow-500/10 transition cursor-pointer">Reset 5 Defaults</button>
+            <button onclick="openBannerModal()" class="edit-only text-xs gold-gradient text-black font-semibold px-3 py-1.5 rounded-lg shadow cursor-pointer">+ Add Banner</button>
+          </div>
+        </div>
+        <div id="bannersList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+        <!-- Banner Editor Panel -->
+        <form id="bannerEditorCard" onsubmit="saveBannerForm(event)" class="edit-only card-surface rounded-2xl p-5 space-y-3 hidden">
+          <div class="flex items-center justify-between">
+            <h3 id="bannerEditorTitle" class="font-heading font-bold text-sm gold-text">Edit Banner</h3>
+            <button type="button" onclick="closeBannerModal()" class="text-xs text-yellow-100/50 hover:text-white cursor-pointer">✕ Close</button>
+          </div>
+          <input type="hidden" id="bnrId" />
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Badge</label>
+              <input id="bnrBadge" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Title</label>
+              <input id="bnrTitle" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-yellow-200/70 mb-1">CTA Text</label>
+              <input id="bnrCta" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Description</label>
+              <input id="bnrDesc" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Destination</label>
+              <select id="bnrDest" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white">
+                <option value="care">care (Safety / Support)</option>
+                <option value="orders">orders (Service Hub / Orders)</option>
+                <option value="store">store (Feedo Partner Store)</option>
+                <option value="help">help (Help Center)</option>
+                <option value="profile">profile (Partner Profile)</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeBannerModal()" class="px-3 py-1.5 rounded-lg border border-yellow-700/30 text-xs text-yellow-100/60">Cancel</button>
+            <button type="submit" class="gold-gradient text-black font-semibold px-4 py-1.5 rounded-lg text-xs shadow cursor-pointer">Save Banner</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- TAB: FEEDO PARTNER STORE -->
+      <section id="tab-store" class="space-y-4 hidden">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 class="font-heading font-bold text-lg gold-text">Feedo Partner Store Management</h2>
+            <p class="text-xs text-yellow-100/50">Manage official delivery gear, pricing, stock availability, and partner pickup hubs</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="storeSearchInput" type="text" oninput="renderStoreProducts()" placeholder="Search gear..."
+              class="bg-[#121212] border border-yellow-700/40 rounded-lg px-3 py-1.5 text-xs text-white" />
+            <select id="storeCatFilter" onchange="renderStoreProducts()"
+              class="bg-[#1E1B14] border border-yellow-700/40 rounded-lg px-3 py-1.5 text-xs text-yellow-100">
+              <option value="ALL">All Categories</option>
+              <option value="Official Gear">Official Gear</option>
+              <option value="Apparel">Apparel</option>
+              <option value="Weather Protection">Weather Protection</option>
+              <option value="Accessories">Accessories</option>
+              <option value="Safety Gear">Safety Gear</option>
+              <option value="Vehicle Care">Vehicle Care</option>
+            </select>
+            <button onclick="exportStoreJson()" class="text-xs border border-yellow-600/40 text-yellow-300 px-3 py-1.5 rounded-lg hover:bg-yellow-500/10 transition cursor-pointer">Export Store</button>
+            <button onclick="openStoreModal()" class="edit-only text-xs gold-gradient text-black font-semibold px-3 py-1.5 rounded-lg shadow cursor-pointer">+ Add Product</button>
+          </div>
+        </div>
+
+        <!-- Product Editor -->
+        <form id="storeEditorCard" onsubmit="saveStoreProduct(event)" class="edit-only card-surface rounded-2xl p-5 space-y-3 hidden">
+          <div class="flex items-center justify-between">
+            <h3 id="storeEditorTitle" class="font-heading font-bold text-sm gold-text">Add Store Product</h3>
+            <button type="button" onclick="closeStoreModal()" class="text-xs text-yellow-100/50 hover:text-white cursor-pointer">✕ Close</button>
+          </div>
+          <input type="hidden" id="prdId" />
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+            <div class="sm:col-span-2">
+              <label class="block text-yellow-200/70 mb-1">Product Name</label>
+              <input id="prdName" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Category</label>
+              <select id="prdCategory" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white">
+                <option value="Official Gear">Official Gear</option>
+                <option value="Apparel">Apparel</option>
+                <option value="Weather Protection">Weather Protection</option>
+                <option value="Accessories">Accessories</option>
+                <option value="Safety Gear">Safety Gear</option>
+                <option value="Vehicle Care">Vehicle Care</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Price (₹)</label>
+              <input id="prdPrice" type="number" min="1" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Description</label>
+              <input id="prdDesc" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Pickup Hub</label>
+              <input id="prdHub" value="Indiranagar Partner Hub" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeStoreModal()" class="px-3 py-1.5 rounded-lg border border-yellow-700/30 text-xs text-yellow-100/60">Cancel</button>
+            <button type="submit" class="gold-gradient text-black font-semibold px-4 py-1.5 rounded-lg text-xs shadow cursor-pointer">Save Product</button>
+          </div>
+        </form>
+
+        <div id="storeProductsList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- TAB: PARTNER USAGE LOGS -->
+      <section id="tab-partner-logs" class="space-y-4 hidden">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 class="font-heading font-bold text-lg gold-text">Delivery Partner Usage &amp; Audit Logs</h2>
+            <p class="text-xs text-yellow-100/50">Real-time event audit trail for partner onboarding, duty status, and order actions</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="exportFleetJsonBackup()" class="text-xs border border-yellow-600/40 text-yellow-300 px-3 py-1.5 rounded-lg hover:bg-yellow-500/10 transition cursor-pointer">Download JSON Backup</button>
+            <button onclick="loadPartnerLogs()" class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition cursor-pointer">Refresh Logs</button>
+          </div>
+        </div>
+        <div id="partnerLogsList" class="card-surface rounded-2xl p-4 space-y-2 text-xs max-h-[540px] overflow-y-auto"></div>
+      </section>
     </main>
   </div>
 
@@ -940,7 +1193,7 @@
     }
 
     function switchTab(tabId) {
-      ['restaurants', 'drivers', 'orders', 'users', 'coupons', 'coins', 'slots', 'settings', 'team'].forEach((t) => {
+      ['fleet-overview', 'restaurants', 'drivers', 'banners', 'store', 'partner-logs', 'orders', 'users', 'coupons', 'coins', 'slots', 'settings', 'team'].forEach((t) => {
         const tabEl = document.getElementById(`tab-${t}`);
         if (tabEl) tabEl.classList.add('hidden');
         const btn = document.getElementById(`tabBtn-${t}`);
@@ -957,8 +1210,12 @@
       }
 
       loadOverview();
+      if (tabId === 'fleet-overview') loadFleetOverview();
       if (tabId === 'restaurants') { loadRestaurants(); loadBankVerifications(); }
       if (tabId === 'drivers') loadDrivers();
+      if (tabId === 'banners') loadBanners();
+      if (tabId === 'store') loadStoreProducts();
+      if (tabId === 'partner-logs') loadPartnerLogs();
       if (tabId === 'orders') loadOrders();
       if (tabId === 'users') loadUsersAndActivities();
       if (tabId === 'coupons') loadCoupons();
@@ -970,9 +1227,13 @@
 
     function refreshAll() {
       loadOverview();
+      loadFleetOverview();
       loadRestaurants();
       loadBankVerifications();
       loadDrivers();
+      loadBanners();
+      loadStoreProducts();
+      loadPartnerLogs();
       loadOrders();
       loadUsersAndActivities();
       loadCoupons();
@@ -1283,16 +1544,39 @@
         const res = await api('/admin/delivery-partners');
         const list = res.data || res;
         cachedDrivers = Array.isArray(list) ? list : [];
-        if (cachedDrivers.length === 0) {
-          container.innerHTML = `
-            <div class="col-span-full card-surface p-8 rounded-2xl text-center space-y-2">
-              <p class="text-sm font-heading font-semibold gold-text">No delivery partners registered yet</p>
-              <p class="text-xs text-yellow-100/50">Partners who register in the Delivery Portal (localhost:8083) will appear here with their vehicle, KYC, and bank details.</p>
-            </div>
-          `;
-          return;
-        }
-        container.innerHTML = cachedDrivers.map((d, idx) => `
+        renderDrivers();
+      } catch (err) {
+        container.innerHTML = `<p class="text-xs text-red-400">${esc(err.message)}</p>`;
+      }
+    }
+
+    function renderDrivers() {
+      const container = document.getElementById('driversList');
+      if (!container) return;
+      const q = (document.getElementById('driverSearchInput')?.value || '').trim().toLowerCase();
+      const statusFilter = document.getElementById('driverStatusFilter')?.value || 'ALL';
+      const filtered = cachedDrivers.filter((d) => {
+        if (statusFilter !== 'ALL' && d.status !== statusFilter) return false;
+        if (!q) return true;
+        return (
+          String(d.name || '').toLowerCase().includes(q) ||
+          String(d.phone || '').toLowerCase().includes(q) ||
+          String(d.applicationId || '').toLowerCase().includes(q) ||
+          String(d.city || '').toLowerCase().includes(q)
+        );
+      });
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full card-surface p-8 rounded-2xl text-center space-y-2">
+            <p class="text-sm font-heading font-semibold gold-text">No matching delivery partners</p>
+            <p class="text-xs text-yellow-100/50">Partners who register in the Delivery Portal (localhost:8083) will appear here with their vehicle, KYC, and bank details.</p>
+          </div>
+        `;
+        return;
+      }
+      container.innerHTML = filtered.map((d) => {
+        const origIdx = cachedDrivers.indexOf(d);
+        return `
           <div class="card-surface p-5 rounded-2xl flex flex-col justify-between space-y-4">
             <div>
               <div class="flex items-start justify-between gap-2">
@@ -1317,7 +1601,7 @@
               </div>
             </div>
             <div class="flex flex-wrap gap-2 pt-2 border-t border-yellow-700/20">
-              <button onclick="inspectDriver(${idx})" class="px-3 py-1.5 rounded-xl bg-yellow-500/10 border border-yellow-500/30 text-yellow-300 hover:bg-yellow-500/20 text-xs font-medium transition">Inspect KYC &amp; Bank</button>
+              <button onclick="inspectDriver(${origIdx})" class="px-3 py-1.5 rounded-xl bg-yellow-500/10 border border-yellow-500/30 text-yellow-300 hover:bg-yellow-500/20 text-xs font-medium transition">Inspect KYC &amp; Bank</button>
               ${d.status !== 'APPROVED'
             ? `<button onclick="updateDriverStatus('${esc(d.id)}', 'APPROVED')" class="flex-1 py-1.5 rounded-xl gold-gradient text-black text-xs font-semibold shadow">Approve</button>`
             : `<button onclick="updateDriverStatus('${esc(d.id)}', 'SUSPENDED')" class="flex-1 py-1.5 rounded-xl border border-red-500/30 text-red-400 hover:bg-red-500/10 text-xs font-medium">Suspend</button>`
@@ -1328,10 +1612,8 @@
           }
             </div>
           </div>
-        `).join('');
-      } catch (err) {
-        container.innerHTML = `<p class="text-xs text-red-400">${esc(err.message)}</p>`;
-      }
+        `;
+      }).join('');
     }
 
     function inspectDriver(idx) {
@@ -1978,11 +2260,366 @@
       } catch (err) { alert(err.message); }
     }
 
+    const DEFAULT_FLEET_BANNERS = [
+      { id: 'banner-1', badge: 'Partner Safety', title: '24/7 On-Road Assistance Active', description: 'Ride with peace of mind. Emergency SOS and instant support are just a tap away.', ctaText: 'Safety Guide', actionDestination: 'care', isVisible: true },
+      { id: 'banner-2', badge: 'Vehicle Care', title: 'Vehicle & EV Partner Support', description: 'Access partner service centers for bike tune-ups, tire checks, and quick battery swaps.', ctaText: 'Find Service Hub', actionDestination: 'orders', isVisible: true },
+      { id: 'banner-3', badge: 'Official Gear', title: 'Feedo Weatherproof Delivery Gear', description: 'Keep food fresh and protected with official insulated delivery bags and rainwear.', ctaText: 'Check Partner Gear', actionDestination: 'store', isVisible: true },
+      { id: 'banner-4', badge: 'Health & Cover', title: 'Partner Accident & Medical Cover', description: 'Active on-duty riders receive automatic medical and accidental insurance coverage.', ctaText: 'View Coverage', actionDestination: 'care', isVisible: true },
+      { id: 'banner-5', badge: 'Refer & Earn', title: 'Earn ₹2,500 Per Rider Referral', description: 'Invite friends to join the Feedo fleet and earn bonus payouts on milestone trips.', ctaText: 'Invite Riders', actionDestination: 'profile', isVisible: true },
+    ];
+
+    const DEFAULT_STORE_PRODUCTS = [
+      { id: 'store-1', name: 'Feedo Insulated Delivery Backpack (Thermal 45L)', category: 'Official Gear', description: 'Heavy-duty water-repellent bag with thermal foil lining to keep hot food piping hot and cold orders chilled.', price: 699, inStock: true, isVisible: true, pickupHub: 'Indiranagar Partner Hub' },
+      { id: 'store-2', name: 'Feedo Quick-Dry Partner Dry-Fit T-Shirt (Pack of 2)', category: 'Apparel', description: 'Breathable, sweat-wicking fabric with reflective safety strips for day and night visibility.', price: 349, inStock: true, isVisible: true, pickupHub: 'Indiranagar Partner Hub' },
+      { id: 'store-3', name: 'Heavy Monsoon Raincoat & Pant Set', category: 'Weather Protection', description: '100% waterproof seam-sealed rain suit with hood and high-visibility neon reflective piping.', price: 549, inStock: true, isVisible: true, pickupHub: 'Indiranagar Partner Hub' },
+      { id: 'store-4', name: 'Waterproof Handlebar Phone Mount & Charger', category: 'Accessories', description: 'Shock-absorbing silicone mount with 360-degree rotation and fast USB charging pass-through.', price: 299, inStock: true, isVisible: true, pickupHub: 'Indiranagar Partner Hub' },
+    ];
+
+    function getStoredBanners() {
+      try {
+        const raw = localStorage.getItem('feedo_admin_fleet_banners_v1');
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return DEFAULT_FLEET_BANNERS.slice();
+    }
+
+    function saveStoredBanners(list) {
+      localStorage.setItem('feedo_admin_fleet_banners_v1', JSON.stringify(list));
+    }
+
+    function getStoredStoreProducts() {
+      try {
+        const raw = localStorage.getItem('feedo_admin_store_products_v1');
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return DEFAULT_STORE_PRODUCTS.slice();
+    }
+
+    function saveStoredStoreProducts(list) {
+      localStorage.setItem('feedo_admin_store_products_v1', JSON.stringify(list));
+    }
+
+    async function loadFleetOverview() {
+      try {
+        const [drvRes, ordRes, actRes] = await Promise.all([
+          api('/admin/delivery-partners').catch(() => []),
+          api('/admin/orders').catch(() => []),
+          api('/admin/activities').catch(() => []),
+        ]);
+        const drivers = Array.isArray(drvRes?.data || drvRes) ? (drvRes.data || drvRes) : [];
+        const orders = Array.isArray(ordRes?.data || ordRes) ? (ordRes.data || ordRes) : [];
+        const acts = Array.isArray(actRes?.data || actRes) ? (actRes.data || actRes) : [];
+        cachedDrivers = drivers;
+        cachedOrders = orders;
+        cachedActivities = acts;
+
+        const approved = drivers.filter((d) => d.status === 'APPROVED');
+        const pending = drivers.filter((d) => d.status === 'PENDING_REVIEW' || d.status === 'UNDER_REVIEW');
+        const online = drivers.filter((d) => d.isOnline);
+        const grossPaise = orders.reduce((acc, o) => acc + (o.totalPaise || 0), 0);
+
+        document.getElementById('fleetTotalRegistered').innerText = drivers.length;
+        const dcEl = document.getElementById('tabCount-drivers');
+        if (dcEl) dcEl.innerText = drivers.length;
+        const bcEl = document.getElementById('tabCount-banners');
+        if (bcEl) bcEl.innerText = getStoredBanners().length;
+        document.getElementById('fleetVerifiedActive').innerText = `${approved.length} Verified Active`;
+        document.getElementById('fleetUnderReview').innerText = pending.length;
+        document.getElementById('fleetOnlineDuty').innerText = `${online.length} Online`;
+        document.getElementById('fleetActiveRiderLabel').innerText = `Active rider: ${online[0]?.name || approved[0]?.name || 'None'}`;
+        document.getElementById('fleetDeliveriesCount').innerText = orders.length;
+        document.getElementById('fleetPayoutBalance').innerText = `Gross value: ₹${(grossPaise / 100).toFixed(2)}`;
+        const wedEl = document.getElementById('fleetWednesdaySettlement');
+        if (wedEl) wedEl.innerText = `₹${(grossPaise / 100).toFixed(2)}`;
+        const verifiedBankCount = drivers.filter((d) => d.bankDetails?.isVerified || d.bankAccount).length;
+        const bankEl = document.getElementById('fleetBankVerifiedCount');
+        if (bankEl) bankEl.innerText = `${verifiedBankCount} / ${drivers.length}`;
+
+        const activeContainer = document.getElementById('fleetActiveSessionsList');
+        const sessionRiders = online.length > 0 ? online : approved.slice(0, 3);
+        activeContainer.innerHTML = sessionRiders.length === 0
+          ? '<p class="text-yellow-100/50">No active or approved delivery partners yet.</p>'
+          : sessionRiders.map((r) => `
+              <div class="p-3 rounded-xl bg-black/30 border border-yellow-700/20 flex items-center justify-between">
+                <div>
+                  <div class="font-semibold text-white">${esc(r.name)}</div>
+                  <div class="text-[11px] text-yellow-100/50">ID: ${esc(r.applicationId || r.id)} • ${esc(r.city || 'N/A')}</div>
+                </div>
+                <span class="text-[10px] px-2 py-0.5 rounded font-semibold ${r.isOnline ? 'bg-emerald-500/15 text-emerald-400' : 'bg-zinc-500/20 text-zinc-400'}">
+                  ${r.isOnline ? '● Online' : 'Approved'}
+                </span>
+              </div>
+            `).join('');
+
+        const logsContainer = document.getElementById('fleetRecentLogsList');
+        const partnerActs = acts.slice(0, 6);
+        logsContainer.innerHTML = partnerActs.length === 0
+          ? '<p class="text-yellow-100/50">No recent fleet activity events recorded.</p>'
+          : partnerActs.map((a) => `
+              <div class="p-3 rounded-xl bg-black/30 border border-yellow-700/15 flex items-center justify-between">
+                <div>
+                  <div class="font-semibold text-yellow-200">${esc(a.action || a.type || 'EVENT')}</div>
+                  <div class="text-[11px] text-yellow-100/60">${esc(a.details || a.message || a.entityId || '')}</div>
+                </div>
+                <span class="text-[10px] text-yellow-100/40">${fmtDate(a.createdAt)}</span>
+              </div>
+            `).join('');
+      } catch {}
+    }
+
+    function loadBanners() {
+      const list = getStoredBanners();
+      const container = document.getElementById('bannersList');
+      if (!container) return;
+      container.innerHTML = list.map((b) => `
+        <div class="card-surface p-4 rounded-2xl space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/30 font-bold">${esc(b.badge)}</span>
+              <h3 class="font-heading font-bold text-sm text-white mt-1.5">${esc(b.title)}</h3>
+            </div>
+            <span class="text-[10px] px-2 py-0.5 rounded ${b.isVisible ? 'bg-emerald-500/15 text-emerald-400' : 'bg-zinc-500/20 text-zinc-400'}">
+              ${b.isVisible ? 'Visible' : 'Hidden'}
+            </span>
+          </div>
+          <p class="text-xs text-yellow-100/60">${esc(b.description)}</p>
+          <div class="flex items-center justify-between pt-2 border-t border-yellow-700/20 text-xs">
+            <span class="text-yellow-300">CTA: ${esc(b.ctaText)} → ${esc(b.actionDestination)}</span>
+            <div class="edit-only flex items-center gap-2">
+              <button onclick="toggleBannerVisible('${esc(b.id)}')" class="px-2.5 py-1 rounded-lg border border-yellow-600/30 text-yellow-200 hover:bg-yellow-500/10 cursor-pointer">${b.isVisible ? 'Hide' : 'Show'}</button>
+              <button onclick="openBannerModal('${esc(b.id)}')" class="px-2.5 py-1 rounded-lg bg-yellow-500/15 text-yellow-300 hover:bg-yellow-500/25 cursor-pointer">Edit</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openBannerModal(id) {
+      const card = document.getElementById('bannerEditorCard');
+      card.classList.remove('hidden');
+      if (id) {
+        const b = getStoredBanners().find((x) => x.id === id);
+        if (b) {
+          document.getElementById('bannerEditorTitle').innerText = 'Edit Home Banner';
+          document.getElementById('bnrId').value = b.id;
+          document.getElementById('bnrBadge').value = b.badge;
+          document.getElementById('bnrTitle').value = b.title;
+          document.getElementById('bnrDesc').value = b.description;
+          document.getElementById('bnrCta').value = b.ctaText;
+          document.getElementById('bnrDest').value = b.actionDestination || 'care';
+          return;
+        }
+      }
+      document.getElementById('bannerEditorTitle').innerText = 'Add Home Banner';
+      document.getElementById('bnrId').value = '';
+      document.getElementById('bnrBadge').value = '';
+      document.getElementById('bnrTitle').value = '';
+      document.getElementById('bnrDesc').value = '';
+      document.getElementById('bnrCta').value = '';
+      document.getElementById('bnrDest').value = 'care';
+    }
+
+    function closeBannerModal() {
+      document.getElementById('bannerEditorCard').classList.add('hidden');
+    }
+
+    function saveBannerForm(e) {
+      e.preventDefault();
+      const id = document.getElementById('bnrId').value.trim();
+      const list = getStoredBanners();
+      const entry = {
+        id: id || `banner-${Date.now()}`,
+        badge: document.getElementById('bnrBadge').value.trim(),
+        title: document.getElementById('bnrTitle').value.trim(),
+        description: document.getElementById('bnrDesc').value.trim(),
+        ctaText: document.getElementById('bnrCta').value.trim(),
+        actionDestination: document.getElementById('bnrDest').value,
+        isVisible: true,
+      };
+      const idx = list.findIndex((x) => x.id === entry.id);
+      if (idx >= 0) list[idx] = { ...list[idx], ...entry };
+      else list.push(entry);
+      saveStoredBanners(list);
+      closeBannerModal();
+      loadBanners();
+      showToast('Banner saved');
+    }
+
+    function toggleBannerVisible(id) {
+      const list = getStoredBanners().map((b) => (b.id === id ? { ...b, isVisible: !b.isVisible } : b));
+      saveStoredBanners(list);
+      loadBanners();
+    }
+
+    function resetDefaultBanners() {
+      saveStoredBanners(DEFAULT_FLEET_BANNERS.slice());
+      loadBanners();
+      showToast('Restored 5 default banners');
+    }
+
+    function loadStoreProducts() {
+      renderStoreProducts();
+    }
+
+    function renderStoreProducts() {
+      const container = document.getElementById('storeProductsList');
+      if (!container) return;
+      const q = (document.getElementById('storeSearchInput')?.value || '').trim().toLowerCase();
+      const cat = document.getElementById('storeCatFilter')?.value || 'ALL';
+      const list = getStoredStoreProducts().filter((p) => {
+        if (cat !== 'ALL' && p.category !== cat) return false;
+        if (!q) return true;
+        return p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
+      });
+      container.innerHTML = list.map((p) => `
+        <div class="card-surface p-4 rounded-2xl flex flex-col justify-between space-y-3">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] px-2 py-0.5 rounded bg-yellow-500/15 text-yellow-300 border border-yellow-500/30">${esc(p.category)}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded ${p.inStock ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}">${p.inStock ? 'In Stock' : 'Out of Stock'}</span>
+            </div>
+            <h3 class="font-heading font-bold text-sm text-white mt-2">${esc(p.name)}</h3>
+            <p class="text-xs text-yellow-100/60 mt-1">${esc(p.description)}</p>
+            <div class="text-xs text-yellow-300 font-bold mt-2">₹${Number(p.price).toFixed(0)} • <span class="font-normal text-yellow-100/50">${esc(p.pickupHub || 'Main Hub')}</span></div>
+          </div>
+          <div class="edit-only flex flex-wrap items-center gap-2 pt-2 border-t border-yellow-700/20 text-xs">
+            <button onclick="toggleProductStock('${esc(p.id)}')" class="px-2.5 py-1 rounded-lg border border-yellow-600/30 text-yellow-200 hover:bg-yellow-500/10 cursor-pointer">${p.inStock ? 'Mark Out' : 'Mark In Stock'}</button>
+            <button onclick="toggleProductVisible('${esc(p.id)}')" class="px-2.5 py-1 rounded-lg border border-sky-500/30 text-sky-300 hover:bg-sky-500/10 cursor-pointer">${p.isVisible !== false ? 'Visible' : 'Hidden'}</button>
+            <button onclick="openStoreModal('${esc(p.id)}')" class="px-2.5 py-1 rounded-lg bg-yellow-500/15 text-yellow-300 hover:bg-yellow-500/25 cursor-pointer">Edit</button>
+            <button onclick="deleteStoreProduct('${esc(p.id)}')" class="ml-auto px-2.5 py-1 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 cursor-pointer">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openStoreModal(id) {
+      const card = document.getElementById('storeEditorCard');
+      card.classList.remove('hidden');
+      if (id) {
+        const p = getStoredStoreProducts().find((x) => x.id === id);
+        if (p) {
+          document.getElementById('storeEditorTitle').innerText = 'Edit Store Product';
+          document.getElementById('prdId').value = p.id;
+          document.getElementById('prdName').value = p.name;
+          document.getElementById('prdCategory').value = p.category;
+          document.getElementById('prdPrice').value = p.price;
+          document.getElementById('prdDesc').value = p.description;
+          document.getElementById('prdHub').value = p.pickupHub || 'Indiranagar Partner Hub';
+          return;
+        }
+      }
+      document.getElementById('storeEditorTitle').innerText = 'Add Store Product';
+      document.getElementById('prdId').value = '';
+      document.getElementById('prdName').value = '';
+      document.getElementById('prdCategory').value = 'Official Gear';
+      document.getElementById('prdPrice').value = '499';
+      document.getElementById('prdDesc').value = '';
+      document.getElementById('prdHub').value = 'Indiranagar Partner Hub';
+    }
+
+    function closeStoreModal() {
+      document.getElementById('storeEditorCard').classList.add('hidden');
+    }
+
+    function saveStoreProduct(e) {
+      e.preventDefault();
+      const id = document.getElementById('prdId').value.trim();
+      const list = getStoredStoreProducts();
+      const entry = {
+        id: id || `prd-${Date.now()}`,
+        name: document.getElementById('prdName').value.trim(),
+        category: document.getElementById('prdCategory').value,
+        price: Number(document.getElementById('prdPrice').value) || 0,
+        description: document.getElementById('prdDesc').value.trim(),
+        pickupHub: document.getElementById('prdHub').value.trim(),
+        inStock: true,
+        isVisible: true,
+      };
+      const idx = list.findIndex((x) => x.id === entry.id);
+      if (idx >= 0) list[idx] = { ...list[idx], ...entry };
+      else list.unshift(entry);
+      saveStoredStoreProducts(list);
+      closeStoreModal();
+      renderStoreProducts();
+      showToast('Store product saved');
+    }
+
+    function toggleProductStock(id) {
+      const list = getStoredStoreProducts().map((p) => (p.id === id ? { ...p, inStock: !p.inStock } : p));
+      saveStoredStoreProducts(list);
+      renderStoreProducts();
+    }
+
+    function toggleProductVisible(id) {
+      const list = getStoredStoreProducts().map((p) => (p.id === id ? { ...p, isVisible: p.isVisible === false } : p));
+      saveStoredStoreProducts(list);
+      renderStoreProducts();
+    }
+
+    function deleteStoreProduct(id) {
+      if (!confirm('Remove this item from the Feedo Partner Store?')) return;
+      saveStoredStoreProducts(getStoredStoreProducts().filter((p) => p.id !== id));
+      renderStoreProducts();
+      showToast('Product removed');
+    }
+
+    function exportStoreJson() {
+      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), products: getStoredStoreProducts() }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `feedo-partner-store-${Date.now()}.json`;
+      a.click();
+      showToast('Store JSON exported');
+    }
+
+    function exportFleetJsonBackup() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        drivers: cachedDrivers,
+        orders: cachedOrders,
+        banners: getStoredBanners(),
+        storeProducts: getStoredStoreProducts(),
+        activities: cachedActivities,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `feedo-fleet-backup-${Date.now()}.json`;
+      a.click();
+      showToast('Fleet JSON backup downloaded');
+    }
+
+    async function loadPartnerLogs() {
+      const container = document.getElementById('partnerLogsList');
+      if (!container) return;
+      container.innerHTML = '<p class="text-yellow-100/50">Loading usage logs...</p>';
+      try {
+        const res = await api('/admin/activities');
+        const list = Array.isArray(res?.data || res) ? (res.data || res) : [];
+        cachedActivities = list;
+        if (list.length === 0) {
+          container.innerHTML = '<p class="text-yellow-100/50">No delivery partner usage events recorded yet.</p>';
+          return;
+        }
+        container.innerHTML = list.map((a) => `
+          <div class="p-3 rounded-xl bg-black/30 border border-yellow-700/15 flex items-center justify-between gap-3">
+            <div>
+              <span class="font-bold text-yellow-300">${esc(a.action || a.type || 'EVENT')}</span>
+              <span class="text-yellow-100/60 ml-2">${esc(a.details || a.message || '')}</span>
+            </div>
+            <span class="text-[10px] text-yellow-100/40 shrink-0">${fmtDate(a.createdAt)}</span>
+          </div>
+        `).join('');
+      } catch (err) {
+        container.innerHTML = `<p class="text-red-400">${esc(err.message)}</p>`;
+      }
+    }
+
     function initApp() {
       applyAdminModeUi();
       document.getElementById('authScreen').classList.add('hidden');
       document.getElementById('adminApp').classList.remove('hidden');
-      switchTab('restaurants');
+      switchTab('fleet-overview');
     }
 
     async function autoOpenAdminForTesting() {

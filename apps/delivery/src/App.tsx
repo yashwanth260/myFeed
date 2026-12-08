@@ -36,7 +36,13 @@ const AppContent: React.FC = () => {
     activeOrders,
   } = useDelivery();
 
-  const [showSplash, setShowSplash] = useState<boolean>(true);
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    try {
+      return !window.location.hash.includes('access_token=');
+    } catch {
+      return true;
+    }
+  });
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     try {
       const hash = window.location.hash.replace(/^#\/?/, '');
@@ -166,6 +172,9 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     try {
+      if (!isAuthenticated || window.location.hash.includes('access_token=')) {
+        return;
+      }
       sessionStorage.setItem('feedo_delivery_earnings_section', earningsSection);
       if (showHelpCenter) {
         sessionStorage.setItem('feedo_delivery_help_center', '1');
@@ -181,7 +190,7 @@ const AppContent: React.FC = () => {
         }
       }
     } catch {}
-  }, [activeTab, showHelpCenter, earningsSection]);
+  }, [activeTab, showHelpCenter, earningsSection, isAuthenticated]);
 
   if (showSplash) {
     return (

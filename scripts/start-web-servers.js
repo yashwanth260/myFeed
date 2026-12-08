@@ -2371,37 +2371,8 @@ const finalAdminHTML = fs.existsSync(adminHtmlPath) ? fs.readFileSync(adminHtmlP
 createWebDevServer(8084, 'Feedo Gold Admin Dashboard', '#D4AF37', 'admin', finalAdminHTML);
 
 // HTTPS + /api/v1 proxy for Admin Dashboard on Port 8446
-try {
-  const adminHttpsDir = path.resolve(__dirname, '../apps/admin');
-  const tlsOpts = getSelfSignedTlsOptions ? getSelfSignedTlsOptions() : null;
-  if (tlsOpts) {
-    const httpsAdmin = https.createServer(tlsOpts, (req, res) => {
-      if ((req.url || '').startsWith('/api/') || (req.url || '').startsWith('/socket.io/')) {
-        const proxyReq = http.request(
-          { hostname: '127.0.0.1', port: 4000, path: req.url, method: req.method, headers: req.headers },
-          (proxyRes) => {
-            res.writeHead(proxyRes.statusCode || 200, proxyRes.headers);
-            proxyRes.pipe(res);
-          }
-        );
-        proxyReq.on('error', () => {
-          res.writeHead(502);
-          res.end('API unavailable');
-        });
-        req.pipe(proxyReq);
-        return;
-      }
-      const html = fs.existsSync(adminHtmlPath) ? fs.readFileSync(adminHtmlPath, 'utf8') : finalAdminHTML;
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(html);
-    });
-    httpsAdmin.listen(8446, HOST, () => {
-      console.log(`[ADMIN-HTTPS] Feedo Gold Admin Dashboard (HTTPS) -> https://${HOST}:8446`);
-    });
-  }
-} catch (err) {
-  console.warn('[ADMIN-HTTPS] Failed to start 8446:', err?.message);
-}
+const adminHttpsDir = path.resolve(__dirname, '../apps/admin');
+createHttpsSpaProxyServer(8446, 'Feedo Gold Admin Dashboard (HTTPS)', adminHttpsDir);
 
 // ==========================================
 // 5. CORE BACKEND API SERVER (Port 4000)

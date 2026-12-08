@@ -3,7 +3,6 @@ import { useAuth } from '../../context/AuthContext';
 import { AccountStatus } from '../../types';
 import { ApplicationStatusScreens } from './ApplicationStatusScreens';
 import { PartnerRegistrationWizard } from './PartnerRegistrationWizard';
-import { AdminDemoPortal } from '../admin/AdminDemoPortal';
 import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback } from '../../utils/supabaseGoogleAuth';
 import {
   ArrowRight,
@@ -17,7 +16,6 @@ import {
   Calendar,
   Heart,
   Clock,
-  Building,
   RotateCw,
 } from 'lucide-react';
 
@@ -193,10 +191,40 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
     consumeSupabaseGoogleCallback().then(async (gUser) => {
       if (!gUser) return;
       try {
+        const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+        const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+        const apiBase =
+          (import.meta as any).env?.VITE_API_BASE_URL ||
+          (isHttps ? `${window.location.origin}/api/v1` : `http://${host}:4000/api/v1`);
+        const res = await fetch(`${apiBase}/auth/google-session`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: gUser.email,
+            fullName: gUser.name,
+            role: 'DELIVERY_PARTNER',
+          }),
+        });
+        const json = await res.json();
+        const payload = json?.data ?? json;
+        if (payload?.accessToken) {
+          localStorage.setItem('feedo_delivery_token', payload.accessToken);
+          if (payload.refreshToken) localStorage.setItem('feedo_delivery_refresh_token', payload.refreshToken);
+          window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
+        }
         localStorage.setItem('feedo_delivery_google_user', JSON.stringify({ name: gUser.name, email: gUser.email }));
-      } catch {}
-      await loginWithPhone(partner.phone || '+91 9876543210');
-      onSuccessLogin();
+
+        if (payload?.partner) {
+          await loginWithPhone(payload.partner.phone || '+91 9876543210');
+          onSuccessLogin();
+          return;
+        }
+        localStorage.setItem('feedo_delivery_reg_step', '2');
+        setViewState('REGISTRATION');
+      } catch {
+        localStorage.setItem('feedo_delivery_reg_step', '2');
+        setViewState('REGISTRATION');
+      }
     });
   }, []);
 
@@ -353,10 +381,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
     }
   };
 
-  if (isAdminPortalOpen) {
-    return <AdminDemoPortal onClose={() => setIsAdminPortalOpen(false)} />;
-  }
-
   if (viewState === 'REGISTRATION') {
     return (
       <PartnerRegistrationWizard
@@ -395,19 +419,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-3 sm:p-5 relative font-sans selection:bg-[#FACC15] selection:text-slate-950">
       {/* Background Subtle Warm Ambient Glow */}
       <div className="absolute top-10 left-1/2 transform -translate-x-1/2 w-80 sm:w-96 h-80 sm:h-96 bg-amber-300/15 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Admin Demo Portal Shortcut Pill */}
-      <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20">
-        <button
-          onClick={() => setIsAdminPortalOpen(true)}
-          type="button"
-          className="py-1 px-3 rounded-full bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] border border-slate-200 shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
-          title="Open Admin Demo Dashboard"
-        >
-          <Building size={12} className="text-amber-600" />
-          <span>Admin Portal</span>
-        </button>
-      </div>
 
       {/* Main Container */}
       <div className="w-full max-w-md bg-white border border-slate-100 rounded-3xl p-5 sm:p-7 shadow-[0_8px_30px_rgba(15,23,42,0.06)] relative z-10 space-y-4">
@@ -537,254 +548,23 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
         )}
 
         {/* ======================================================== */}
-        {/* VIEW A: LOGIN SCREEN (Mobile OTP Only)                   */}
+        {/* VIEW A: GOOGLE SIGN-IN (No OTP)                          */}
         {/* ======================================================== */}
         {viewState === 'LOGIN' && (
-          <form onSubmit={handlePhoneSubmit} className="space-y-4 pt-1">
-            {/* 3. "LOGIN Using:" Header & Mobile Input */}
-            <div className="space-y-2">
-              <div className="text-left">
-                <span className="text-xs font-black text-slate-800 tracking-wider uppercase">
-                  LOGIN Using:
-                </span>
-              </div>
-
-              {/* Mobile Number Input with +91 Country Code */}
-              <div
-                className={`relative flex items-center bg-slate-50 border rounded-2xl transition-all ${
-                  isValidMobile
-                    ? 'border-emerald-500 ring-2 ring-emerald-100 bg-white'
-                    : 'border-slate-200 focus-within:border-amber-400 focus-within:ring-2 focus-within:ring-amber-100 focus-within:bg-white'
-                }`}
-              >
-                {/* Country Code Pill */}
-                <div className="flex items-center gap-1.5 pl-4 pr-3 py-3 border-r border-slate-200 text-slate-800 font-extrabold text-sm select-none">
-                  <span className="text-base">🇮🇳</span>
-                  <span>+91</span>
-                </div>
-
-                {/* 10-Digit Numeric Keyboard Input */}
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={10}
-                  value={phone}
-                  onChange={(e) => {
-                    const cleaned = e.target.value.replace(/\D/g, '');
-                    setPhone(cleaned);
-                    setUnregisteredError('');
-                    setError('');
-                  }}
-                  placeholder="Enter 10-digit mobile number"
-                  className="w-full bg-transparent px-3 py-3 text-base font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none tracking-wide"
-                  autoComplete="tel-national"
-                  autoFocus
-                />
-
-                {/* Validation Indicator */}
-                <div className="pr-3.5 flex items-center">
-                  {isValidMobile ? (
-                    <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                      <CheckCircle2 size={16} />
-                    </span>
-                  ) : cleanPhone.length > 0 ? (
-                    <span className="text-[11px] font-semibold text-slate-400">
-                      {cleanPhone.length}/10
-                    </span>
-                  ) : null}
-                </div>
-              </div>
+          <div className="space-y-4 pt-1">
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-slate-700 text-center">
+              Sign in with your Google account to go online or complete your basic partner details.
             </div>
-
-            {/* Validation Error Message */}
-            {error && (
-              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
-                <AlertTriangle size={15} className="shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            {/* Unregistered Mobile Number Warning */}
-            {unregisteredError && (
-              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-2">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <AlertTriangle size={15} className="text-rose-600" />
-                  <span>MOBILE NUMBER NOT REGISTERED</span>
-                </div>
-                <p className="text-[11px] text-slate-700 leading-relaxed">{unregisteredError}</p>
-                <button
-                  type="button"
-                  onClick={() => setViewState('REGISTRATION')}
-                  className="w-full py-2.5 px-3 rounded-xl bg-[#FACC15] hover:bg-[#EAB308] text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                >
-                  <UserPlus size={15} />
-                  <span>REGISTER AS DELIVERY PARTNER NOW</span>
-                </button>
-              </div>
-            )}
-
-            {/* Quick Demo Helper Presets */}
-            <div className="flex items-center justify-between text-[11px] text-slate-500 px-1">
-              <span>Quick Test Partner:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setPhone('9999999999');
-                  setUnregisteredError('');
-                  setError('');
-                }}
-                className="font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-full cursor-pointer transition-colors"
-              >
-                9999999999 (Approved)
-              </button>
-            </div>
-
-            {/* ======================================================== */}
-            {/* 4. "Continue with Mobile OTP →" Button                   */}
-            {/* ======================================================== */}
-            <button
-              type="submit"
-              disabled={!isValidMobile || isSubmitting}
-              className={`w-full py-3.5 px-4 rounded-2xl font-black text-sm tracking-wide transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ${
-                isValidMobile && !isSubmitting
-                  ? 'bg-[#FACC15] hover:bg-[#EAB308] text-slate-950 shadow-amber-200/80 active:scale-[0.98]'
-                  : 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-              }`}
-            >
-              {isSubmitting ? (
-                <>
-                  <RotateCw size={18} className="animate-spin text-slate-950" />
-                  <span>SENDING SECURE OTP...</span>
-                </>
-              ) : (
-                <>
-                  <span>Continue with Mobile OTP</span>
-                  <ArrowRight size={18} />
-                </>
-              )}
-            </button>
 
             <button
               type="button"
               onClick={startSupabaseGoogleSignIn}
-              className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full py-3.5 px-4 rounded-2xl bg-[#FACC15] hover:bg-[#EAB308] text-slate-950 font-black text-sm tracking-wide transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Continue with Google</span>
+              <ArrowRight size={18} />
             </button>
-
-            {/* ======================================================== */}
-            {/* 5. "Apply & Register as Delivery Partner" Option         */}
-            {/* ======================================================== */}
-            <div className="pt-2 text-center">
-              <button
-                type="button"
-                onClick={() => setViewState('REGISTRATION')}
-                className="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 border-2 border-slate-900 text-slate-950 font-black text-xs sm:text-sm tracking-wide transition-all shadow-xs hover:shadow active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <UserPlus size={16} className="text-amber-600" />
-                <span>Apply & Register as Delivery Partner</span>
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* ======================================================== */}
-        {/* VIEW B: OTP VERIFICATION SCREEN                          */}
-        {/* ======================================================== */}
-        {viewState === 'OTP' && (
-          <form onSubmit={handleOtpSubmit} className="space-y-4 pt-1">
-            <div className="text-center space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                VERIFY MOBILE OTP
-              </span>
-              <h2 className="text-lg font-black text-slate-900 mt-2">
-                Enter Verification Code
-              </h2>
-              <p className="text-xs text-slate-500">
-                6-digit OTP code dispatched to <strong className="text-slate-900">+91 {phone}</strong>
-              </p>
-            </div>
-
-            {/* OTP Input */}
-            <div className="space-y-2">
-              <input
-                type="tel"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
-                value={otp}
-                onChange={(e) => {
-                  setOtp(e.target.value.replace(/\D/g, ''));
-                  setError('');
-                }}
-                placeholder="123456"
-                className="w-full text-center text-3xl font-mono tracking-widest font-black py-3.5 px-4 rounded-2xl bg-slate-50 border-2 border-amber-400 text-slate-950 focus:outline-none focus:bg-white shadow-xs"
-                autoFocus
-              />
-
-              {/* Live OTP Helper / SMS Notice */}
-              <div className="text-[11px] text-slate-600 bg-amber-50/70 p-2.5 rounded-xl border border-amber-200 text-center flex items-center justify-center gap-1.5 font-medium">
-                <span>{otpInfoMessage || 'Enter the 6-digit OTP sent to your mobile'}</span>
-              </div>
-            </div>
-
-            {error && (
-              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
-                <AlertTriangle size={15} className="shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            {/* Resend OTP Cooldown */}
-            <div className="text-center text-xs text-slate-500">
-              {canResend ? (
-                <button
-                  type="button"
-                  onClick={handleResendOtp}
-                  className="font-bold text-amber-900 hover:underline cursor-pointer"
-                >
-                  Resend OTP Code
-                </button>
-              ) : (
-                <span>
-                  Resend OTP code in <strong className="font-mono text-slate-900">{resendCooldown}s</strong>
-                </span>
-              )}
-            </div>
-
-            {/* Verify & Sign In Button */}
-            <button
-              type="submit"
-              disabled={otp.length !== 6 || isSubmitting}
-              className={`w-full py-3.5 px-4 rounded-2xl font-black text-sm tracking-wide transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ${
-                otp.length === 6 && !isSubmitting
-                  ? 'bg-[#FACC15] hover:bg-[#EAB308] text-slate-950 shadow-amber-200/80 active:scale-[0.98]'
-                  : 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-              }`}
-            >
-              {isSubmitting ? (
-                <>
-                  <RotateCw size={18} className="animate-spin text-slate-950" />
-                  <span>VERIFYING OTP...</span>
-                </>
-              ) : (
-                <>
-                  <span>VERIFY OTP & CONTINUE</span>
-                  <ArrowRight size={18} />
-                </>
-              )}
-            </button>
-
-            {/* Change Number Option */}
-            <button
-              type="button"
-              onClick={() => setViewState('LOGIN')}
-              className="w-full text-center text-xs text-slate-500 hover:text-slate-900 py-1 cursor-pointer transition-colors font-semibold"
-            >
-              ← Change Mobile Number
-            </button>
-          </form>
+          </div>
         )}
 
         {/* Persistent invisible reCAPTCHA container for Firebase Phone Authentication */}

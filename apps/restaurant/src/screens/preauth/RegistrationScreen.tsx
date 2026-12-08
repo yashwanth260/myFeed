@@ -69,8 +69,8 @@ export const RegistrationScreen: React.FC = () => {
             : ['Indian'])
         : (restaurant.cuisines || ['Biryani', 'South Indian', 'North Indian']),
       address: isFreshNew ? '' : (restaurant.address || ''),
-      city: isFreshNew ? 'Bengaluru' : (restaurant.city || 'Bengaluru'),
-      state: isFreshNew ? 'Karnataka' : (restaurant.state || 'Karnataka'),
+      city: isFreshNew ? '' : (restaurant.city || ''),
+      state: isFreshNew ? '' : (restaurant.state || ''),
       pincode: isFreshNew ? '' : (restaurant.pincode || ''),
       landmark: isFreshNew ? '' : (restaurant.landmark || ''),
       latitude: (restaurant as any).latitude || 13.2473,
@@ -407,12 +407,6 @@ export const RegistrationScreen: React.FC = () => {
       const phoneDigits = form.ownerPhone.replace(/\D/g, '').slice(-10);
       if (!/^[6-9]\d{9}$/.test(phoneDigits)) {
         const msg = 'Please enter a valid 10-digit Indian mobile number starting with 6-9.';
-        setSubmitError(msg);
-        showToast(msg, 'error');
-        return;
-      }
-      if (!isPhoneVerified) {
-        const msg = 'Please verify your primary mobile number with SMS OTP before continuing.';
         setSubmitError(msg);
         showToast(msg, 'error');
         return;

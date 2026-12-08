@@ -49,6 +49,7 @@ export class PaymentsController {
 }
 
 @Controller()
+@UseGuards(JwtAuthGuard)
 export class RazorpayCheckoutController {
   constructor(private readonly paymentsService: PaymentsService) {}
 

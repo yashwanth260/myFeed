@@ -15,7 +15,9 @@ import {
   recordSharedActivity,
   sharedDeliveryPartners,
   sharedUsers,
+  saveLocalDb,
 } from '../admin/shared-platform-store';
+import { loadLocalDb } from '../admin/local-db';
 
 const REFERRALS_FILE = path.resolve(process.cwd(), 'apps/api/data/referrals.json');
 const REFERRAL_REWARD_COINS = 100;
@@ -691,6 +693,120 @@ export class AuthService {
       registeredCount: matched.length,
       completedCount: matched.filter((m) => m.status === 'COMPLETED').length,
       totalCoinsEarned: matched.reduce((sum, m) => sum + Number(m.coinsAwarded || 0), 0),
+    };
+  }
+
+  async loginWithGoogle(payload: {
+    email: string;
+    fullName?: string;
+    phone?: string;
+    role?: Role;
+  }) {
+    const emailNorm = String(payload?.email || '').trim().toLowerCase();
+    if (!emailNorm) {
+      throw new UnauthorizedException('Google account email is required');
+    }
+    const targetRole = payload?.role || Role.CUSTOMER;
+    const displayName = String(payload?.fullName || emailNorm.split('@')[0] || 'Feedo User').trim();
+
+    let user: any = null;
+    let isNewProfile = false;
+    let restaurant: any = null;
+    let partner: any = null;
+
+    if (this.prisma.isDbAvailable) {
+      try {
+        user = await this.prisma.user.findUnique({
+          where: { email: emailNorm },
+          include: { addresses: true },
+        });
+        if (!user) {
+          isNewProfile = true;
+          const placeholderPhone = payload?.phone || `+91${Math.floor(6000000000 + Math.random() * 3999999999)}`;
+          const passwordHash = await bcrypt.hash(`google_${Date.now()}`, 6);
+          user = await this.prisma.user.create({
+            data: {
+              email: emailNorm,
+              phone: placeholderPhone,
+              fullName: displayName,
+              passwordHash,
+              role: targetRole,
+              accountStatus: 'ACTIVE',
+            },
+            include: { addresses: true },
+          });
+        }
+
+        if (targetRole === Role.RESTAURANT_OWNER) {
+          restaurant = await this.prisma.restaurant.findFirst({
+            where: {
+              OR: [
+                { ownerEmail: { equals: emailNorm, mode: 'insensitive' } },
+                ...(user?.phone ? [{ ownerPhone: user.phone }] : []),
+              ],
+            },
+          });
+        } else if (targetRole === Role.DELIVERY_PARTNER) {
+          partner = await this.prisma.deliveryPartner.findFirst({
+            where: {
+              OR: [
+                { email: { equals: emailNorm, mode: 'insensitive' } },
+                ...(user?.phone ? [{ phone: user.phone }] : []),
+              ],
+            },
+          });
+        }
+      } catch {}
+    }
+
+    if (!user) {
+      const existingShared = sharedUsers.find((u) => (u.email || '').toLowerCase() === emailNorm);
+      const hasCompletedReg =
+        Boolean(existingShared) &&
+        ((Boolean(existingShared?.phone) && existingShared?.phone !== 'N/A') ||
+          existingShared?.loginMethod === 'REGISTRATION');
+
+      user = upsertSharedUser({
+        fullName: displayName,
+        email: emailNorm,
+        phone: payload?.phone || existingShared?.phone || '',
+        role: targetRole,
+        loginMethod: existingShared?.loginMethod || 'GOOGLE',
+      });
+      saveLocalDb();
+      isNewProfile = !hasCompletedReg;
+    }
+
+    if (targetRole === Role.RESTAURANT_OWNER && !restaurant) {
+      const localDb = loadLocalDb();
+      restaurant =
+        localDb.restaurants.find(
+          (r: any) =>
+            (r.ownerEmail || '').toLowerCase() === emailNorm ||
+            (user?.phone && user.phone !== 'N/A' && r.ownerPhone === user.phone),
+        ) || null;
+      if (restaurant) isNewProfile = false;
+    } else if (targetRole === Role.DELIVERY_PARTNER && !partner) {
+      partner =
+        sharedDeliveryPartners.find(
+          (p: any) =>
+            (p.email || '').toLowerCase() === emailNorm ||
+            (user?.phone && user.phone !== 'N/A' && p.phone === user.phone),
+        ) || null;
+      if (partner) isNewProfile = false;
+    }
+
+    const tokens = this.generateTokens(user.id, user.email || emailNorm, user.role || targetRole);
+    return {
+      user,
+      ...tokens,
+      isNewProfile:
+        isNewProfile ||
+        (targetRole === Role.CUSTOMER &&
+          this.prisma.isDbAvailable &&
+          (!user?.addresses || user.addresses.length === 0)),
+      restaurant,
+      partner,
     };
   }
 

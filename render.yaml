@@ -11,7 +11,7 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: npm install && npm run prisma:generate && npx prisma db push --accept-data-loss && node scripts/seed-all.js && npm run build:api
+    buildCommand: npm install && npm run prisma:generate && npx prisma migrate deploy && npm run build:api
     startCommand: npm run start:api
     healthCheckPath: /api/v1/health
     envVars:
@@ -38,7 +38,7 @@ services:
       - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: CORS_ORIGINS
-        value: "*"
+        sync: false
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

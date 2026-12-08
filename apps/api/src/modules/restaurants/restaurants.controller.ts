@@ -92,11 +92,15 @@ export class RestaurantsController {
   }
 
   @Get('bank-verifications')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
   async getBankVerifications(@Query('restaurantId') restaurantId?: string) {
     return this.restaurantsService.getBankVerifications(restaurantId);
   }
 
   @Post('bank-verifications/:id/approve')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
   async approveBankVerification(
     @Param('id') id: string,
     @Body() body: { reviewedBy?: string },
@@ -105,6 +109,8 @@ export class RestaurantsController {
   }
 
   @Post('bank-verifications/:id/reject')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
   async rejectBankVerification(
     @Param('id') id: string,
     @Body() body: { reason?: string; reviewedBy?: string },
@@ -113,6 +119,8 @@ export class RestaurantsController {
   }
 
   @Post(':idOrSlug/bank-details')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.RESTAURANT_OWNER, Role.ADMIN)
   async submitBankDetails(
     @Param('idOrSlug') idOrSlug: string,
     @Body() body: any,

@@ -50,59 +50,69 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   const [isVerifyingRegOtp, setIsVerifyingRegOtp] = useState<boolean>(false);
   const [isDetectingLocation, setIsDetectingLocation] = useState<boolean>(false);
   const [locationNotice, setLocationNotice] = useState<string>('');
+  const [step2Error, setStep2Error] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<number>(() => {
     try {
       const s = Number(localStorage.getItem('feedo_delivery_reg_step'));
-      return s >= 1 && s <= 7 ? s : 1;
+      return s >= 2 && s <= 7 ? s : 2;
     } catch {
-      return 1;
+      return 2;
     }
   });
 
+  const googlePrefill = (() => {
+    try {
+      const raw = localStorage.getItem('feedo_delivery_google_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
   const DEFAULT_REG_FORM = {
-    mobile: '9876543210',
+    mobile: '',
     otp: '',
     isMobileVerified: false,
     // Personal Info
-    fullName: 'Ramesh Reddy',
-    dob: '1996-08-14',
-    gender: 'Male',
-    email: 'ramesh.reddy@gmail.com',
-    city: 'Bengaluru',
-    address: '14th Cross, HSR Layout Sector 1, Bengaluru',
-    emergencyContactName: 'Sunita Reddy',
-    emergencyContactPhone: '9845012345',
+    fullName: googlePrefill?.name || '',
+    dob: '',
+    gender: '',
+    email: googlePrefill?.email || '',
+    city: '',
+    address: '',
+    emergencyContactName: '',
+    emergencyContactPhone: '',
     // Photo (Step 3) - initially empty until captured
     photoUrl: '',
     isPhotoUploaded: false,
     // Vehicle (Step 4) - Scooter, Motorcycle, Electric Vehicle, Car
-    vehicleType: 'Scooter' as 'Scooter' | 'Motorcycle' | 'Electric Vehicle' | 'Car',
-    vehicleNumber: 'KA 05 AB 5678',
-    vehicleBrand: 'TVS',
-    vehicleModel: 'Ntorq 125',
-    vehicleYear: '2023',
+    vehicleType: 'Scooter' as 'Scooter' | 'Motorcycle' | 'Electric Vehicle',
+    vehicleNumber: '',
+    vehicleBrand: '',
+    vehicleModel: '',
+    vehicleYear: '',
     fuelType: 'Petrol',
     isRegNumberExempt: false,
     isRcExempt: false,
     isDlExempt: false,
     // DL
-    dlNumber: 'KA05 20210089123',
-    dlExpiry: '2036-05-20',
+    dlNumber: '',
+    dlExpiry: '',
     isDlUploaded: false,
     // Identity
     isAadhaarUploaded: false,
     isPanUploaded: false,
     // Vehicle Docs
     isRcUploaded: false,
-    isInsuranceUploaded: true,
-    isPucUploaded: true,
+    isInsuranceUploaded: false,
+    isPucUploaded: false,
     // Bank Details
-    accountHolder: 'Ramesh Reddy',
-    bankName: 'Axis Bank Ltd.',
-    accountNumber: '918020044521321',
-    confirmAccountNumber: '918020044521321',
-    ifscCode: 'UTIB0000845',
-    upiId: 'ramesh96@okaxis',
+    accountHolder: googlePrefill?.name || '',
+    bankName: '',
+    accountNumber: '',
+    confirmAccountNumber: '',
+    ifscCode: '',
+    upiId: '',
     // Agreement
     agreedTerms: false,
     agreedPrivacy: false,
@@ -188,6 +198,9 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   const [missingDocKeys, setMissingDocKeys] = useState<string[]>([]);
   const [step4Error, setStep4Error] = useState<string | null>(null);
   const [isSavingVehicleDocs, setIsSavingVehicleDocs] = useState<boolean>(false);
+  const [activeDocCamera, setActiveDocCamera] = useState<'rc' | 'dl' | null>(null);
+  const [docCameraStream, setDocCameraStream] = useState<MediaStream | null>(null);
+  const docVideoRef = useRef<HTMLVideoElement | null>(null);
 
   // Hidden file input refs for Step 4
   const docInputRefs = {
@@ -430,7 +443,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   };
 
   // --- Step 4 Vehicle & Documentation Functions ---
-  const handleVehicleCategorySelect = (v: 'Scooter' | 'Motorcycle' | 'Electric Vehicle' | 'Car') => {
+  const handleVehicleCategorySelect = (v: 'Scooter' | 'Motorcycle' | 'Electric Vehicle') => {
     updateField('vehicleType', v);
     if (v === 'Electric Vehicle') {
       updateField('fuelType', 'Electric');
@@ -512,6 +525,71 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
     reader.readAsDataURL(file);
   };
 
+  const stopDocCamera = () => {
+    if (docCameraStream) {
+      docCameraStream.getTracks().forEach((t) => t.stop());
+      setDocCameraStream(null);
+    }
+    setActiveDocCamera(null);
+  };
+
+  const startDocCamera = async (docKey: 'rc' | 'dl') => {
+    setStep4Error(null);
+    if (docCameraStream) {
+      docCameraStream.getTracks().forEach((t) => t.stop());
+    }
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        docInputRefs[docKey].current?.click();
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      setDocCameraStream(stream);
+      setActiveDocCamera(docKey);
+      setTimeout(() => {
+        if (docVideoRef.current) {
+          docVideoRef.current.srcObject = stream;
+        }
+      }, 60);
+    } catch {
+      docInputRefs[docKey].current?.click();
+    }
+  };
+
+  const captureDocPhoto = () => {
+    if (!docVideoRef.current || !activeDocCamera) return;
+    const video = docVideoRef.current;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      const approxKb = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+      const capturedItem: UploadedDocument = {
+        fileName: `${activeDocCamera.toUpperCase()}_Capture_${Date.now()}.jpg`,
+        fileSize: `${approxKb} KB`,
+        fileType: 'image/jpeg',
+        fileData: dataUrl,
+        uploadedAt: new Date().toISOString(),
+      };
+      setDocuments((prev) => {
+        const updated = { ...prev, [activeDocCamera]: capturedItem };
+        try {
+          localStorage.setItem('feedo_partner_registration_documents_meta', JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+      setMissingDocKeys((prev) => prev.filter((k) => k !== activeDocCamera));
+      setStep4Error(null);
+      stopDocCamera();
+    }
+  };
+
   const handleSaveVehicleAndDocuments = async () => {
     const missing: string[] = [];
 
@@ -524,14 +602,14 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
     // 3. Bank Passbook (strictly required)
     if (!documents.bank_passbook) missing.push('bank_passbook');
 
-    // 4. RC (required UNLESS Electric Vehicle and marked exempt)
-    const isRcRequired = !(formData.vehicleType === 'Electric Vehicle' && formData.isRcExempt);
+    // 4. RC (optional for Electric Vehicles)
+    const isRcRequired = formData.vehicleType !== 'Electric Vehicle';
     if (isRcRequired && !documents.rc) {
       missing.push('rc');
     }
 
-    // 5. DL (required UNLESS Electric Vehicle and marked exempt)
-    const isDlRequired = !(formData.vehicleType === 'Electric Vehicle' && formData.isDlExempt);
+    // 5. DL (optional for Electric Vehicles)
+    const isDlRequired = formData.vehicleType !== 'Electric Vehicle';
     if (isDlRequired && !documents.dl) {
       missing.push('dl');
     }
@@ -806,8 +884,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
       return;
     }
 
-    // 4. DL details required for non-exempt vehicles
-    const isDlRequired = !(formData.vehicleType === 'Electric Vehicle' && formData.isDlExempt);
+    // 4. DL details required for non-EV vehicles (optional for Electric Vehicles)
+    const isDlRequired = formData.vehicleType !== 'Electric Vehicle';
     if (isDlRequired) {
       if (!formData.dlNumber.trim()) {
         setStep5Error('Please enter your Driving Licence (DL) number before continuing.');
@@ -1017,7 +1095,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         {/* Step Indicator Header */}
         <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
-            {currentStep > 1 && (
+            {currentStep > 2 && (
               <button
                 onClick={handlePrevStep}
                 className="p-1.5 rounded-lg bg-slate-50 text-slate-600 hover:text-slate-950 border border-slate-200/80 cursor-pointer"
@@ -1027,10 +1105,9 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
             )}
             <div>
               <span className="text-[10px] font-extrabold text-amber-800 uppercase tracking-wider">
-                STEP {currentStep} OF 7
+                STEP {Math.max(1, currentStep - 1)} OF 6
               </span>
               <h2 className="text-base font-extrabold text-slate-900">
-                {currentStep === 1 && 'Mobile Verification'}
                 {currentStep === 2 && 'Personal Information'}
                 {currentStep === 3 && 'Profile Photo Upload'}
                 {currentStep === 4 && 'Vehicle Details & Documentation'}
@@ -1053,158 +1130,58 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mb-6">
           <div
             className="bg-[#FACC15] h-full transition-all duration-300"
-            style={{ width: `${(currentStep / 7) * 100}%` }}
+            style={{ width: `${(Math.max(1, currentStep - 1) / 6) * 100}%` }}
           />
         </div>
 
-        {/* Step 1: Mobile & OTP */}
-        {currentStep === 1 && (
-          <div className="space-y-4 text-xs">
-            <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">MOBILE NUMBER</label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={formData.mobile}
-                  onChange={(e) => {
-                    updateField('mobile', e.target.value);
-                    setRegOtpError('');
-                  }}
-                  className="flex-1 bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2.5 text-white font-bold focus:outline-none focus:border-[#D4AF37]"
-                />
-                <button
-                  type="button"
-                  disabled={isSendingRegOtp}
-                  onClick={async () => {
-                    const digits = formData.mobile.replace(/\D/g, '').slice(-10);
-                    if (!/^[6-9]\d{9}$/.test(digits)) {
-                      setRegOtpError('Enter a valid 10-digit Indian mobile number (starting with 6-9).');
-                      return;
-                    }
-                    setIsSendingRegOtp(true);
-                    setRegOtpError('');
-                    try {
-                      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
-                      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
-                      const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
-                      const res = await fetch(`${apiBase}/auth/otp/send`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phone: `+91${digits}` }),
-                      });
-                      const json = await res.json().catch(() => ({}));
-                      const payload = json?.data ?? json;
-                      if (res.ok) {
-                        setRegOtpHint(payload?.debugOtp ? `OTP sent (Code: ${payload.debugOtp})` : 'OTP sent to your mobile number');
-                        if (payload?.debugOtp) updateField('otp', String(payload.debugOtp));
-                      } else {
-                        setRegOtpError(json?.message || 'Failed to send OTP.');
-                      }
-                    } catch {
-                      setRegOtpHint('Offline mode: use 123456');
-                    } finally {
-                      setIsSendingRegOtp(false);
-                    }
-                  }}
-                  className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold whitespace-nowrap cursor-pointer disabled:opacity-50"
-                >
-                  {isSendingRegOtp ? 'Sending...' : 'Send OTP'}
-                </button>
-              </div>
-              {regOtpHint && <p className="text-[11px] text-emerald-600 font-bold mt-1">{regOtpHint}</p>}
-            </div>
-            <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">ENTER 6-DIGIT OTP</label>
-              <input
-                type="text"
-                maxLength={6}
-                value={formData.otp}
-                onChange={(e) => {
-                  updateField('otp', e.target.value);
-                  setRegOtpError('');
-                }}
-                className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2.5 text-[#F5D76E] font-mono font-bold tracking-widest text-center text-lg focus:outline-none focus:border-[#D4AF37]"
-              />
-              {regOtpError && <p className="text-[11px] text-rose-500 font-bold mt-1">{regOtpError}</p>}
-            </div>
-            <button
-              type="button"
-              disabled={isVerifyingRegOtp}
-              onClick={async () => {
-                const digits = formData.mobile.replace(/\D/g, '').slice(-10);
-                if (!/^[6-9]\d{9}$/.test(digits)) {
-                  setRegOtpError('Enter a valid 10-digit Indian mobile number (starting with 6-9).');
-                  return;
-                }
-                if (!formData.otp || !/^\d{6}$/.test(formData.otp.trim())) {
-                  setRegOtpError('Enter the 6-digit OTP code.');
-                  return;
-                }
-                setIsVerifyingRegOtp(true);
-                setRegOtpError('');
-                try {
-                  const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
-                  const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
-                  const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
-                  const res = await fetch(`${apiBase}/auth/otp/verify`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone: `+91${digits}`, otp: formData.otp.trim(), role: 'DELIVERY_PARTNER' }),
-                  });
-                  if (!res.ok) {
-                    const errJson = await res.json().catch(() => ({}));
-                    setRegOtpError(errJson?.message || 'Invalid or expired OTP code.');
-                    return;
-                  }
-                  updateField('isMobileVerified', true);
-                  handleNextStep();
-                } catch {
-                  if (formData.otp.trim() === '123456') {
-                    updateField('isMobileVerified', true);
-                    handleNextStep();
-                  } else {
-                    setRegOtpError('Unable to verify OTP. Please check your connection.');
-                  }
-                } finally {
-                  setIsVerifyingRegOtp(false);
-                }
-              }}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] font-black text-xs shadow-md mt-4 cursor-pointer disabled:opacity-50"
-            >
-              {isVerifyingRegOtp ? 'VERIFYING...' : 'VERIFY OTP & CONTINUE'}
-            </button>
-          </div>
-        )}
-
-        {/* Step 2: Personal Information */}
+        {/* Step 1 (formerly Step 2): Personal Information */}
         {currentStep === 2 && (
           <div className="space-y-3 text-xs">
             <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">FULL NAME (AS PER AADHAAR)</label>
+              <label className="block text-[#A1A1A1] font-semibold mb-1">FULL NAME (AS PER AADHAAR) <span className="text-rose-500">*</span></label>
               <input
                 type="text"
+                required
                 value={formData.fullName}
-                onChange={(e) => updateField('fullName', e.target.value)}
+                onChange={(e) => { updateField('fullName', e.target.value); setStep2Error(null); }}
+                className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white font-bold focus:outline-none focus:border-[#D4AF37]"
+              />
+            </div>
+            <div>
+              <label className="block text-[#A1A1A1] font-semibold mb-1">MOBILE NUMBER <span className="text-rose-500">*</span></label>
+              <input
+                type="tel"
+                required
+                value={formData.mobile}
+                placeholder="10-digit mobile number"
+                onChange={(e) => {
+                  updateField('mobile', e.target.value);
+                  updateField('isMobileVerified', true);
+                  setStep2Error(null);
+                }}
                 className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white font-bold focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[#A1A1A1] font-semibold mb-1">DATE OF BIRTH</label>
+                <label className="block text-[#A1A1A1] font-semibold mb-1">DATE OF BIRTH <span className="text-rose-500">*</span></label>
                 <input
                   type="date"
+                  required
                   value={formData.dob}
-                  onChange={(e) => updateField('dob', e.target.value)}
+                  onChange={(e) => { updateField('dob', e.target.value); setStep2Error(null); }}
                   className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#D4AF37]"
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1A1] font-semibold mb-1">GENDER</label>
+                <label className="block text-[#A1A1A1] font-semibold mb-1">GENDER <span className="text-rose-500">*</span></label>
                 <select
+                  required
                   value={formData.gender}
-                  onChange={(e) => updateField('gender', e.target.value)}
+                  onChange={(e) => { updateField('gender', e.target.value); setStep2Error(null); }}
                   className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#D4AF37]"
                 >
+                  <option value="">Select Gender</option>
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
@@ -1212,17 +1189,18 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               </div>
             </div>
             <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">EMAIL ADDRESS</label>
+              <label className="block text-[#A1A1A1] font-semibold mb-1">EMAIL ADDRESS <span className="text-rose-500">*</span></label>
               <input
                 type="email"
+                required
                 value={formData.email}
-                onChange={(e) => updateField('email', e.target.value)}
+                onChange={(e) => { updateField('email', e.target.value); setStep2Error(null); }}
                 className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[#A1A1A1] font-semibold">CURRENT OPERATING CITY</label>
+                <label className="block text-[#A1A1A1] font-semibold">CURRENT OPERATING CITY <span className="text-rose-500">*</span></label>
                 <button
                   type="button"
                   disabled={isDetectingLocation}
@@ -1287,36 +1265,87 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               {locationNotice && <p className="text-[11px] text-emerald-500 font-semibold mt-1">{locationNotice}</p>}
             </div>
             <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">RESIDENTIAL ADDRESS</label>
+              <label className="block text-[#A1A1A1] font-semibold mb-1">RESIDENTIAL ADDRESS <span className="text-rose-500">*</span></label>
               <input
                 type="text"
+                required
                 value={formData.address}
-                onChange={(e) => updateField('address', e.target.value)}
+                onChange={(e) => { updateField('address', e.target.value); setStep2Error(null); }}
                 className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2 border-t border-[#252525] pt-2">
               <div>
-                <label className="block text-[#A1A1A1] font-semibold mb-1">EMERGENCY CONTACT NAME</label>
+                <label className="block text-[#A1A1A1] font-semibold mb-1">EMERGENCY CONTACT NAME <span className="text-rose-500">*</span></label>
                 <input
                   type="text"
+                  required
                   value={formData.emergencyContactName}
-                  onChange={(e) => updateField('emergencyContactName', e.target.value)}
+                  onChange={(e) => { updateField('emergencyContactName', e.target.value); setStep2Error(null); }}
                   className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#D4AF37]"
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1A1] font-semibold mb-1">EMERGENCY PHONE</label>
+                <label className="block text-[#A1A1A1] font-semibold mb-1">EMERGENCY PHONE <span className="text-rose-500">*</span></label>
                 <input
-                  type="text"
+                  type="tel"
+                  required
                   value={formData.emergencyContactPhone}
-                  onChange={(e) => updateField('emergencyContactPhone', e.target.value)}
+                  onChange={(e) => { updateField('emergencyContactPhone', e.target.value); setStep2Error(null); }}
                   className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#D4AF37]"
                 />
               </div>
             </div>
+            {step2Error && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold">
+                {step2Error}
+              </div>
+            )}
             <button
-              onClick={handleNextStep}
+              type="button"
+              onClick={() => {
+                const mobileDigits = formData.mobile.replace(/\D/g, '').slice(-10);
+                const emergDigits = formData.emergencyContactPhone.replace(/\D/g, '').slice(-10);
+                if (!formData.fullName.trim()) {
+                  setStep2Error('Full Name is mandatory.');
+                  return;
+                }
+                if (!/^[6-9]\d{9}$/.test(mobileDigits)) {
+                  setStep2Error('Please enter a valid 10-digit Indian mobile number (starting with 6-9).');
+                  return;
+                }
+                if (!formData.dob.trim()) {
+                  setStep2Error('Date of Birth is mandatory.');
+                  return;
+                }
+                if (!formData.gender.trim()) {
+                  setStep2Error('Please select your Gender.');
+                  return;
+                }
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+                  setStep2Error('Please enter a valid Email Address.');
+                  return;
+                }
+                if (!formData.city.trim()) {
+                  setStep2Error('Current Operating City is mandatory.');
+                  return;
+                }
+                if (!formData.address.trim()) {
+                  setStep2Error('Residential Address is mandatory.');
+                  return;
+                }
+                if (!formData.emergencyContactName.trim()) {
+                  setStep2Error('Emergency Contact Name is mandatory.');
+                  return;
+                }
+                if (!/^[6-9]\d{9}$/.test(emergDigits)) {
+                  setStep2Error('Please enter a valid 10-digit Emergency Phone number.');
+                  return;
+                }
+                setStep2Error(null);
+                updateField('isMobileVerified', true);
+                handleNextStep();
+              }}
               className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] font-black text-xs shadow-md mt-4 cursor-pointer"
             >
               CONTINUE TO PROFILE PHOTO
@@ -1468,11 +1497,11 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         {/* Step 4: Vehicle Details & Documentation */}
         {currentStep === 4 && (
           <div className="space-y-3.5 text-xs">
-            {/* 1. Vehicle Categories (Scooter, Motorcycle, Electric Vehicle, Car) */}
+            {/* 1. Vehicle Categories (Scooter, Motorcycle, Electric Vehicle) */}
             <div>
               <label className="block text-[#A1A1A1] font-semibold mb-1">VEHICLE CATEGORY</label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {(['Scooter', 'Motorcycle', 'Electric Vehicle', 'Car'] as const).map((v) => (
+              <div className="grid grid-cols-3 gap-2">
+                {(['Scooter', 'Motorcycle', 'Electric Vehicle'] as const).map((v) => (
                   <button
                     key={v}
                     type="button"
@@ -1727,9 +1756,9 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                     <span className="text-[10px] bg-[#35B879]/20 text-[#35B879] px-2 py-0.5 rounded font-bold flex items-center gap-1">
                       <Check size={11} /> UPLOADED
                     </span>
-                  ) : formData.vehicleType === 'Electric Vehicle' && formData.isRcExempt ? (
-                    <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded font-bold">
-                      NOT APPLICABLE / EXEMPT
+                  ) : formData.vehicleType === 'Electric Vehicle' ? (
+                    <span className="text-[10px] bg-amber-500/15 text-amber-300 px-2 py-0.5 rounded font-bold">
+                      {formData.isRcExempt ? 'NOT APPLICABLE / EXEMPT' : 'OPTIONAL (EV)'}
                     </span>
                   ) : (
                     <span className="text-[10px] bg-red-500/20 text-red-400 px-2 py-0.5 rounded font-bold">
@@ -1745,20 +1774,49 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                     </span>
                     <button
                       type="button"
-                      onClick={() => docInputRefs.rc.current?.click()}
+                      onClick={() =>
+                        formData.vehicleType !== 'Electric Vehicle'
+                          ? startDocCamera('rc')
+                          : docInputRefs.rc.current?.click()
+                      }
                       className="text-[#D4AF37] hover:underline font-bold text-[10px] flex items-center gap-1 cursor-pointer"
                     >
-                      <Upload size={11} /> Replace
+                      {formData.vehicleType !== 'Electric Vehicle' ? (
+                        <><Camera size={11} /> Retake</>
+                      ) : (
+                        <><Upload size={11} /> Replace</>
+                      )}
                     </button>
+                  </div>
+                ) : activeDocCamera === 'rc' ? (
+                  <div className="bg-black rounded-xl p-3 border border-[#D4AF37]/50 space-y-2">
+                    <video ref={docVideoRef} autoPlay playsInline muted className="w-full h-40 object-cover rounded-lg" />
+                    <div className="flex items-center justify-center gap-2">
+                      <button type="button" onClick={stopDocCamera} className="px-3 py-1.5 rounded-lg bg-[#252525] text-white text-[11px] font-bold cursor-pointer">Cancel</button>
+                      <button type="button" onClick={captureDocPhoto} className="px-4 py-1.5 rounded-lg bg-[#D4AF37] text-black text-[11px] font-black cursor-pointer flex items-center gap-1"><Camera size={12} /> Capture RC</button>
+                    </div>
                   </div>
                 ) : !formData.isRcExempt ? (
                   <button
                     type="button"
-                    onClick={() => docInputRefs.rc.current?.click()}
+                    onClick={() =>
+                      formData.vehicleType !== 'Electric Vehicle'
+                        ? startDocCamera('rc')
+                        : docInputRefs.rc.current?.click()
+                    }
                     className="w-full py-2 px-3 rounded-lg bg-[#252525] hover:bg-[#2e2e2e] text-white border border-[#333] hover:border-[#D4AF37]/50 flex items-center justify-center gap-1.5 text-[11px] font-bold cursor-pointer transition-all"
                   >
-                    <Upload size={13} className="text-[#D4AF37]" />
-                    <span>UPLOAD VEHICLE RC</span>
+                    {formData.vehicleType !== 'Electric Vehicle' ? (
+                      <>
+                        <Camera size={13} className="text-[#D4AF37]" />
+                        <span>CAPTURE VEHICLE RC (CAMERA ONLY)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload size={13} className="text-[#D4AF37]" />
+                        <span>UPLOAD VEHICLE RC</span>
+                      </>
+                    )}
                   </button>
                 ) : null}
 
@@ -1778,7 +1836,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                 <input
                   ref={docInputRefs.rc}
                   type="file"
-                  accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                  accept={formData.vehicleType !== 'Electric Vehicle' ? 'image/*' : '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf'}
+                  capture={formData.vehicleType !== 'Electric Vehicle' ? 'environment' : undefined}
                   className="hidden"
                   onChange={(e) => handleDocumentFileUpload('rc', e)}
                 />
@@ -1797,9 +1856,9 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                     <span className="text-[10px] bg-[#35B879]/20 text-[#35B879] px-2 py-0.5 rounded font-bold flex items-center gap-1">
                       <Check size={11} /> UPLOADED
                     </span>
-                  ) : formData.vehicleType === 'Electric Vehicle' && formData.isDlExempt ? (
-                    <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded font-bold">
-                      NOT APPLICABLE / EXEMPT
+                  ) : formData.vehicleType === 'Electric Vehicle' ? (
+                    <span className="text-[10px] bg-amber-500/15 text-amber-300 px-2 py-0.5 rounded font-bold">
+                      {formData.isDlExempt ? 'NOT APPLICABLE / EXEMPT' : 'OPTIONAL (EV)'}
                     </span>
                   ) : (
                     <span className="text-[10px] bg-red-500/20 text-red-400 px-2 py-0.5 rounded font-bold">
@@ -1815,20 +1874,49 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                     </span>
                     <button
                       type="button"
-                      onClick={() => docInputRefs.dl.current?.click()}
+                      onClick={() =>
+                        formData.vehicleType !== 'Electric Vehicle'
+                          ? startDocCamera('dl')
+                          : docInputRefs.dl.current?.click()
+                      }
                       className="text-[#D4AF37] hover:underline font-bold text-[10px] flex items-center gap-1 cursor-pointer"
                     >
-                      <Upload size={11} /> Replace
+                      {formData.vehicleType !== 'Electric Vehicle' ? (
+                        <><Camera size={11} /> Retake</>
+                      ) : (
+                        <><Upload size={11} /> Replace</>
+                      )}
                     </button>
+                  </div>
+                ) : activeDocCamera === 'dl' ? (
+                  <div className="bg-black rounded-xl p-3 border border-[#D4AF37]/50 space-y-2">
+                    <video ref={docVideoRef} autoPlay playsInline muted className="w-full h-40 object-cover rounded-lg" />
+                    <div className="flex items-center justify-center gap-2">
+                      <button type="button" onClick={stopDocCamera} className="px-3 py-1.5 rounded-lg bg-[#252525] text-white text-[11px] font-bold cursor-pointer">Cancel</button>
+                      <button type="button" onClick={captureDocPhoto} className="px-4 py-1.5 rounded-lg bg-[#D4AF37] text-black text-[11px] font-black cursor-pointer flex items-center gap-1"><Camera size={12} /> Capture DL</button>
+                    </div>
                   </div>
                 ) : !formData.isDlExempt ? (
                   <button
                     type="button"
-                    onClick={() => docInputRefs.dl.current?.click()}
+                    onClick={() =>
+                      formData.vehicleType !== 'Electric Vehicle'
+                        ? startDocCamera('dl')
+                        : docInputRefs.dl.current?.click()
+                    }
                     className="w-full py-2 px-3 rounded-lg bg-[#252525] hover:bg-[#2e2e2e] text-white border border-[#333] hover:border-[#D4AF37]/50 flex items-center justify-center gap-1.5 text-[11px] font-bold cursor-pointer transition-all"
                   >
-                    <Upload size={13} className="text-[#D4AF37]" />
-                    <span>UPLOAD DRIVING LICENCE</span>
+                    {formData.vehicleType !== 'Electric Vehicle' ? (
+                      <>
+                        <Camera size={13} className="text-[#D4AF37]" />
+                        <span>CAPTURE DRIVING LICENCE (CAMERA ONLY)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload size={13} className="text-[#D4AF37]" />
+                        <span>UPLOAD DRIVING LICENCE</span>
+                      </>
+                    )}
                   </button>
                 ) : null}
 
@@ -1848,7 +1936,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                 <input
                   ref={docInputRefs.dl}
                   type="file"
-                  accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                  accept={formData.vehicleType !== 'Electric Vehicle' ? 'image/*' : '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf'}
+                  capture={formData.vehicleType !== 'Electric Vehicle' ? 'environment' : undefined}
                   className="hidden"
                   onChange={(e) => handleDocumentFileUpload('dl', e)}
                 />

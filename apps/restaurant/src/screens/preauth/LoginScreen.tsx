@@ -3,35 +3,111 @@ import { useApp } from '../../context/AppContext';
 import { getSupabaseClient } from '../../utils/supabase';
 import { authService } from '../../services/authService';
 import { legalService } from '../../services/legalService';
-import { Phone, ArrowRight, ShieldCheck, Store, UtensilsCrossed, AlertCircle } from 'lucide-react';
+import { Phone, ArrowRight, ShieldCheck, UtensilsCrossed, AlertCircle } from 'lucide-react';
 import { BusinessCategory, getPartnerPanelMeta } from '../../types/restaurant';
 
 export const LoginScreen: React.FC = () => {
   const { setScreen, restaurant, updateRestaurant, showToast, isDemoMode } = useApp();
-  const [mobileNumber, setMobileNumber] = useState('9876543210');
+  const [mobileNumber, setMobileNumber] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    const client = getSupabaseClient();
-    if (!client) return;
-    client.auth.getSession().then(({ data }) => {
-      if (data?.session?.user) {
-        setScreen('dashboard');
+    const parseGoogleCallback = async (): Promise<{ email: string; name: string } | null> => {
+      const hash = typeof window !== 'undefined' && window.location.hash ? window.location.hash.replace(/^#/, '') : '';
+      if (hash.includes('access_token=')) {
+        const params = new URLSearchParams(hash);
+        const accessToken = params.get('access_token');
+        if (accessToken) {
+          const parts = accessToken.split('.');
+          if (parts.length === 3) {
+            try {
+              const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+              const payload = JSON.parse(atob(base64));
+              if (payload?.email) {
+                window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+                const meta = payload.user_metadata || {};
+                return {
+                  email: payload.email,
+                  name: meta.full_name || meta.name || payload.email.split('@')[0],
+                };
+              }
+            } catch {}
+          }
+        }
+      }
+      const client = getSupabaseClient();
+      if (!client) return null;
+      const { data } = await client.auth.getSession();
+      const sUser = data?.session?.user;
+      if (!sUser?.email) return null;
+      return {
+        email: sUser.email,
+        name: sUser.user_metadata?.full_name || sUser.user_metadata?.name || sUser.email.split('@')[0],
+      };
+    };
+
+    parseGoogleCallback().then(async (gUser) => {
+      if (!gUser?.email) return;
+      try {
+        const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+        const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+        const apiBase =
+          (import.meta as any)?.env?.VITE_API_BASE_URL ||
+          (isHttps ? `${window.location.origin}/api/v1` : `http://${host}:4000/api/v1`);
+        const res = await fetch(`${apiBase}/auth/google-session`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: gUser.email,
+            fullName: gUser.name,
+            role: 'RESTAURANT_OWNER',
+          }),
+        });
+        const json = await res.json();
+        const payload = json?.data ?? json;
+        if (payload?.accessToken) {
+          localStorage.setItem('feedo_restaurant_token', payload.accessToken);
+          if (payload.refreshToken) localStorage.setItem('feedo_restaurant_refresh_token', payload.refreshToken);
+          window.dispatchEvent(new Event('feedo-restaurant-auth-changed'));
+        }
+        if (payload?.restaurant) {
+          updateRestaurant({
+            id: payload.restaurant.id,
+            restaurantName: payload.restaurant.name,
+            ownerName: payload.restaurant.ownerName || gUser.name || '',
+            ownerEmail: gUser.email,
+            ownerPhone: payload.restaurant.ownerPhone || '',
+            regStatus: payload.restaurant.isApproved ? 'APPROVED' : 'UNDER_REVIEW',
+          });
+          setScreen(payload.restaurant.isApproved ? 'dashboard' : 'verification_status');
+          return;
+        }
+        updateRestaurant({
+          ownerName: gUser.name || '',
+          ownerEmail: gUser.email,
+        });
+        setScreen('register');
+      } catch {
+        setScreen('register');
       }
     });
   }, [setScreen]);
 
   const handleGoogleLogin = async () => {
     const client = getSupabaseClient();
-    if (!client) {
-      showToast('Supabase is not configured.', 'error');
-      return;
+    if (client) {
+      const { error: oauthError } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin },
+      });
+      if (!oauthError) return;
     }
-    const { error: oauthError } = await client.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin },
-    });
-    if (oauthError) showToast(oauthError.message, 'error');
+    const supabaseUrl =
+      localStorage.getItem('feedo_supabase_url') ||
+      (import.meta as any)?.env?.VITE_SUPABASE_URL ||
+      'https://fhwzvnaihiplaedjxutk.supabase.co';
+    const redirectTo = encodeURIComponent(window.location.origin);
+    window.location.href = `${supabaseUrl.replace(/\/+$/, '')}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
   };
 
   useEffect(() => {
@@ -130,87 +206,24 @@ export const LoginScreen: React.FC = () => {
           </p>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleContinue} className="space-y-5">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-              Mobile Number
-            </label>
-            <div className="relative flex items-center">
-              <div className="absolute left-3.5 flex items-center gap-1.5 text-slate-600 text-sm font-bold border-r border-slate-200 pr-2.5">
-                <span>🇮🇳</span>
-                <span>+91</span>
-              </div>
-              <input
-                type="tel"
-                maxLength={10}
-                value={mobileNumber}
-                onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ''))}
-                placeholder="Enter 10-digit number"
-                className="w-full pl-24 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 font-bold text-sm tracking-wider focus:outline-hidden focus:border-feedo-500 focus:bg-white transition-all"
-                required
-                disabled={isLoading}
-              />
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1.5">
-              We will send a 6-digit verification OTP to this mobile number.
-            </p>
+        {/* Google Sign-In (No OTP) */}
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-2xl bg-feedo-50 border border-feedo-200 text-xs text-slate-700 text-center">
+            Sign in with your Google account to open your Partner Dashboard or complete basic restaurant details.
           </div>
-
-          <button
-            type="submit"
-            id="login-continue-btn"
-            disabled={isLoading}
-            className={`w-full py-3.5 px-4 rounded-2xl text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              isLoading
-                ? 'bg-feedo-400 cursor-not-allowed'
-                : 'bg-gradient-to-r from-feedo-500 to-feedo-600 hover:from-feedo-600 hover:to-feedo-700 shadow-lg shadow-feedo-500/25 active:scale-98'
-            }`}
-          >
-            <span>{isLoading ? 'Sending OTP...' : 'Get OTP'}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
 
           <button
             type="button"
             onClick={handleGoogleLogin}
-            className="w-full py-3 px-4 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-feedo-500 to-feedo-600 hover:from-feedo-600 hover:to-feedo-700 text-white font-bold text-sm shadow-lg shadow-feedo-500/25 flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
             <span>Continue with Google</span>
+            <ArrowRight className="w-4 h-4" />
           </button>
-        </form>
-
-        {/* Divider */}
-        <div className="relative my-6 text-center">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-slate-200" />
-          </div>
-          <span className="relative bg-white px-3 text-[11px] font-medium text-slate-400">
-            or
-          </span>
         </div>
 
-        {/* Register Restaurant CTA */}
-        <div className="text-center space-y-3">
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                window.localStorage.removeItem('feedo_restaurant_details');
-                window.localStorage.removeItem('feedo_restaurant_token');
-                window.localStorage.removeItem('feedo_rest_reg_step');
-                window.localStorage.removeItem('feedo_rest_reg_draft');
-                window.localStorage.setItem('feedo_rest_auth_view', 'register');
-                window.sessionStorage.setItem('feedo_new_registration', 'true');
-              } catch {}
-              setScreen('register');
-            }}
-            className="w-full py-3 px-4 rounded-2xl border border-feedo-200 bg-feedo-50/50 hover:bg-feedo-50 text-feedo-700 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <Store className="w-4 h-4" />
-            <span>Register New Restaurant</span>
-          </button>
-
+        {/* Official Auth Footer */}
+        <div className="mt-5 text-center">
           <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> Official FEEDO Partner Authentication
           </p>

@@ -97,3 +97,21 @@ export const envConfig: AppEnvConfig = {
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || 'rzp_test_webhook_secret',
   },
 };
+
+export function validateProductionEnv(): void {
+  if (envConfig.nodeEnv !== 'production') return;
+  const insecureJwt =
+    !process.env.JWT_SECRET ||
+    process.env.JWT_SECRET.includes('super-secure-production') ||
+    process.env.JWT_SECRET.length < 32;
+  const insecureRefresh =
+    !process.env.JWT_REFRESH_SECRET ||
+    process.env.JWT_REFRESH_SECRET.includes('super-secure-production') ||
+    process.env.JWT_REFRESH_SECRET.length < 32;
+  if (insecureJwt || insecureRefresh) {
+    throw new Error('[SECURITY] Production requires strong JWT_SECRET and JWT_REFRESH_SECRET (>= 32 chars).');
+  }
+  if (!process.env.DATABASE_URL || process.env.DATABASE_URL.includes('localhost')) {
+    throw new Error('[SECURITY] Production requires a managed DATABASE_URL (non-localhost).');
+  }
+}

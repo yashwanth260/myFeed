@@ -5,7 +5,7 @@ import { ValidationPipe } from '@nestjs/common';
 const express = require('express');
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
-import { envConfig } from './config/env.config';
+import { envConfig, validateProductionEnv } from './config/env.config';
 import { AppLoggerService } from './common/logger/app-logger.service';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
@@ -14,12 +14,27 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 import { OrderLifecycleGateway } from './modules/websockets/gateways/order-lifecycle.gateway';
 
 async function bootstrap() {
+  validateProductionEnv();
   const logger = new AppLoggerService();
 
   const app = await NestFactory.create(AppModule, {
     logger,
     bufferLogs: true,
     rawBody: true,
+  });
+
+  // Security headers & hide Express fingerprint
+  const expressApp = app.getHttpAdapter().getInstance();
+  expressApp.disable('x-powered-by');
+  app.use((_req: any, res: any, next: any) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(self)');
+    if (envConfig.nodeEnv === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
   });
 
   // Allow large base64 KYC/document uploads from Restaurant & Delivery registration wizards
@@ -56,9 +71,9 @@ async function bootstrap() {
   );
 
   // 4. CORS Configuration
-  const corsOriginsEnv = process.env.CORS_ORIGINS || '*';
+  const corsOriginsEnv = process.env.CORS_ORIGINS || (envConfig.nodeEnv === 'production' ? '' : '*');
   app.enableCors({
-    origin: corsOriginsEnv === '*' ? true : corsOriginsEnv.split(',').map((o) => o.trim()),
+    origin: corsOriginsEnv === '*' ? true : corsOriginsEnv.split(',').map((o) => o.trim()).filter(Boolean),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID', 'X-Requested-With', 'x-razorpay-signature'],

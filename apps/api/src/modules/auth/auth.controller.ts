@@ -38,6 +38,12 @@ export class AuthController {
     return this.authService.registerCustomerProfile(body);
   }
 
+  @Post('google-session')
+  @HttpCode(HttpStatus.OK)
+  async googleSession(@Body() body: { email: string; fullName?: string; phone?: string; role?: any }) {
+    return this.authService.loginWithGoogle(body);
+  }
+
   @Post('restaurant-session')
   @HttpCode(HttpStatus.OK)
   async ensureRestaurantSession(@Body() body: any) {

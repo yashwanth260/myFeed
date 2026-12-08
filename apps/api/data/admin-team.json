@@ -13,7 +13,7 @@
       "isActive": true,
       "isMasterProtected": true,
       "createdAt": "2026-12-03T17:25:03.479Z",
-      "lastLoginAt": "2026-12-08T06:06:38.892Z"
+      "lastLoginAt": "2026-12-08T19:53:53.936Z"
     },
     {
       "id": "adm-view-managing-01",
@@ -54,6 +54,24 @@
     }
   ],
   "loginHistory": [
+    {
+      "id": "log-1796759633936-50j1",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-08T19:53:53.936Z"
+    },
+    {
+      "id": "log-1796759155018-ja02",
+      "accountId": "adm-master-01",
+      "email": "admin@feedo.dev",
+      "teamRole": "MASTER_ADMIN",
+      "adminType": "EDIT_ADMIN",
+      "status": "SUCCESS",
+      "timestamp": "2026-12-08T19:45:55.018Z"
+    },
     {
       "id": "log-1796709998892-z5gq",
       "accountId": "adm-master-01",
