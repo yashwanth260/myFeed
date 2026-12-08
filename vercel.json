@@ -1,6 +1,7 @@
 {
   "version": 2,
-  "buildCommand": "npm run prisma:generate && npm run build:api",
+  "buildCommand": "npm run prisma:generate && npm run build:api && mkdir -p public",
+  "outputDirectory": "public",
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
