@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { redisConnectionOptions } from '../../config/redis.config';
+import { redisConnectionOptions, isRedisConfigured } from '../../config/redis.config';
 import { AppLoggerService } from '../../common/logger/app-logger.service';
 
 export const ORDER_PROCESSING_QUEUE = 'order-processing';
@@ -21,6 +21,10 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly logger: AppLoggerService) {}
 
   onModuleInit() {
+    if (!isRedisConfigured()) {
+      this.logger.log('Redis not configured — BullMQ queue disabled (direct mode).', 'QueuesService');
+      return;
+    }
     this.logger.log('Initializing BullMQ order processing task queue...', 'QueuesService');
     this.orderQueue = new Queue(ORDER_PROCESSING_QUEUE, {
       connection: redisConnectionOptions as any,
@@ -58,6 +62,9 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
    * Enqueue order workflow task with idempotency / deduplication key
    */
   async addOrderJob(name: string, data: OrderJobData, options?: { delay?: number; jobId?: string }) {
+    if (!this.orderQueue) {
+      return { id: `noop_${data.orderId}`, skipped: true };
+    }
     const jobId = options?.jobId || `order_${data.orderId}_${data.action}_${Date.now()}`;
     this.logger.log(
       `Enqueueing order job [${name}] for Order: ${data.orderNumber} (ID: ${data.orderId})`,

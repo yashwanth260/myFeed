@@ -33,25 +33,34 @@ export class HealthController {
   async getReadiness() {
     const isDbAlive = await this.prisma.ping();
     let isRedisAlive = false;
+    let redisStatus = 'DOWN';
 
     try {
       const queue = this.queuesService.getOrderQueue();
-      const client = await (queue as any).client;
-      if (client && typeof client.ping === 'function') {
-        const pong = await client.ping();
-        isRedisAlive = pong === 'PONG';
-      } else {
+      if (!queue) {
         isRedisAlive = true;
+        redisStatus = 'DISABLED';
+      } else {
+        const client = await (queue as any).client;
+        if (client && typeof client.ping === 'function') {
+          const pong = await client.ping();
+          isRedisAlive = pong === 'PONG';
+          redisStatus = isRedisAlive ? 'UP' : 'DOWN';
+        } else {
+          isRedisAlive = true;
+          redisStatus = 'UP';
+        }
       }
     } catch {
       isRedisAlive = false;
+      redisStatus = 'DOWN';
     }
 
     if (!isDbAlive || !isRedisAlive) {
       throw new ServiceUnavailableException({
         status: 'DOWN',
         database: isDbAlive ? 'UP' : 'DOWN',
-        redis: isRedisAlive ? 'UP' : 'DOWN',
+        redis: redisStatus,
         timestamp: new Date().toISOString(),
       });
     }
@@ -59,7 +68,7 @@ export class HealthController {
     return {
       status: 'READY',
       database: 'UP',
-      redis: 'UP',
+      redis: redisStatus,
       memory: process.memoryUsage(),
       timestamp: new Date().toISOString(),
     };

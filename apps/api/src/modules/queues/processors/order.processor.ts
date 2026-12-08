@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { Worker, Job } from 'bullmq';
-import { redisConnectionOptions } from '../../../config/redis.config';
+import { redisConnectionOptions, isRedisConfigured } from '../../../config/redis.config';
 import { ORDER_PROCESSING_QUEUE, OrderJobData } from '../queues.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AppLoggerService } from '../../../common/logger/app-logger.service';
@@ -16,6 +16,10 @@ export class OrderProcessor implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    if (!isRedisConfigured() || (process.env.VERCEL === '1' && process.env.ENABLE_BULLMQ_WORKER !== 'true')) {
+      this.logger.log('BullMQ background worker skipped (serverless/no Redis mode).', 'OrderProcessor');
+      return;
+    }
     this.logger.log('Starting BullMQ order background worker...', 'OrderProcessor');
 
     this.worker = new Worker(

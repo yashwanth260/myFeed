@@ -4,11 +4,35 @@ import { envConfig } from './env.config';
 const redisUrl = process.env.REDIS_URL;
 const isTls = envConfig.redis.tls || (redisUrl && redisUrl.startsWith('rediss://')) || process.env.REDIS_TLS === 'true';
 
+export function isRedisConfigured(): boolean {
+  return Boolean(process.env.REDIS_URL || process.env.REDIS_HOST);
+}
+
+function parseRedisUrl(urlStr?: string): Partial<RedisOptions> {
+  if (!urlStr) return {};
+  try {
+    const parsed = new URL(urlStr);
+    const dbNum = parsed.pathname && parsed.pathname.length > 1 ? parseInt(parsed.pathname.slice(1), 10) : 0;
+    return {
+      host: parsed.hostname || envConfig.redis.host,
+      port: parsed.port ? parseInt(parsed.port, 10) : 6379,
+      username: parsed.username ? decodeURIComponent(parsed.username) : undefined,
+      password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
+      db: Number.isNaN(dbNum) ? 0 : dbNum,
+    };
+  } catch {
+    return {};
+  }
+}
+
+const urlOptions = parseRedisUrl(redisUrl);
+
 export const redisConnectionOptions: RedisOptions = {
-  host: envConfig.redis.host,
-  port: envConfig.redis.port,
-  password: envConfig.redis.password,
-  db: envConfig.redis.db,
+  host: urlOptions.host ?? envConfig.redis.host,
+  port: urlOptions.port ?? envConfig.redis.port,
+  username: urlOptions.username,
+  password: urlOptions.password ?? envConfig.redis.password,
+  db: urlOptions.db ?? envConfig.redis.db,
   ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
   maxRetriesPerRequest: null, // Required by BullMQ
   enableReadyCheck: false,
