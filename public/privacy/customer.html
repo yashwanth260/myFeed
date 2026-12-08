@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Feedo (Customer App)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; max-width: 820px; margin: 40px auto; padding: 0 20px; line-height: 1.65; color: #1e293b; }
+    h1, h2 { color: #0f172a; }
+    .meta { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin-bottom: 24px; }
+    .placeholder { background: #fef3c7; padding: 2px 6px; border-radius: 4px; font-family: monospace; }
+  </style>
+</head>
+<body>
+  <h1>Privacy Policy — Feedo (Customer App)</h1>
+  <div class="meta">
+    <strong>Package ID:</strong> <code>com.feedo.customer</code><br />
+    <strong>Developer / Legal Entity:</strong> <span class="placeholder">Feedo</span><br />
+    <strong>Effective Date:</strong> <span class="placeholder">2026-12-09</span><br />
+    <strong>Contact Email:</strong> <span class="placeholder">vyashu260@gmail.com</span>
+  </div>
+
+  <h2>1. Information We Collect</h2>
+  
+<ul>
+  <li><strong>Account &amp; Authentication Data:</strong> JWT authentication token and user/order identifiers used to authenticate API and WebSocket sessions.</li>
+  <li><strong>Order &amp; Delivery Data:</strong> Order ID, order number, restaurant name/coordinates, customer delivery coordinates, and order status updates.</li>
+  <li><strong>Device &amp; Network Data:</strong> IP address and standard HTTP request metadata processed by our backend (Vercel + Supabase PostgreSQL) and Google Maps SDK.</li>
+</ul>
+
+  <h2>2. How We Use Information</h2>
+  <p>To display real-time order status updates, render pickup/drop-off/rider coordinates on Google Maps, and connect you with your assigned rider.</p>
+
+  <h2>3. Third-Party Services &amp; Data Sharing</h2>
+  
+<ul>
+  <li><strong>Google Maps Platform (Google LLC):</strong> Interactive map rendering and location visualization.</li>
+  <li><strong>Vercel &amp; Supabase:</strong> Cloud API hosting and PostgreSQL database infrastructure (encrypted via HTTPS/TLS).</li>
+</ul>
+<p>This app does <strong>not</strong> include third-party advertising SDKs or Firebase Analytics/Crashlytics in its current codebase.</p>
+  <p>We do not sell user personal data to third parties.</p>
+
+  <h2>4. Data Security</h2>
+  <p>All network traffic between the app and Feedo backend servers is encrypted in transit using HTTPS/TLS. Release Android builds disable cleartext HTTP traffic.</p>
+
+  <h2>5. Data Retention &amp; Deletion</h2>
+  <p>We retain account and order records only as long as necessary to provide delivery services and comply with legal/accounting obligations. Users may request account or personal data deletion by emailing <span class="placeholder">vyashu260@gmail.com</span> or via <span class="placeholder">https://my-feed-three.vercel.app/privacy/account-deletion.html</span>.</p>
+
+  <h2>6. Children's Privacy</h2>
+  <p>This application is not directed to children under 13 (or the applicable age of digital consent in your jurisdiction), and we do not knowingly collect personal data from children.</p>
+
+  <h2>7. Contact Us</h2>
+  <p>For privacy inquiries or data deletion requests, contact <span class="placeholder">Feedo</span> at <span class="placeholder">vyashu260@gmail.com</span> or visit <span class="placeholder">https://my-feed-three.vercel.app</span>.</p>
+</body>
+</html>
