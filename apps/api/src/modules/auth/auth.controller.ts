@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Get, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Post, Body, Get, Query, Res, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { OtpService } from './otp.service';
 import { RegisterDto } from './dto/register.dto';
@@ -42,6 +42,48 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async googleSession(@Body() body: { email: string; fullName?: string; phone?: string; role?: any }) {
     return this.authService.loginWithGoogle(body);
+  }
+
+  @Get('oauth-callback')
+  oauthCallback(@Query('scheme') scheme: string | undefined, @Res() res: any) {
+    const allowedSchemes = new Set([
+      'com.customer.feedo',
+      'com.restaurant.feedo',
+      'com.delivery.feedo',
+    ]);
+    const safeScheme = scheme && allowedSchemes.has(scheme) ? scheme : 'com.customer.feedo';
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Returning to Feedo...</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;background:#0a0a0d;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}
+    .card{max-width:360px;width:100%;background:#141419;border:1px solid #27272f;border-radius:16px;padding:28px 22px}
+    .btn{display:inline-block;margin-top:18px;padding:13px 22px;background:#facc15;color:#111827;font-weight:800;border-radius:12px;text-decoration:none;font-size:15px}
+    p{color:#9ca3af;font-size:14px;line-height:1.5}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Google Sign-In Complete</h2>
+    <p>Returning you to the Feedo app now...</p>
+    <a id="openApp" class="btn" href="${safeScheme}://auth/callback">Open Feedo App</a>
+  </div>
+  <script>
+    (function(){
+      var suffix = window.location.hash || window.location.search || '';
+      var target = '${safeScheme}://auth/callback' + suffix;
+      var btn = document.getElementById('openApp');
+      if (btn) btn.setAttribute('href', target);
+      window.location.replace(target);
+    })();
+  </script>
+</body>
+</html>`;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.status(200).send(html);
   }
 
   @Post('restaurant-session')
