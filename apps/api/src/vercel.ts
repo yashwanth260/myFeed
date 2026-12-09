@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import './config/sanitize-env';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';

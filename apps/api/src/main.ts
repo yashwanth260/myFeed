@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import './config/sanitize-env';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
