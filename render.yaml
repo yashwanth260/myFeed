@@ -1,17 +1,10 @@
-databases:
-  - name: feedo-db
-    databaseName: feedo_db
-    user: feedo
-    plan: free
-    region: oregon
-
 services:
   - type: web
     name: feedo-core-api
     runtime: node
     plan: free
     region: oregon
-    buildCommand: npm install && npm run prisma:generate && npx prisma migrate deploy && npm run build:api
+    buildCommand: npm install && npm run prisma:generate && npm run build:api
     startCommand: npm run start:api
     healthCheckPath: /api/v1/health
     envVars:
@@ -22,13 +15,13 @@ services:
       - key: API_PREFIX
         value: api/v1
       - key: DATABASE_URL
-        fromDatabase:
-          name: feedo-db
-          property: connectionString
-      - key: MONGODB_URI
         sync: false
-      - key: MONGODB_DB_NAME
-        value: feedo_catalog
+      - key: DIRECT_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
       - key: REDIS_URL
         sync: false
       - key: REDIS_TLS
@@ -38,7 +31,7 @@ services:
       - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: CORS_ORIGINS
-        sync: false
+        value: "*"
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET
