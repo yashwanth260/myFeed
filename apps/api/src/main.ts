@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const express = require('express');
+import * as path from 'path';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { envConfig, validateProductionEnv } from './config/env.config';
@@ -128,6 +129,10 @@ async function bootstrap() {
   httpAdapter.get('/', apiInfoHandler);
   httpAdapter.get('/api', apiInfoHandler);
   httpAdapter.get('/api/v1', apiInfoHandler);
+
+  // Serve Admin Portal statically at /admin
+  const adminDir = path.resolve(process.cwd(), 'apps/admin');
+  app.use('/admin', express.static(adminDir));
 
   // 6. Graceful Process Signal Handling
   const shutdown = async (signal: string) => {
