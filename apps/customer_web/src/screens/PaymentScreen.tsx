@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
 import { useNotifications } from '../context/NotificationContext';
 import { referralService } from '../services/referralService';
+import { refreshCustomerTokenIfNeeded } from '../services/api';
 import {
   ArrowLeft,
   ShieldCheck,
@@ -125,10 +126,42 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({ onBack, onPaymentS
       const amountPaise = Math.max(100, Math.round(finalPayableAmount * 100));
       const apiBase = getApiBaseUrl();
 
+      let token = await refreshCustomerTokenIfNeeded();
+      if (!token && (user?.email || user?.phone)) {
+        try {
+          const authRes = await fetch(`${apiBase}/auth/google-session`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: user?.email || `${(user?.phone || '').replace(/\D/g, '')}@feedo.app`,
+              fullName: user?.name || 'Feedo Customer',
+              phone: user?.phone || '',
+              role: 'CUSTOMER',
+            }),
+          });
+          if (authRes.ok) {
+            const authJson = await authRes.json();
+            const authData = authJson?.data ?? authJson;
+            if (authData?.accessToken) {
+              token = authData.accessToken;
+              window.localStorage.setItem('feedo_customer_token', authData.accessToken);
+              if (authData.refreshToken) {
+                window.localStorage.setItem('feedo_customer_refresh_token', authData.refreshToken);
+              }
+            }
+          }
+        } catch {}
+      }
+
+      const authHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+
       // Step 1: Create Razorpay Order on backend
       const orderRes = await fetch(`${apiBase}/create-order`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           amount: amountPaise,
           currency: 'INR',
@@ -174,9 +207,13 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({ onBack, onPaymentS
         }) => {
           try {
             // Step 3: Verify HMAC-SHA256 signature on backend
+            const latestToken = (await refreshCustomerTokenIfNeeded()) || token;
             const verifyRes = await fetch(`${apiBase}/verify-payment`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                ...(latestToken ? { Authorization: `Bearer ${latestToken}` } : {}),
+              },
               body: JSON.stringify({
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,

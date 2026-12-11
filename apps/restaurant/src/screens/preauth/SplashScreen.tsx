@@ -7,8 +7,10 @@ export const SplashScreen: React.FC<{ onComplete?: () => void }> = ({ onComplete
   const finishedRef = useRef(false);
 
   const determineNextScreen = useCallback(async () => {
+    const hasLocalToken =
+      typeof window !== 'undefined' && !!window.localStorage.getItem('feedo_restaurant_token');
     const userRes = await authService.getCurrentUser();
-    const isAuthenticated = userRes.success && !!userRes.data;
+    const isAuthenticated = (userRes.success && !!userRes.data) || (hasLocalToken && !!restaurant.restaurantName);
 
     if (isAuthenticated) {
       const regStatus = restaurant.regStatus || 'DRAFT';
@@ -24,13 +26,7 @@ export const SplashScreen: React.FC<{ onComplete?: () => void }> = ({ onComplete
       }
     }
 
-    const permissionsDone = localStorage.getItem('feedo_permissions_setup_done') === 'true';
-    if (permissionsDone) {
-      setScreen('login');
-      return;
-    }
-
-    setScreen('welcome');
+    setScreen('register');
   }, [setScreen, restaurant.regStatus, restaurant.restaurantName]);
 
   const finishSplash = useCallback(() => {

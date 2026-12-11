@@ -234,6 +234,39 @@ export class AuthService {
         throw new UnauthorizedException('Account is suspended or pending approval');
       }
 
+      if (user.role === Role.DELIVERY_PARTNER) {
+        let partnerStatus: string | null = null;
+        if (this.prisma.isDbAvailable) {
+          try {
+            const dp = await this.prisma.deliveryPartner.findFirst({
+              where: {
+                OR: [
+                  { email: { equals: emailNorm, mode: 'insensitive' } },
+                  ...(user.phone ? [{ phone: user.phone }] : []),
+                ],
+              },
+              select: { status: true },
+            });
+            if (dp?.status) partnerStatus = dp.status;
+          } catch {}
+        }
+        if (!partnerStatus) {
+          const shared = sharedDeliveryPartners.find(
+            (p: any) =>
+              (p.email || '').toLowerCase() === emailNorm ||
+              (user.phone && p.phone === user.phone),
+          );
+          if (shared?.status) partnerStatus = shared.status;
+        }
+        if (partnerStatus && partnerStatus !== 'APPROVED') {
+          throw new UnauthorizedException(
+            partnerStatus === 'REJECTED'
+              ? 'Your delivery partner application was rejected by management.'
+              : 'Your delivery partner application is pending admin approval.',
+          );
+        }
+      }
+
       const tokens = this.generateTokens(user.id, user.email, user.role);
 
       return {

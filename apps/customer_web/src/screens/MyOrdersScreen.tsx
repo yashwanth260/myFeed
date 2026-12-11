@@ -219,11 +219,25 @@ export const MyOrdersScreen: React.FC<MyOrdersScreenProps> = ({
       {/* Invoice / Receipt Modal */}
       {selectedReceipt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md">
-          <div className="w-full max-w-md bg-feedo-card border border-feedo-gold/30 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <div>
-                <h3 className="text-base font-black text-white">Feedo Tax Invoice</h3>
-                <p className="text-xs text-feedo-gold font-medium">#{selectedReceipt.orderNumber}</p>
+          <div className="relative w-full max-w-md bg-feedo-card border border-feedo-gold/30 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden rounded-3xl">
+              <img
+                src="/images/feedo-logo.png"
+                alt=""
+                className="w-44 h-auto max-h-44 object-contain opacity-[0.08]"
+              />
+            </div>
+            <div className="relative z-10 flex items-center justify-between pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/images/feedo-logo.png"
+                  alt="Feedo"
+                  className="h-9 w-auto max-w-[44px] object-contain"
+                />
+                <div>
+                  <h3 className="text-base font-black text-white">Feedo Tax Invoice</h3>
+                  <p className="text-xs text-feedo-gold font-medium">#{selectedReceipt.orderNumber}</p>
+                </div>
               </div>
               <button
                 onClick={() => setSelectedReceipt(null)}

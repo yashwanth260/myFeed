@@ -38,7 +38,8 @@ const AppContent: React.FC = () => {
 
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     try {
-      return !window.location.hash.includes('access_token=');
+      if (window.location.hash.includes('access_token=')) return false;
+      return sessionStorage.getItem('feedo_delivery_splash_shown') !== '1';
     } catch {
       return true;
     }

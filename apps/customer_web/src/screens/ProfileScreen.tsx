@@ -310,20 +310,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogo
       <div className="bg-feedo-card border border-feedo-gold/30 rounded-3xl p-5 shadow-gold-sm relative overflow-hidden">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-4">
-            <div className="relative">
-              <img
-                src={
-                  user?.avatarUrl ||
-                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'
-                }
-                alt={user?.name}
-                className="w-16 h-16 rounded-2xl object-cover border-2 border-feedo-gold/60 shadow-md"
-              />
-              <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-feedo-gold text-black flex items-center justify-center text-[10px] font-bold">
-                ✓
-              </span>
-            </div>
-
             <div>
               <h2 className="text-base sm:text-lg font-black text-white">{user?.name || 'Feedo Customer'}</h2>
               <div className="flex items-center gap-2 mt-0.5">

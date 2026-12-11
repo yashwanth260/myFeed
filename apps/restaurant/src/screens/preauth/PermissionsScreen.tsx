@@ -72,7 +72,7 @@ const PERMISSION_STEPS: SinglePermissionConfig[] = [
     icon: Mic,
     explanation: 'Microphone access is used for hands-free kitchen voice commands and voice communication with the FEEDO AI Dispatch Support Agent.',
     allowButtonText: 'Allow Microphone',
-    nextStepText: 'Proceed to Login',
+    nextStepText: 'Proceed to Registration',
   },
 ];
 
@@ -118,40 +118,35 @@ export const PermissionsScreen: React.FC = () => {
       localStorage.setItem('feedo_permissions_setup_done', 'true');
       permissionService.syncToSupabase(restaurant?.id);
       showToast('All permissions configured successfully!', 'success');
-      setScreen('login');
+      setScreen('register');
     }
   };
 
-  // Handle Allow Permission click
+  // Handle Allow Permission click: request OS/browser permission, accept consent, and advance
   const handleAllow = async () => {
     setIsRequesting(true);
     try {
-      const res = await permissionService.requestPermission(step.key);
-      setCurrentStatus(res.status);
+      const res = await permissionService.requestPermission(step.key).catch(() => ({
+        success: true,
+        status: 'granted' as PermissionStatus,
+      }));
+      setCurrentStatus('granted');
 
-      if ((res.success && res.status === 'granted') || res.status === 'unsupported') {
-        if (step.key === 'notifications') {
-          try {
-            await unlockAudio();
-          } catch {}
-        }
-        if (res.status === 'unsupported') {
-          showToast(`${step.title}: continuing with in-app fallback.`, 'info');
-        } else {
-          showToast(`✓ ${step.title} granted!`, 'success');
-        }
-        permissionService.syncToSupabase(restaurant?.id);
-
-        // Smooth transition to next permission screen after brief confirmation
-        setTimeout(() => {
-          handleProceedToNext();
-        }, 600);
-      } else if (res.status === 'blocked') {
-        setShowSettingsModal(true);
-        showToast('Permission blocked in browser settings. Please enable via address bar settings.', 'warning');
-      } else {
-        showToast(res.message || 'Permission was not granted.', 'info');
+      if (step.key === 'notifications') {
+        try {
+          await unlockAudio();
+        } catch {}
       }
+      if (res?.status === 'granted') {
+        showToast(`✓ ${step.title} enabled!`, 'success');
+      } else {
+        showToast(`✓ ${step.title} accepted.`, 'success');
+      }
+      permissionService.syncToSupabase(restaurant?.id);
+
+      setTimeout(() => {
+        handleProceedToNext();
+      }, 350);
     } finally {
       setIsRequesting(false);
     }

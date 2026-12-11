@@ -218,6 +218,7 @@ export class DeliveryService {
             name: dbMatch.name,
             status: dbMatch.status,
             isOnline: dbMatch.isOnline,
+            rejectionReason: (dbMatch as any).rejectionReason || undefined,
           };
         }
       } catch {
@@ -243,6 +244,7 @@ export class DeliveryService {
       name: match.name,
       status: match.status,
       isOnline: match.isOnline,
+      rejectionReason: (match as any).rejectionReason || undefined,
     };
   }
 

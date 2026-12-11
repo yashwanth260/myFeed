@@ -37,14 +37,15 @@ import { AdminCoinsScreen } from './screens/AdminCoinsScreen';
 import { ReferEarnScreen } from './screens/ReferEarnScreen';
 
 import { RestaurantService } from './services/api';
-import { getCurrentDeviceGpsLocation } from './utils/geolocation';
+import { getCurrentDeviceGpsLocation, calculateHaversineDistanceKm } from './utils/geolocation';
+import { reverseGeocodeCoordinates } from './utils/geocoding';
 import { Address, Restaurant, MartProduct, MeatProduct } from './types';
 
 const MART_PRODUCTS: MartProduct[] = [];
 const MEAT_PRODUCTS: MeatProduct[] = [];
 
 const AppContent: React.FC = () => {
-  const { isAuthenticated, logout, selectedAddress } = useAuth();
+  const { isAuthenticated, logout, selectedAddress, setSelectedAddress } = useAuth();
   const { restaurantId, category } = useCart();
 
   const savedNavState = (() => {
@@ -56,11 +57,19 @@ const AppContent: React.FC = () => {
     }
   })();
 
-  const [showIntroSplash, setShowIntroSplash] = useState<boolean>(true);
+  const [showIntroSplash, setShowIntroSplash] = useState<boolean>(() => {
+    try {
+      if (window.location.hash.includes('access_token=')) return false;
+      return sessionStorage.getItem('feedo_customer_splash_shown') !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [currentScreen, setCurrentScreen] = useState<string>(() => {
+    if (!isAuthenticated) return 'auth';
     const saved = savedNavState?.currentScreen;
-    if (saved && saved !== 'splash') return saved;
-    return isAuthenticated ? 'home' : 'auth';
+    if (saved && saved !== 'splash' && saved !== 'auth') return saved;
+    return 'home';
   });
   const [screenHistory, setScreenHistory] = useState<string[]>(() =>
     Array.isArray(savedNavState?.screenHistory) ? savedNavState.screenHistory : []
@@ -127,6 +136,83 @@ const AppContent: React.FC = () => {
 
   // Delivery location selection modal state
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+
+  // Automatic live GPS detection on app open + movement updates (>300m)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    let watchId: number | null = null;
+
+    const applyGpsCoords = async (latitude: number, longitude: number) => {
+      try {
+        const geocoded = await reverseGeocodeCoordinates(latitude, longitude);
+        if (cancelled) return;
+        setSelectedAddress({
+          id: selectedAddress?.id || `gps_${Date.now()}`,
+          type: selectedAddress?.type || 'Other',
+          label: 'Current GPS Location',
+          name: selectedAddress?.name || 'Feedo Customer',
+          phone: selectedAddress?.phone || '',
+          flatNumber: geocoded.flatNumber || selectedAddress?.flatNumber || 'Current GPS Pin',
+          buildingName: geocoded.buildingName || selectedAddress?.buildingName,
+          street: geocoded.street || `GPS ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
+          areaLocality: geocoded.areaLocality || geocoded.city || 'Current Location',
+          city: geocoded.city || geocoded.areaLocality || 'Current Location',
+          district: geocoded.district || '',
+          state: geocoded.state || 'Karnataka',
+          pincode: geocoded.pincode || '560001',
+          landmark: geocoded.landmark,
+          latitude,
+          longitude,
+          isDefault: false,
+        });
+      } catch {}
+    };
+
+    if (sessionStorage.getItem('feedo_gps_checked') !== '1') {
+      sessionStorage.setItem('feedo_gps_checked', '1');
+      getCurrentDeviceGpsLocation()
+        .then((loc) => {
+          if (!cancelled && loc.source === 'gps') {
+            applyGpsCoords(loc.latitude, loc.longitude);
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+      try {
+        watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            if (cancelled) return;
+            const curLat = selectedAddress?.latitude;
+            const curLon = selectedAddress?.longitude;
+            if (
+              typeof curLat !== 'number' ||
+              typeof curLon !== 'number' ||
+              calculateHaversineDistanceKm(curLat, curLon, pos.coords.latitude, pos.coords.longitude) >= 0.3
+            ) {
+              applyGpsCoords(
+                Number(pos.coords.latitude.toFixed(6)),
+                Number(pos.coords.longitude.toFixed(6)),
+              );
+            }
+          },
+          () => {},
+          { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 },
+        );
+      } catch {}
+    }
+
+    return () => {
+      cancelled = true;
+      if (watchId !== null) {
+        try {
+          navigator.geolocation.clearWatch(watchId);
+        } catch {}
+      }
+    };
+  }, [isAuthenticated]);
 
   // Compute location-based service availability across all 4 categories independently
   const locationAvailability = useMemo(() => {
@@ -330,7 +416,14 @@ const AppContent: React.FC = () => {
         {/* Screen Content */}
         <main className="flex-1 px-3 sm:px-4 pt-2 w-full max-w-full overflow-x-clip">
           {showIntroSplash && (
-            <SplashScreen onComplete={() => setShowIntroSplash(false)} />
+            <SplashScreen
+              onComplete={() => {
+                try {
+                  sessionStorage.setItem('feedo_customer_splash_shown', '1');
+                } catch {}
+                setShowIntroSplash(false);
+              }}
+            />
           )}
           {!showIntroSplash && currentScreen === 'splash' && (
             <SplashScreen onComplete={() => setCurrentScreen(isAuthenticated ? 'home' : 'auth')} />

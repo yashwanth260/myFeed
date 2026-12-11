@@ -6,7 +6,7 @@ import { cleanPhoneNumber, CustomerDatabase } from '../services/customerDatabase
 import { PolicyModal, PolicyTab } from '../components/common/PolicyModal';
 import { AddressMapPicker } from '../components/common/AddressMapPicker';
 import { reverseGeocodeCoordinates } from '../utils/geocoding';
-import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback } from '../utils/supabaseGoogleAuth';
+import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback, registerGoogleCallbackListener, GoogleOAuthUser } from '../utils/supabaseGoogleAuth';
 import { getCurrentDeviceGpsLocation } from '../utils/geolocation';
 import { CustomerRegistrationData, UserProfile } from '../types';
 import { referralService } from '../services/referralService';
@@ -53,7 +53,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
   const { loginWithPhone, completeRegistration, guestLogin } = useAuth();
 
   useEffect(() => {
-    consumeSupabaseGoogleCallback().then(async (gUser) => {
+    const handleGoogleUser = async (gUser: GoogleOAuthUser | null) => {
       if (!gUser) return;
       try {
         const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
@@ -79,16 +79,40 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
           }
           window.dispatchEvent(new Event('feedo-customer-auth-changed'));
         }
-        if (data?.isNewProfile) {
+        if (data?.isNewProfile || !data?.user?.phone) {
           setFullName(gUser.name || '');
           setEmail(gUser.email || '');
           setStage('NEW_REG_STEP2_PERSONAL');
           return;
         }
-      } catch {}
+        if (data?.user) {
+          const existingProfile: UserProfile = {
+            id: data.user.id,
+            name: data.user.fullName || gUser.name || 'Feedo Customer',
+            phone: data.user.phone || '',
+            email: data.user.email || gUser.email,
+            avatarUrl: data.user.avatarUrl || gUser.avatarUrl,
+            addresses: Array.isArray(data.user.addresses) ? data.user.addresses : [],
+            mobileVerified: true,
+            termsAccepted: true,
+          };
+          window.localStorage.setItem('feedo_user', JSON.stringify(existingProfile));
+          window.dispatchEvent(new Event('feedo-customer-auth-changed'));
+          onSuccess();
+          return;
+        }
+      } catch {
+        setFullName(gUser.name || '');
+        setEmail(gUser.email || '');
+        setStage('NEW_REG_STEP2_PERSONAL');
+        return;
+      }
       guestLogin();
       onSuccess();
-    });
+    };
+
+    consumeSupabaseGoogleCallback().then(handleGoogleUser);
+    return registerGoogleCallbackListener(handleGoogleUser);
   }, []);
 
   const savedCustomerRegDraft = (() => {
@@ -291,8 +315,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
     const cleanPrimary = cleanPhoneNumber(primary);
 
     if (!cleanAlt) {
-      setAlternatePhoneError('');
-      return true;
+      setAlternatePhoneError('Alternate mobile number is mandatory.');
+      return false;
     }
     if (!/^[6-9]\d{9}$/.test(cleanAlt)) {
       setAlternatePhoneError('Alternate mobile number must be a valid 10-digit Indian number.');
@@ -523,14 +547,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
     e.preventDefault();
     setGlobalError('');
 
+    const primaryDigits = cleanPhoneNumber(verifiedPrimaryPhone || mobileInput);
+    const isPrimaryOk = /^[6-9]\d{9}$/.test(primaryDigits);
+    if (!isPrimaryOk) {
+      setGlobalError('Please enter a valid 10-digit primary mobile number (starting with 6-9).');
+    }
     const isNameOk = validateFullName(fullName);
-    const isAltOk = validateAlternatePhone(alternatePhone, verifiedPrimaryPhone);
+    const isAltOk = validateAlternatePhone(alternatePhone, primaryDigits);
     const isMailOk = validateEmail(email);
 
-    if (!isNameOk || !isAltOk || !isMailOk) {
+    if (!isPrimaryOk || !isNameOk || !isAltOk || !isMailOk) {
       return;
     }
 
+    setVerifiedPrimaryPhone(primaryDigits);
     setStage('NEW_REG_STEP3_ADDRESS');
   };
 
@@ -836,11 +866,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
               </p>
             </div>
 
-            {/* 3. Alternate Mobile Number (Optional) */}
+            {/* 3. Alternate Mobile Number (Mandatory) */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-gray-300 flex items-center justify-between">
                 <span>3. Alternate Mobile Number</span>
-                <span className="text-[10px] text-gray-400">Optional</span>
+                <span className="text-[10px] text-feedo-gold">Mandatory</span>
               </label>
               <div className="flex items-center gap-2">
                 <div className="px-3 py-3 rounded-2xl bg-black/40 border border-white/10 text-xs font-bold text-white select-none">

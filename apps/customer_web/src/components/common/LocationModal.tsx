@@ -115,8 +115,17 @@ export const LocationModal: React.FC<LocationModalProps> = ({ isOpen, onClose })
       addAddress(detected);
       setSelectedAddress(detected);
       onClose();
-    } catch {
-      setFormError('Could not detect GPS location. Please allow browser location permission or pin your address on the map.');
+    } catch (err: any) {
+      const code = err?.code;
+      if (code === 1) {
+        setFormError('Location permission denied. Please allow location access in device/browser settings or select your address manually.');
+      } else if (code === 2) {
+        setFormError('Device GPS is turned off or unavailable. Enable GPS or enter your address manually below.');
+      } else if (code === 3) {
+        setFormError('Location request timed out. Please retry GPS detection or select your address manually.');
+      } else {
+        setFormError(err?.message || 'Could not detect GPS location. Please allow location permission or enter your address manually.');
+      }
     } finally {
       setIsDetecting(false);
     }

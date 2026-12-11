@@ -54,9 +54,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(() => {
     try {
       const saved = localStorage.getItem('feedo_user');
-      return saved ? JSON.parse(saved) : DEFAULT_USER; // Default logged in for smooth test flow
+      return saved ? JSON.parse(saved) : null;
     } catch {
-      return DEFAULT_USER;
+      return null;
     }
   });
 
@@ -86,6 +86,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.removeItem('feedo_user');
     }
   }, [user]);
+
+  useEffect(() => {
+    const syncFromStorage = () => {
+      try {
+        const saved = localStorage.getItem('feedo_user');
+        if (saved) {
+          setUser(JSON.parse(saved));
+        }
+      } catch {}
+    };
+    window.addEventListener('feedo-customer-auth-changed', syncFromStorage);
+    return () => window.removeEventListener('feedo-customer-auth-changed', syncFromStorage);
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('feedo_addresses', JSON.stringify(addresses));

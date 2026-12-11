@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { AccountStatus } from '../../types';
 import { ApplicationStatusScreens } from './ApplicationStatusScreens';
 import { PartnerRegistrationWizard } from './PartnerRegistrationWizard';
-import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback } from '../../utils/supabaseGoogleAuth';
+import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback, registerGoogleCallbackListener, GoogleOAuthUser } from '../../utils/supabaseGoogleAuth';
 import {
   ArrowRight,
   ShieldCheck,
@@ -125,21 +125,23 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
   const [viewState, setViewState] = useState<'LOGIN' | 'OTP' | 'REGISTRATION' | 'STATUS_SCREEN'>(() => {
     try {
       const saved = localStorage.getItem('feedo_delivery_auth_view');
+      if (saved === 'LOGIN') return 'LOGIN';
+      if (saved === 'STATUS_SCREEN') return 'STATUS_SCREEN';
       if (saved === 'REGISTRATION') return 'REGISTRATION';
     } catch {}
-    return 'LOGIN';
+    return 'REGISTRATION';
   });
 
   useEffect(() => {
     try {
-      if (viewState === 'REGISTRATION') {
-        localStorage.setItem('feedo_delivery_auth_view', 'REGISTRATION');
+      if (viewState === 'REGISTRATION' || viewState === 'LOGIN' || viewState === 'STATUS_SCREEN') {
+        localStorage.setItem('feedo_delivery_auth_view', viewState);
       } else {
         localStorage.removeItem('feedo_delivery_auth_view');
       }
     } catch {}
   }, [viewState]);
-  const [phone, setPhone] = useState<string>('9999999999');
+  const [phone, setPhone] = useState<string>('');
   const [otp, setOtp] = useState<string>('');
   const [otpInfoMessage, setOtpInfoMessage] = useState<string>('');
   const [error, setError] = useState<string>('');
@@ -188,13 +190,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
   }, [viewState]);
 
   useEffect(() => {
-    consumeSupabaseGoogleCallback().then(async (gUser) => {
+    const handleGoogleUser = async (gUser: GoogleOAuthUser | null) => {
       if (!gUser) return;
       try {
         const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
         const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
         const apiBase =
-          (import.meta as any).env?.VITE_API_BASE_URL ||
+          (import.meta as any)?.env?.VITE_API_BASE_URL ||
           (isHttps ? `${window.location.origin}/api/v1` : `http://${host}:4000/api/v1`);
         const res = await fetch(`${apiBase}/auth/google-session`, {
           method: 'POST',
@@ -222,18 +224,29 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
         localStorage.setItem('feedo_delivery_reg_step', '2');
         setViewState('REGISTRATION');
       } catch {
+        localStorage.setItem('feedo_delivery_google_user', JSON.stringify({ name: gUser.name, email: gUser.email }));
         localStorage.setItem('feedo_delivery_reg_step', '2');
         setViewState('REGISTRATION');
       }
-    });
+    };
+
+    consumeSupabaseGoogleCallback().then(handleGoogleUser);
+    return registerGoogleCallbackListener(handleGoogleUser);
   }, []);
 
-  // Automatically unlock dashboard when Admin approves partner while on STATUS_SCREEN
+  // Automatically move delivery partner to Login page when Admin approves application
   useEffect(() => {
     if (viewState === 'STATUS_SCREEN' && partner.accountStatus === 'APPROVED') {
-      onSuccessLogin();
+      if (partner.phone) {
+        setPhone(partner.phone.replace(/\D/g, '').slice(-10));
+      }
+      setOtpInfoMessage('🎉 Application approved by Admin! Please sign in with your registered mobile number.');
+      localStorage.setItem('feedo_delivery_auth_view', 'LOGIN');
+      setViewState('LOGIN');
+    } else if (viewState === 'STATUS_SCREEN' && (partner.accountStatus === 'REJECTED' || partner.accountStatus === 'SUSPENDED')) {
+      setBlockedStatus(partner.accountStatus);
     }
-  }, [viewState, partner.accountStatus, onSuccessLogin]);
+  }, [viewState, partner.accountStatus, partner.phone]);
 
   // Carousel touch swipe handling
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -391,9 +404,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
           setViewState('LOGIN');
         }}
         onCompletedRegistration={() => {
-          localStorage.removeItem('feedo_delivery_auth_view');
           localStorage.removeItem('feedo_delivery_reg_step');
           localStorage.removeItem('feedo_delivery_reg_draft');
+          localStorage.setItem('feedo_delivery_auth_view', 'STATUS_SCREEN');
           setBlockedStatus('UNDER_REVIEW');
           setViewState('STATUS_SCREEN');
         }}
@@ -406,6 +419,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
       <ApplicationStatusScreens
         status={blockedStatus}
         applicationId={partner.applicationId || 'FD-APP-102938'}
+        rejectionReason={(partner as any).rejectionReason}
         onBackToLogin={() => setViewState('LOGIN')}
         onOpenSupport={() => {
           if (onOpenSupport) onOpenSupport();

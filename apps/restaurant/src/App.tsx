@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
+import { consumeSupabaseGoogleCallback, registerGoogleCallbackListener, GoogleOAuthUser } from './utils/supabaseGoogleAuth';
 import { ToastContainer } from './components/common/ToastContainer';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
@@ -55,7 +56,8 @@ import {
 const MainAppContent: React.FC = () => {
   const [showIntroSplash, setShowIntroSplash] = React.useState(() => {
     try {
-      return !window.location.hash.includes('access_token=');
+      if (window.location.hash.includes('access_token=')) return false;
+      return sessionStorage.getItem('feedo_restaurant_splash_shown') !== '1';
     } catch {
       return true;
     }
@@ -71,21 +73,10 @@ const MainAppContent: React.FC = () => {
   } = useApp();
 
   React.useEffect(() => {
-    const hash = typeof window !== 'undefined' && window.location.hash ? window.location.hash.replace(/^#/, '') : '';
-    if (!hash.includes('access_token=')) return;
-    const params = new URLSearchParams(hash);
-    const accessToken = params.get('access_token');
-    if (!accessToken) return;
-    const parts = accessToken.split('.');
-    if (parts.length !== 3) return;
-    try {
-      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const payloadJwt = JSON.parse(atob(base64));
-      if (!payloadJwt?.email) return;
-      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
-      const meta = payloadJwt.user_metadata || {};
-      const gEmail = payloadJwt.email as string;
-      const gName = (meta.full_name || meta.name || gEmail.split('@')[0] || '') as string;
+    const handleGoogleUser = (gUser: GoogleOAuthUser | null) => {
+      if (!gUser?.email) return;
+      const gEmail = gUser.email;
+      const gName = gUser.name || gEmail.split('@')[0] || '';
 
       localStorage.setItem('feedo_permissions_setup_done', 'true');
       const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
@@ -137,7 +128,10 @@ const MainAppContent: React.FC = () => {
           sessionStorage.setItem('feedo_new_registration', 'true');
           setScreen('register');
         });
-    } catch {}
+    };
+
+    consumeSupabaseGoogleCallback().then(handleGoogleUser);
+    return registerGoogleCallbackListener(handleGoogleUser);
   }, [setScreen, updateRestaurant]);
 
   const isPreAuth = [
@@ -228,7 +222,16 @@ const MainAppContent: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FFFBF0] text-[#1A1A1A] font-sans selection:bg-[#F5D77A] selection:text-[#1A1A1A] overflow-x-clip flex flex-col">
-      {showIntroSplash && <SplashScreen onComplete={() => setShowIntroSplash(false)} />}
+      {showIntroSplash && (
+        <SplashScreen
+          onComplete={() => {
+            try {
+              sessionStorage.setItem('feedo_restaurant_splash_shown', '1');
+            } catch {}
+            setShowIntroSplash(false);
+          }}
+        />
+      )}
       {/* Modals & Slide-overs */}
       <ToastContainer />
       <IncomingOrderModal />

@@ -162,11 +162,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               : p
           )
         );
-        setIsAuthenticated(true);
-        localStorage.setItem('feedo_partner_auth', 'true');
-        window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
+        window.dispatchEvent(new Event('feedo-delivery-approved'));
       } else if (mappedStatus === 'REJECTED' || mappedStatus === 'SUSPENDED') {
-        setPartner((prev) => ({ ...prev, accountStatus: mappedStatus }));
+        setPartner((prev) => ({
+          ...prev,
+          accountStatus: mappedStatus,
+          ...(remote.rejectionReason ? { rejectionReason: remote.rejectionReason } : {}),
+        } as any));
         setIsAuthenticated(false);
         localStorage.removeItem('feedo_partner_auth');
       }

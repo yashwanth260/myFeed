@@ -281,7 +281,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const savedView = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_rest_auth_view') : null;
       if (savedView === 'register' || savedView === 'documents') return savedView;
       const savedScreen = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_current_screen') : null;
-      if (savedScreen && savedScreen !== 'splash') {
+      const hasToken = typeof window !== 'undefined' && !!window.localStorage.getItem('feedo_restaurant_token');
+      if (savedScreen && savedScreen !== 'splash' && (hasToken || savedScreen === 'register' || savedScreen === 'login')) {
         return savedScreen as ScreenName;
       }
     } catch {}

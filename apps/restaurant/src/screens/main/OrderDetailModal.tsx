@@ -85,26 +85,35 @@ export const OrderDetailModal: React.FC = () => {
   const handlePrintBill = (layout: 'thermal' | 'a4') => {
     if (!selectedOrder) return;
     const isThermal = layout === 'thermal';
+    const logoUrl = `${window.location.origin}/feedo-logo.png`;
+    const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const invNo = selectedOrder.orderNumber || selectedOrder.id;
+    const totalAdjustments = (selectedOrder.deliveryFee || 0) + (selectedOrder.platformFee || 0) - (selectedOrder.discount || 0);
+
     const itemsRows = (selectedOrder.items || [])
       .map(
         (it) =>
-          `<tr><td style="padding:4px 0;">${it.quantity}x ${it.name}</td><td style="text-align:right;padding:4px 0;">₹${it.price * it.quantity}</td></tr>`,
+          `<tr><td style="padding:5px 0;">${it.quantity} ${it.name} (₹${it.price})</td><td style="text-align:right;padding:5px 0;font-variant-numeric:tabular-nums;">₹${it.price * it.quantity}</td></tr>`,
       )
       .join('');
-    const html = `<!doctype html><html><head><title>Bill ${selectedOrder.orderNumber || selectedOrder.id}</title>
+
+    const thermalHtml = `<!doctype html><html><head><title>Bill ${invNo}</title>
       <style>
-        @page { size: ${isThermal ? '80mm auto' : 'A4'}; margin: ${isThermal ? '4mm' : '16mm'}; }
-        body { font-family: ${isThermal ? 'monospace' : 'system-ui, sans-serif'}; width: ${isThermal ? '72mm' : '100%'}; margin: 0 auto; color: #111; font-size: ${isThermal ? '12px' : '13px'}; }
+        @page { size: 80mm auto; margin: 4mm; }
+        body { font-family: monospace; width: 72mm; margin: 0 auto; color: #111; font-size: 12px; }
         h2, p { margin: 2px 0; }
         table { width: 100%; border-collapse: collapse; margin: 8px 0; }
         .line { border-top: 1px dashed #666; margin: 8px 0; }
         .pickup { background: #fef3c7; border: 1px solid #d97706; padding: 6px; text-align: center; font-weight: bold; font-size: 15px; margin: 8px 0; }
       </style></head><body>
+      <div style="text-align:center;margin-bottom:6px;">
+        <img src="${logoUrl}" alt="Feedo" style="height:40px;width:auto;max-width:140px;object-fit:contain;display:inline-block;" />
+      </div>
       <h2 style="text-align:center;">${restaurant.restaurantName || 'Feedo Partner Kitchen'}</h2>
       <p style="text-align:center;font-size:11px;">${restaurant.address || ''} ${restaurant.city || ''}</p>
       <p style="text-align:center;font-size:11px;">Ph: ${restaurant.phone || ''}</p>
       <div class="line"></div>
-      <p><strong>Order ID:</strong> ${selectedOrder.orderNumber || selectedOrder.id}</p>
+      <p><strong>Order ID:</strong> ${invNo}</p>
       <p><strong>Status:</strong> ${selectedOrder.status}</p>
       <p><strong>Date:</strong> ${new Date().toLocaleString()}</p>
       <p><strong>Customer:</strong> ${selectedOrder.customerName || 'Customer'} (${selectedOrder.customerPhone || ''})</p>
@@ -122,7 +131,101 @@ export const OrderDetailModal: React.FC = () => {
       </table>
       <script>window.onload = () => { window.print(); };</script>
     </body></html>`;
-    const win = window.open('', '_blank', isThermal ? 'width=360,height=640' : 'width=820,height=900');
+
+    const a4Html = `<!doctype html><html><head><title>Invoice ${invNo}</title>
+      <style>
+        @page { size: A4; margin: 14mm; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #111827; margin: 0; padding: 24px; background: #fff; }
+        .sheet { max-width: 760px; margin: 0 auto; position: relative; }
+        .top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+        .brand-title { font-size: 16px; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; margin: 0 0 4px 0; }
+        .muted { font-size: 12px; color: #374151; line-height: 1.5; margin: 0; }
+        .meta-right { text-align: right; font-size: 12px; line-height: 1.6; }
+        .slip-title { text-align: center; font-size: 22px; font-weight: 800; margin: 20px 0 12px 0; }
+        .hr { border-top: 1.5px solid #1f2937; margin: 10px 0 18px 0; }
+        .info-box { background: #e5e7eb; border-radius: 12px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; }
+        .info-sep { width: 1px; height: 46px; background: #9ca3af; }
+        .cols-wrap { position: relative; padding: 10px 0 18px 0; min-height: 220px; }
+        .watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0; }
+        .watermark img { width: 220px; height: auto; max-height: 220px; object-fit: contain; opacity: 0.13; filter: grayscale(100%); }
+        .cols { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+        .col-head { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 1.5px solid #374151; padding-bottom: 6px; margin-bottom: 10px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .sum-row { border-top: 1px solid #4b5563; margin-top: 14px; padding-top: 10px; display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; }
+        .net-bar { background: #e5e7eb; border-radius: 12px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; margin: 18px 0 22px 0; }
+        .net-label { font-size: 18px; font-weight: 800; }
+        .net-val { font-size: 24px; font-weight: 900; }
+        .footer { border-top: 1px solid #d1d5db; padding-top: 14px; display: flex; justify-content: space-between; gap: 16px; font-size: 11px; color: #374151; margin-top: 24px; }
+        @media print { .no-print { display: none !important; } body { padding: 0; } }
+      </style></head><body>
+      <div class="sheet">
+        <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px;">
+          <button onclick="window.print()" style="padding:8px 16px;border-radius:8px;border:none;background:#111827;color:#fff;font-weight:700;cursor:pointer;">Print / Save PDF</button>
+        </div>
+        <div class="top-row">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="${logoUrl}" alt="Feedo Logo" style="height:44px;width:auto;max-width:110px;object-fit:contain;" />
+            <div>
+              <h1 class="brand-title">${restaurant.restaurantName || 'Feedo Partner Kitchen'}</h1>
+              <p class="muted">${restaurant.address || 'Bengaluru'} ${restaurant.city || ''}</p>
+              <p class="muted">Phone: ${restaurant.phone || 'N/A'} | Feedo Freedom Platform</p>
+            </div>
+          </div>
+          <div class="meta-right">
+            <div><strong>Invoice date:</strong> ${dateStr}</div>
+            <div><strong>Order status:</strong> ${selectedOrder.status}</div>
+            <div><strong>Invoice no:</strong> ${invNo}</div>
+          </div>
+        </div>
+        <div class="slip-title">Restaurant Payment Slip Invoice</div>
+        <div class="hr"></div>
+        <div class="info-box">
+          <div>
+            <div style="font-size:15px;font-weight:800;">${selectedOrder.customerName || 'Valued Customer'}</div>
+            <div style="font-size:12px;color:#374151;margin-top:2px;">Phone: ${selectedOrder.customerPhone || 'N/A'} • ${selectedOrder.paymentMethod || 'Online'}</div>
+          </div>
+          <div class="info-sep"></div>
+          <div style="text-align:right;font-size:12px;color:#374151;line-height:1.5;">
+            <div><strong>Order ID:</strong> ${invNo}</div>
+            <div><strong>Pickup Code:</strong> ${selectedOrder.pickupCode || 'N/A'}</div>
+            <div><strong>Billing terms:</strong> Paid / Due Upon Receipt</div>
+          </div>
+        </div>
+        <div class="cols-wrap">
+          <div class="watermark"><img src="${logoUrl}" alt="Feedo Watermark" /></div>
+          <div class="cols">
+            <div>
+              <div class="col-head">ITEMS &amp; SERVICES RENDERED</div>
+              <table>${itemsRows}</table>
+              <div class="sum-row"><span>Gross item subtotal</span><span>₹${selectedOrder.subtotal}</span></div>
+            </div>
+            <div>
+              <div class="col-head">ADJUSTMENTS, FEES &amp; DISCOUNTS</div>
+              <table>
+                <tr><td style="padding:5px 0;">Delivery Fee</td><td style="text-align:right;padding:5px 0;">₹${selectedOrder.deliveryFee || 0}</td></tr>
+                <tr><td style="padding:5px 0;">Platform Fee</td><td style="text-align:right;padding:5px 0;">₹${selectedOrder.platformFee || 0}</td></tr>
+                ${selectedOrder.discount > 0 ? `<tr><td style="padding:5px 0;">Promo / Discount</td><td style="text-align:right;padding:5px 0;">-₹${selectedOrder.discount}</td></tr>` : ''}
+              </table>
+              <div class="sum-row"><span>Total adjustments</span><span>₹${totalAdjustments}</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="net-bar">
+          <div class="net-label">Net total</div>
+          <div class="net-val">₹${selectedOrder.total}</div>
+        </div>
+        <p style="font-size:12px;color:#374151;margin:0;"><strong>Payment &amp; Fulfillment:</strong> Feedo Freedom Platform | Order #${invNo}${selectedOrder.deliveryPartnerName ? ` | Rider: ${selectedOrder.deliveryPartnerName}` : ''}</p>
+        <div class="footer">
+          <div>Billing support: support@feedo.app</div>
+          <div style="text-align:right;">All services are billed via the Freedom Food Delivery Platform.</div>
+        </div>
+      </div>
+      <script>window.onload = () => { window.print(); };</script>
+    </body></html>`;
+
+    const html = isThermal ? thermalHtml : a4Html;
+    const win = window.open('', '_blank', isThermal ? 'width=360,height=640' : 'width=860,height=960');
     if (win) {
       win.document.open();
       win.document.write(html);
