@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { formatFeedoOrderId } from '../../utils/formatOrderId';
 import { useApp } from '../../context/AppContext';
 import { Order, OrderStatus } from '../../types/order';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -96,6 +97,7 @@ export const OrdersScreen: React.FC = () => {
 
       const matchesSearch =
         order.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        formatFeedoOrderId(order.orderNumber || order.id).toLowerCase().includes(searchQuery.toLowerCase()) ||
         order.customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         order.items.some((i) => i.name.toLowerCase().includes(searchQuery.toLowerCase()));
 
@@ -248,7 +250,7 @@ export const OrdersScreen: React.FC = () => {
                   <div className="flex items-center justify-between border-b border-[#EAE4D3] pb-3 mb-3 gap-2">
                     <div className="min-w-0 flex-1">
                       <span className="text-base font-black font-heading text-[#1A1A1A] tracking-tight block">
-                        #{order.id}
+                        #{formatFeedoOrderId(order.orderNumber || order.id)}
                       </span>
                       <span className="text-[11px] text-[#8C8C8C] tabular-nums font-mono">
                         {order.createdAt}

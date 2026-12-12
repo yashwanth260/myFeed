@@ -385,8 +385,8 @@ export class AuthService {
     const newUser: UserProfile = {
       id: 'usr_' + Date.now().toString(36),
       name: data.fullName.trim(),
-      phone: `+91 ${cleanPhone}`,
-      alternatePhone: `+91 ${cleanAltPhone}`,
+      phone: cleanPhone ? `+91 ${cleanPhone}` : '',
+      alternatePhone: cleanAltPhone ? `+91 ${cleanAltPhone}` : undefined,
       email: data.email.trim(),
       avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
       addresses: [initialAddress],

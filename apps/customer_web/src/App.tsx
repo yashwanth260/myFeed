@@ -523,7 +523,11 @@ const AppContent: React.FC = () => {
           {currentScreen === 'checkout' && (
             <CheckoutScreen
               onBack={() => goBack('cart')}
-              onProceedToPayment={() => handleNavigate('payment')}
+              onPaymentSuccess={(orderId) => {
+                setConfirmedOrderId(orderId);
+                setTrackingOrderId(orderId);
+                handleNavigate('order-confirmation');
+              }}
               onAddMoreItems={handleAddMoreItems}
               onEditCart={() => handleNavigate('cart')}
             />

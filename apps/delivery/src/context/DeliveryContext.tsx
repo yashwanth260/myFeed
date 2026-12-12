@@ -158,6 +158,20 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     } catch { }
   }, [ordersHistory]);
 
+  // Clear old partner session state when logging out or switching emails
+  useEffect(() => {
+    const handleAccountReset = () => {
+      setActiveOrders([]);
+      setActiveOrderId(null);
+      setOfferedOrder(null);
+      setOrdersHistory([]);
+      setIsOnline(false);
+      setRejectedOrdersToday(0);
+    };
+    window.addEventListener('feedo-delivery-account-reset', handleAccountReset);
+    return () => window.removeEventListener('feedo-delivery-account-reset', handleAccountReset);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const loadHistory = async () => {

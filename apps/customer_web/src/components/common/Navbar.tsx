@@ -105,20 +105,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             )}
           </button>
-
-          {/* Feedo Coins & Rewards Icon */}
-          <button
-            onClick={() => onNavigate('coins-wallet')}
-            title={`Feedo Coins & Rewards (${coinBalance} Coins) - Tap to open wallet`}
-            aria-label="Feedo Coins Wallet"
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition-all border flex-shrink-0 ${
-              currentScreen === 'coins-wallet'
-                ? 'bg-feedo-gold/25 border-feedo-gold shadow-gold-sm'
-                : 'bg-white/5 hover:bg-white/10 border-white/10 hover:border-feedo-gold/50'
-            }`}
-          >
-            <FeedoCoinIcon className="w-6 h-6 sm:w-7 sm:h-7" />
-          </button>
         </div>
       </div>
     </header>

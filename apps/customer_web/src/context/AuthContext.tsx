@@ -48,6 +48,33 @@ const DEFAULT_USER: UserProfile = {
   policyVersion: 'v2.4_2026'
 };
 
+const clearAccountScopedStorage = () => {
+  const keys = [
+    'feedo_cart_items',
+    'feedo_cart_category',
+    'feedo_cart_restaurant_id',
+    'feedo_cart_restaurant_name',
+    'feedo_cart_coupon',
+    'feedo_cart_coins_redeem',
+    'feedo_cart_tip',
+    'feedo_cart_tip_v2',
+    'feedo_notifications',
+    'feedo_fav_restaurants',
+    'feedo_fav_dishes',
+    'feedo_addresses',
+    'feedo_selected_address',
+    'feedo_customer_reg_draft',
+  ];
+  keys.forEach((k) => {
+    try { localStorage.removeItem(k); } catch {}
+  });
+};
+
+const getAccountKey = (u: UserProfile | null): string => {
+  if (!u) return '';
+  return (u.email || u.id || u.phone || '').trim().toLowerCase();
+};
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -80,6 +107,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     if (user) {
+      const nextKey = getAccountKey(user);
+      const prevKey = localStorage.getItem('feedo_active_account_key') || '';
+      if (prevKey && nextKey && prevKey !== nextKey) {
+        clearAccountScopedStorage();
+        const nextAddresses = user.addresses && user.addresses.length > 0 ? user.addresses : INITIAL_ADDRESSES;
+        setAddresses(nextAddresses);
+        setSelectedAddress(nextAddresses.find((a) => a.isDefault) || nextAddresses[0] || INITIAL_ADDRESSES[0]);
+        window.dispatchEvent(new Event('feedo-customer-account-reset'));
+      }
+      if (nextKey) {
+        localStorage.setItem('feedo_active_account_key', nextKey);
+      }
       localStorage.setItem('feedo_user', JSON.stringify(user));
       localStorage.setItem('feedo_customer_session', JSON.stringify({ id: user.id, name: user.name, phone: user.phone, email: user.email }));
     } else {
@@ -214,8 +253,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const deleteAccount = () => {
     setUser(null);
     setAddresses(INITIAL_ADDRESSES);
+    setSelectedAddress(INITIAL_ADDRESSES[0]);
+    clearAccountScopedStorage();
     localStorage.removeItem('feedo_user');
-    localStorage.removeItem('feedo_addresses');
+    localStorage.removeItem('feedo_customer_session');
+    localStorage.removeItem('feedo_customer_token');
+    localStorage.removeItem('feedo_customer_refresh_token');
+    localStorage.removeItem('feedo_active_account_key');
+    window.dispatchEvent(new Event('feedo-customer-account-reset'));
   };
 
   const loginWithGoogle = async () => {
@@ -233,7 +278,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     setUser(null);
+    setAddresses(INITIAL_ADDRESSES);
+    setSelectedAddress(INITIAL_ADDRESSES[0]);
+    clearAccountScopedStorage();
     localStorage.removeItem('feedo_user');
+    localStorage.removeItem('feedo_customer_session');
+    localStorage.removeItem('feedo_customer_token');
+    localStorage.removeItem('feedo_customer_refresh_token');
+    localStorage.removeItem('feedo_active_account_key');
+    window.dispatchEvent(new Event('feedo-customer-account-reset'));
   };
 
   const updateProfile = (data: Partial<UserProfile>) => {

@@ -77,6 +77,23 @@ const MainAppContent: React.FC = () => {
       if (!gUser?.email) return;
       const gEmail = gUser.email;
       const gName = gUser.name || gEmail.split('@')[0] || '';
+      const nextKey = gEmail.trim().toLowerCase();
+      const prevKey = (localStorage.getItem('feedo_restaurant_active_account_key') || '').trim().toLowerCase();
+      if (prevKey && nextKey && prevKey !== nextKey) {
+        [
+          'feedo_restaurant_details',
+          'feedo_restaurant_documents',
+          'feedo_restaurant_current_screen',
+          'feedo_restaurant_screen_history',
+          'feedo_rest_auth_view',
+        ].forEach((k) => {
+          try { localStorage.removeItem(k); } catch {}
+        });
+        window.dispatchEvent(new Event('feedo-restaurant-account-reset'));
+      }
+      if (nextKey) {
+        localStorage.setItem('feedo_restaurant_active_account_key', nextKey);
+      }
 
       localStorage.setItem('feedo_permissions_setup_done', 'true');
       const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
@@ -103,27 +120,53 @@ const MainAppContent: React.FC = () => {
             window.dispatchEvent(new Event('feedo-restaurant-auth-changed'));
           }
           if (data?.restaurant) {
-            updateRestaurant({
+            sessionStorage.removeItem('feedo_new_registration');
+            const restPayload = {
               id: data.restaurant.id,
               restaurantName: data.restaurant.name,
-              ownerName: data.restaurant.ownerName || gName,
+              ownerName: data.restaurant.ownerName || '',
               ownerEmail: gEmail,
               ownerPhone: data.restaurant.ownerPhone || '',
               regStatus: data.restaurant.isApproved ? 'APPROVED' : 'UNDER_REVIEW',
-            });
+            } as const;
+            updateRestaurant(restPayload);
+            try {
+              const map = JSON.parse(localStorage.getItem('feedo_restaurant_registered_emails') || '{}');
+              map[nextKey] = { ...map[nextKey], ...restPayload };
+              localStorage.setItem('feedo_restaurant_registered_emails', JSON.stringify(map));
+            } catch {}
             setScreen(data.restaurant.isApproved ? 'dashboard' : 'verification_status');
             return;
           }
+          try {
+            const map = JSON.parse(localStorage.getItem('feedo_restaurant_registered_emails') || '{}');
+            if (map[nextKey] && map[nextKey].restaurantName && map[nextKey].ownerPhone) {
+              sessionStorage.removeItem('feedo_new_registration');
+              updateRestaurant({ ...map[nextKey], ownerEmail: gEmail });
+              setScreen(map[nextKey].regStatus === 'APPROVED' ? 'dashboard' : 'verification_status');
+              return;
+            }
+          } catch {}
           updateRestaurant({
-            ownerName: gName,
+            ownerName: '',
             ownerEmail: gEmail,
+            ownerPhone: '',
           });
           localStorage.setItem('feedo_rest_auth_view', 'register');
           sessionStorage.setItem('feedo_new_registration', 'true');
           setScreen('register');
         })
         .catch(() => {
-          updateRestaurant({ ownerName: gName, ownerEmail: gEmail });
+          try {
+            const map = JSON.parse(localStorage.getItem('feedo_restaurant_registered_emails') || '{}');
+            if (map[nextKey] && map[nextKey].restaurantName && map[nextKey].ownerPhone) {
+              sessionStorage.removeItem('feedo_new_registration');
+              updateRestaurant({ ...map[nextKey], ownerEmail: gEmail });
+              setScreen(map[nextKey].regStatus === 'APPROVED' ? 'dashboard' : 'verification_status');
+              return;
+            }
+          } catch {}
+          updateRestaurant({ ownerName: '', ownerEmail: gEmail, ownerPhone: '' });
           localStorage.setItem('feedo_rest_auth_view', 'register');
           sessionStorage.setItem('feedo_new_registration', 'true');
           setScreen('register');
@@ -245,7 +288,7 @@ const MainAppContent: React.FC = () => {
       {/* Main Responsive Layout */}
       {isPreAuth ? (
         <div className="flex-1 overflow-y-auto bg-[#FFFBF0]">
-          {!['splash', 'welcome', 'otp', 'register', 'documents', 'privacy', 'onboarding'].includes(currentScreen) && (
+          {!['splash', 'welcome', 'otp', 'register', 'documents', 'verification_status', 'privacy', 'onboarding'].includes(currentScreen) && (
             <div className="max-w-3xl mx-auto px-4 pt-4">
               <button
                 type="button"

@@ -213,13 +213,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogo
       onClick: () => onNavigate('my-orders')
     },
     {
-      id: 'coins-wallet',
-      label: 'Feedo Coins Wallet',
-      subtitle: 'View available coin balance & redemption history',
-      icon: Coins,
-      onClick: () => onNavigate('coins-wallet')
-    },
-    {
       id: 'refer-earn',
       label: 'Refer & Earn',
       subtitle: (referralProfile?.available_referral_rewards ?? 0) > 0
@@ -227,13 +220,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogo
         : 'Invite friends & earn 1 FREE Delivery reward on each referral',
       icon: Gift,
       onClick: () => onNavigate('refer-earn')
-    },
-    {
-      id: 'admin-coins',
-      label: 'Feedo Coins Management',
-      subtitle: 'Admin panel for manual credit & reward rules',
-      icon: ShieldCheck,
-      onClick: () => onNavigate('admin-coins')
     },
     {
       id: 'saved-addresses',
@@ -360,39 +346,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogo
             Email editable without verification
           </span>
         </div>
-
-        {/* Feedo Gold Membership Status Pill */}
-        <div className="mt-2.5 pt-2.5 border-t border-white/5 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1.5 text-feedo-gold font-bold">
-            <Sparkles className="w-4 h-4" />
-            <span>Feedo Gold Customer</span>
-          </div>
-          <span className="text-[10px] bg-feedo-gold/20 text-feedo-gold px-2 py-0.5 rounded-full font-bold">
-            Active
-          </span>
-        </div>
-      </div>
-
-      {/* Quick Feedo Coins Loyalty Card */}
-      <div
-        onClick={() => onNavigate('coins-wallet')}
-        className="cursor-pointer bg-gradient-to-r from-[#241c0a] via-feedo-card to-feedo-card border border-feedo-gold/40 rounded-3xl p-4 flex items-center justify-between hover:border-feedo-gold transition-all shadow-gold-sm"
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gold-gradient flex items-center justify-center text-black shadow-gold-sm">
-            <FeedoCoinIcon className="w-7 h-7" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-black text-white">Feedo Coins Rewards</h3>
-              <span className="text-[10px] bg-feedo-gold/20 text-feedo-gold font-bold px-2 py-0.5 rounded-full">
-                100c = ₹2
-              </span>
-            </div>
-            <p className="text-xs text-gray-300">Tap to view your wallet balance & transactions</p>
-          </div>
-        </div>
-        <ChevronRight className="w-5 h-5 text-feedo-gold" />
       </div>
 
       {/* Quick Refer & Earn Free Delivery Card */}
@@ -464,9 +417,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogo
                   <span className="absolute left-3 top-2.5 text-xs text-gray-400">🇮🇳 +91</span>
                   <input
                     type="tel"
+                    inputMode="numeric"
                     maxLength={10}
                     value={alternatePhone}
-                    onChange={(e) => setAlternatePhone(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => setAlternatePhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     placeholder="10-digit number"
                     className="w-full bg-[#121217] border border-white/10 rounded-xl pl-16 pr-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-feedo-gold/60"
                   />

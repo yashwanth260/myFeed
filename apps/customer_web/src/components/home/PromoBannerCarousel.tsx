@@ -95,13 +95,10 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({ onSele
     touchDeltaX.current = 0;
   };
 
-  const handleBannerClick = (category?: MainCategory) => {
+  const handleBannerClick = (_category?: MainCategory) => {
+    // Banner clicks intentionally do not navigate to other pages
     if (isSwiping.current) {
       isSwiping.current = false;
-      return;
-    }
-    if (category) {
-      onSelectCategory(category);
     }
   };
 
@@ -133,8 +130,7 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({ onSele
           {banners.map((banner, idx) => (
             <div
               key={banner.id}
-              onClick={() => handleBannerClick(banner.targetCategory)}
-              className="w-full h-full flex-shrink-0 relative overflow-hidden cursor-pointer"
+              className="w-full h-full flex-shrink-0 relative overflow-hidden cursor-default"
             >
               <img
                 src={banner.imageUrl}

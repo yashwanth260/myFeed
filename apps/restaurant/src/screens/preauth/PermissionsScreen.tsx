@@ -277,7 +277,7 @@ export const PermissionsScreen: React.FC = () => {
               </div>
               <p className="leading-relaxed">
                 {isBlocked
-                  ? 'This permission is blocked in your browser settings. Please enable it via the address bar lock icon to continue.'
+                  ? 'If this permission is currently blocked in device/browser settings, you can enable it in Settings or continue below and grant it when prompted.'
                   : 'To guarantee reliable restaurant operations, this permission is needed. Please click the button below to allow access.'}
               </p>
             </div>
@@ -300,9 +300,19 @@ export const PermissionsScreen: React.FC = () => {
               <div className="space-y-2">
                 <button
                   type="button"
+                  id={`btn-continue-${step.key}`}
+                  onClick={handleProceedToNext}
+                  className="w-full py-3.5 px-4 bg-gradient-to-r from-feedo-500 to-feedo-600 hover:from-feedo-600 hover:to-feedo-700 active:scale-98 text-white font-bold text-sm rounded-2xl shadow-lg shadow-feedo-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Continue &bull; {step.nextStepText}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
                   id={`btn-settings-${step.key}`}
                   onClick={() => setShowSettingsModal(true)}
-                  className="w-full py-3.5 px-4 bg-amber-600 hover:bg-amber-700 active:scale-98 text-white font-bold text-xs rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 px-4 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-2xl border border-amber-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Settings className="w-4 h-4" />
                   <span>Open Settings Instructions</span>
@@ -319,16 +329,27 @@ export const PermissionsScreen: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                id={`btn-allow-${step.key}`}
-                disabled={isRequesting}
-                onClick={handleAllow}
-                className="w-full py-4 px-6 bg-gradient-to-r from-feedo-500 to-feedo-600 hover:from-feedo-600 hover:to-feedo-700 active:scale-98 text-white font-bold text-sm rounded-2xl shadow-lg shadow-feedo-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{isRequesting ? 'Requesting Permission...' : step.allowButtonText}</span>
-              </button>
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  id={`btn-allow-${step.key}`}
+                  disabled={isRequesting}
+                  onClick={handleAllow}
+                  className="w-full py-4 px-6 bg-gradient-to-r from-feedo-500 to-feedo-600 hover:from-feedo-600 hover:to-feedo-700 active:scale-98 text-white font-bold text-sm rounded-2xl shadow-lg shadow-feedo-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{isRequesting ? 'Requesting Permission...' : step.allowButtonText}</span>
+                </button>
+                <button
+                  type="button"
+                  id={`btn-skip-${step.key}`}
+                  onClick={handleProceedToNext}
+                  className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <span>Skip for now &bull; {step.nextStepText}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
           </div>
         </div>

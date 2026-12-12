@@ -1182,15 +1182,18 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               <label className="block text-[#A1A1A1] font-semibold mb-1">MOBILE NUMBER <span className="text-rose-500">*</span></label>
               <input
                 type="tel"
+                inputMode="numeric"
+                maxLength={10}
                 required
                 value={formData.mobile}
                 placeholder="10-digit mobile number"
                 onChange={(e) => {
-                  updateField('mobile', e.target.value);
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                  updateField('mobile', digits);
                   updateField('isMobileVerified', true);
                   setStep2Error(null);
                 }}
-                className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white font-bold focus:outline-none focus:border-[#D4AF37]"
+                className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white font-bold font-mono focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -1317,13 +1320,19 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1A1] font-semibold mb-1">EMERGENCY PHONE <span className="text-rose-500">*</span></label>
+                <label className="block text-[#A1A1A1] font-semibold mb-1">EMERGENCY PHONE <span className="text-slate-500 font-normal">(Optional)</span></label>
                 <input
                   type="tel"
-                  required
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="10-digit (optional)"
                   value={formData.emergencyContactPhone}
-                  onChange={(e) => { updateField('emergencyContactPhone', e.target.value); setStep2Error(null); }}
-                  className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#D4AF37]"
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    updateField('emergencyContactPhone', digits);
+                    setStep2Error(null);
+                  }}
+                  className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-[#D4AF37]"
                 />
               </div>
             </div>
@@ -1335,8 +1344,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
             <button
               type="button"
               onClick={() => {
-                const mobileDigits = formData.mobile.replace(/\D/g, '').slice(-10);
-                const emergDigits = formData.emergencyContactPhone.replace(/\D/g, '').slice(-10);
+                const mobileDigits = formData.mobile.replace(/\D/g, '');
+                const emergDigits = formData.emergencyContactPhone.replace(/\D/g, '');
                 if (!formData.fullName.trim()) {
                   setStep2Error('Full Name is mandatory.');
                   return;
@@ -1369,8 +1378,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   setStep2Error('Emergency Contact Name is mandatory.');
                   return;
                 }
-                if (!/^[6-9]\d{9}$/.test(emergDigits)) {
-                  setStep2Error('Please enter a valid 10-digit Emergency Phone number.');
+                if (emergDigits && !/^[6-9]\d{9}$/.test(emergDigits)) {
+                  setStep2Error('Emergency Phone must be an exact 10-digit number (or leave it blank).');
                   return;
                 }
                 setStep2Error(null);

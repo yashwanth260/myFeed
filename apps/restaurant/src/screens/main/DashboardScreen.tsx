@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { formatFeedoOrderId } from '../../utils/formatOrderId';
 import { useApp } from '../../context/AppContext';
 import {
   ShoppingBag,
@@ -290,7 +291,7 @@ export const DashboardScreen: React.FC = () => {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-xs sm:text-sm font-bold font-heading text-[#1A1A1A] group-hover:text-[#B8860B]">
-                      #{order.id}
+                      #{formatFeedoOrderId(order.orderNumber || order.id)}
                     </span>
                     <span className="text-[10px] text-[#8C8C8C] tabular-nums font-mono">
                       {order.createdAt}

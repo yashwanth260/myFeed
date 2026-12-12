@@ -38,6 +38,16 @@ export const FavouritesProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     localStorage.setItem('feedo_fav_dishes', JSON.stringify(favouriteDishIds));
   }, [favouriteDishIds]);
 
+  // Clear old favourites when switching accounts or logging out
+  useEffect(() => {
+    const handleAccountReset = () => {
+      setFavouriteRestaurantIds([]);
+      setFavouriteDishIds([]);
+    };
+    window.addEventListener('feedo-customer-account-reset', handleAccountReset);
+    return () => window.removeEventListener('feedo-customer-account-reset', handleAccountReset);
+  }, []);
+
   const isRestaurantFavourite = (id: string) => favouriteRestaurantIds.includes(id);
   const isDishFavourite = (id: string) => favouriteDishIds.includes(id);
 

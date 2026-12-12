@@ -144,6 +144,22 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     pendingItem: null
   });
 
+  // Reset cart immediately when switching accounts or logging out
+  useEffect(() => {
+    const handleAccountReset = () => {
+      setItems([]);
+      setCategory(null);
+      setRestaurantId(null);
+      setRestaurantName(null);
+      setCouponCode(null);
+      setCoinsToRedeemState(0);
+      setDeliveryTipState(0);
+      setDeliveryInstructionsState('');
+    };
+    window.addEventListener('feedo-customer-account-reset', handleAccountReset);
+    return () => window.removeEventListener('feedo-customer-account-reset', handleAccountReset);
+  }, []);
+
   // Sync to localStorage
   useEffect(() => {
     localStorage.setItem('feedo_cart_items', JSON.stringify(items));

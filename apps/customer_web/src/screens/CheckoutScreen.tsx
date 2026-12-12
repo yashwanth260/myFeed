@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useOrders } from '../context/OrderContext';
+import { useNotifications } from '../context/NotificationContext';
+import { referralService } from '../services/referralService';
+import { refreshCustomerTokenIfNeeded } from '../services/api';
 import { LocationModal } from '../components/common/LocationModal';
 import { coinService, coinsToRupees } from '../services/coinService';
 import { FeedoCoinWallet } from '../types';
@@ -17,24 +21,29 @@ import {
   Briefcase,
   Building,
   Check,
-  Sparkles
+  Sparkles,
+  RefreshCw,
+  AlertCircle
 } from 'lucide-react';
 
 interface CheckoutScreenProps {
   onBack: () => void;
-  onProceedToPayment: () => void;
+  onProceedToPayment?: () => void;
+  onPaymentSuccess: (orderId: string) => void;
   onAddMoreItems: () => void;
   onEditCart: () => void;
 }
 
 export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   onBack,
-  onProceedToPayment,
+  onPaymentSuccess,
   onAddMoreItems,
   onEditCart
 }) => {
   const {
     items,
+    category,
+    restaurantId,
     restaurantName,
     subtotal,
     deliveryFee,
@@ -49,10 +58,194 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     coinDiscountAmount,
     setCoinsToRedeem,
     clearCoinsToRedeem,
-    finalPayableAmount
+    finalPayableAmount,
+    clearCart
   } = useCart();
 
   const { selectedAddress, user } = useAuth();
+  const { createOrder } = useOrders();
+  const { addNotification } = useNotifications();
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+
+  const getApiBaseUrl = () => {
+    const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+    const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+    return (
+      (import.meta as any).env?.VITE_API_URL ||
+      (import.meta as any).env?.VITE_API_BASE_URL ||
+      (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`)
+    );
+  };
+
+  const finalizeOrderAfterPayment = async () => {
+    const newOrder = await createOrder({
+      category: category || 'food',
+      restaurantId: restaurantId || undefined,
+      restaurantName: restaurantName || undefined,
+      items,
+      itemTotal: subtotal,
+      deliveryFee,
+      platformFee: 0,
+      taxes: 0,
+      discount: discountAmount,
+      coinsRedeemed: coinsToRedeem,
+      coinDiscount: coinDiscountAmount,
+      deliveryTip,
+      finalAmount: finalPayableAmount,
+      deliveryAddress: selectedAddress,
+      paymentMethod: 'UPI',
+    });
+
+    if (deliveryBenefit === 'FIRST_ORDER' || deliveryBenefit === 'REFERRAL_REWARD') {
+      try {
+        await referralService.useBenefit(
+          user?.id || 'usr_feedo_harsha',
+          user?.phone || '+91 98765 43210',
+          newOrder.id,
+          deliveryBenefit
+        );
+      } catch (err) {
+        console.error('Failed to log delivery benefit usage:', err);
+      }
+    }
+
+    addNotification({
+      title: 'Order Placed Successfully! 🎉',
+      message: deliveryBenefit === 'FIRST_ORDER'
+        ? `Order #${newOrder.id} placed with FIRST ORDER FREE DELIVERY! Welcome to Feedo.`
+        : deliveryBenefit === 'REFERRAL_REWARD'
+        ? `Order #${newOrder.id} placed with REFERRAL FREE DELIVERY reward!`
+        : `Order #${newOrder.id} confirmed. Restaurant & delivery partner notified.`,
+      type: 'order',
+      orderId: newOrder.id,
+    });
+
+    clearCart();
+    setIsProcessingPayment(false);
+    onPaymentSuccess(newOrder.id);
+  };
+
+  const handleDirectRazorpayPayment = async () => {
+    setPaymentError('');
+    setIsProcessingPayment(true);
+
+    try {
+      const amountPaise = Math.max(100, Math.round(finalPayableAmount * 100));
+      const apiBase = getApiBaseUrl();
+
+      let token = await refreshCustomerTokenIfNeeded();
+      if (!token && (user?.email || user?.phone)) {
+        try {
+          const authRes = await fetch(`${apiBase}/auth/google-session`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: user?.email || `${(user?.phone || '').replace(/\D/g, '')}@feedo.app`,
+              fullName: user?.name || 'Feedo Customer',
+              phone: user?.phone || '',
+              role: 'CUSTOMER',
+            }),
+          });
+          if (authRes.ok) {
+            const authJson = await authRes.json();
+            const authData = authJson?.data ?? authJson;
+            if (authData?.accessToken) {
+              token = authData.accessToken;
+              window.localStorage.setItem('feedo_customer_token', authData.accessToken);
+              if (authData.refreshToken) {
+                window.localStorage.setItem('feedo_customer_refresh_token', authData.refreshToken);
+              }
+            }
+          }
+        } catch {}
+      }
+
+      const orderRes = await fetch(`${apiBase}/create-order`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          amount: amountPaise,
+          currency: 'INR',
+          receipt: `feedo_${Date.now()}`,
+        }),
+      });
+
+      const orderJson = await orderRes.json();
+      if (!orderRes.ok) {
+        throw new Error(orderJson?.message || 'Unable to initiate Razorpay order');
+      }
+      const rzpOrderData = orderJson?.data ?? orderJson;
+      const rzpKey = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || rzpOrderData?.keyId;
+
+      if (!(window as any).Razorpay || !rzpOrderData?.order_id || !rzpKey) {
+        throw new Error('Razorpay Checkout SDK failed to load. Please refresh and try again.');
+      }
+
+      const options = {
+        key: rzpKey,
+        amount: rzpOrderData.amount,
+        currency: rzpOrderData.currency || 'INR',
+        name: 'Feedo',
+        description: restaurantName ? `Order from ${restaurantName}` : 'Feedo Order Payment',
+        order_id: rzpOrderData.order_id,
+        prefill: {
+          name: user?.name || 'Customer',
+          contact: user?.phone || '',
+          email: user?.email || '',
+        },
+        theme: { color: '#D4AF37' },
+        modal: {
+          ondismiss: () => {
+            setIsProcessingPayment(false);
+            setPaymentError('Payment was cancelled. You can try again whenever ready.');
+          },
+        },
+        handler: async (response: {
+          razorpay_payment_id: string;
+          razorpay_order_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            const latestToken = (await refreshCustomerTokenIfNeeded()) || token;
+            const verifyRes = await fetch(`${apiBase}/verify-payment`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(latestToken ? { Authorization: `Bearer ${latestToken}` } : {}),
+              },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+            const verifyJson = await verifyRes.json();
+            if (!verifyRes.ok) {
+              throw new Error(verifyJson?.message || 'Payment signature verification failed');
+            }
+            await finalizeOrderAfterPayment();
+          } catch (err: any) {
+            setIsProcessingPayment(false);
+            setPaymentError(err?.message || 'Payment verification failed. Amount not captured.');
+          }
+        },
+      };
+
+      const rzp = new (window as any).Razorpay(options);
+      rzp.on('payment.failed', (resp: any) => {
+        setIsProcessingPayment(false);
+        setPaymentError(resp?.error?.description || 'Payment failed in Razorpay Checkout. Please retry.');
+      });
+      rzp.open();
+    } catch (err: any) {
+      setIsProcessingPayment(false);
+      setPaymentError(err?.message || 'Payment processing failed. Please try again.');
+    }
+  };
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [customTip, setCustomTip] = useState('');
   const [isEditingCustomTip, setIsEditingCustomTip] = useState(false);
@@ -497,13 +690,32 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         </p>
       </div>
 
-      {/* Proceed to Payment Button (from sketch: "Swipe to / Proceed to payment ->") */}
+      {/* Payment Error Banner */}
+      {paymentError && (
+        <div className="mb-4 p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-start gap-2.5 text-rose-300 text-xs">
+          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <span>{paymentError}</span>
+        </div>
+      )}
+
+      {/* Proceed directly to Razorpay Checkout */}
       <button
-        onClick={onProceedToPayment}
-        className="w-full py-4 rounded-2xl bg-gold-gradient text-black font-extrabold text-sm shadow-gold-glow hover:opacity-95 transform active:scale-95 transition-all flex items-center justify-center gap-2"
+        type="button"
+        disabled={isProcessingPayment}
+        onClick={handleDirectRazorpayPayment}
+        className="w-full py-4 rounded-2xl bg-gold-gradient text-black font-extrabold text-sm shadow-gold-glow hover:opacity-95 transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
       >
-        <span>Proceed to Payment (₹{finalPayableAmount})</span>
-        <ArrowRight className="w-4 h-4" />
+        {isProcessingPayment ? (
+          <>
+            <RefreshCw className="w-4 h-4 animate-spin" />
+            <span>Opening Razorpay...</span>
+          </>
+        ) : (
+          <>
+            <span>Proceed to Payment (₹{finalPayableAmount})</span>
+            <ArrowRight className="w-4 h-4" />
+          </>
+        )}
       </button>
 
       {/* Location Modal */}

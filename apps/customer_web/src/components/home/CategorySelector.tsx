@@ -12,9 +12,10 @@ interface CategoryItem {
   targetCategory: MainCategory;
   name: string;
   tagline: string;
+  image: string;
   borderColor: string;
   glowColor: string;
-  accentGradient: string;
+  overlayGradient: string;
 }
 
 export const CategorySelector: React.FC<CategorySelectorProps> = ({ onSelectCategory, availability }) => {
@@ -24,27 +25,30 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({ onSelectCate
       targetCategory: 'food',
       name: 'FOOD',
       tagline: 'Restaurants & Cafes',
-      borderColor: 'border-feedo-gold/40 group-hover:border-feedo-gold',
-      glowColor: 'group-hover:shadow-[0_0_20px_rgba(212,175,55,0.25)]',
-      accentGradient: 'from-amber-500/15 via-[#14141B] to-[#0E0E13]',
+      image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80',
+      borderColor: 'border-feedo-gold/50 group-hover:border-feedo-gold',
+      glowColor: 'group-hover:shadow-[0_0_20px_rgba(212,175,55,0.4)]',
+      overlayGradient: 'from-amber-500/15 via-transparent to-black/40',
     },
     {
       id: 'feedomart',
       targetCategory: 'feedomart',
       name: 'FEEDOMART',
       tagline: 'Groceries & Essentials',
-      borderColor: 'border-emerald-500/40 group-hover:border-emerald-400',
-      glowColor: 'group-hover:shadow-[0_0_20px_rgba(16,185,129,0.25)]',
-      accentGradient: 'from-emerald-500/15 via-[#14141B] to-[#0E0E13]',
+      image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80',
+      borderColor: 'border-emerald-500/50 group-hover:border-emerald-400',
+      glowColor: 'group-hover:shadow-[0_0_20px_rgba(16,185,129,0.4)]',
+      overlayGradient: 'from-emerald-500/15 via-transparent to-black/40',
     },
     {
       id: 'meat',
       targetCategory: 'meat',
       name: 'MEAT',
       tagline: 'Fresh Meat',
-      borderColor: 'border-rose-500/40 group-hover:border-rose-400',
-      glowColor: 'group-hover:shadow-[0_0_20px_rgba(244,63,94,0.25)]',
-      accentGradient: 'from-rose-500/15 via-[#14141B] to-[#0E0E13]',
+      image: 'https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=600&q=80',
+      borderColor: 'border-rose-500/50 group-hover:border-rose-400',
+      glowColor: 'group-hover:shadow-[0_0_20px_rgba(244,63,94,0.4)]',
+      overlayGradient: 'from-rose-500/15 via-transparent to-black/40',
     },
   ];
 
@@ -53,41 +57,63 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({ onSelectCate
       {/* Section Header */}
       <div className="flex items-center justify-between mb-3 px-1">
         <div>
-          <h2 className="text-lg font-black text-white tracking-tight">
-            What are you looking for?
+          <h2 className="text-lg font-black text-white tracking-tight flex items-center gap-1.5">
+            <span>What are you looking for?</span>
           </h2>
           <p className="text-xs text-feedo-muted">Select a category to start ordering</p>
         </div>
       </div>
 
-      {/* Clean Minimal 3-Column Category Cards (no category icons/logos) */}
+      {/* 3 Circular Category Cards in One Horizontal Row (center logos removed) */}
       <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
         {categories.map((cat) => {
           const isCategoryAvailable = availability ? availability[cat.targetCategory] : true;
           return (
-            <button
+            <div
               key={cat.id}
-              type="button"
               onClick={() => onSelectCategory(cat.targetCategory)}
               title={`${cat.name} – ${cat.tagline}${!isCategoryAvailable ? ' (Coming Soon)' : ''}`}
-              className={`group relative text-left rounded-2xl p-3 sm:p-4 bg-gradient-to-br ${cat.accentGradient} border ${cat.borderColor} ${cat.glowColor} transition-all duration-200 hover:-translate-y-0.5 cursor-pointer select-none flex flex-col justify-between min-h-[82px] sm:min-h-[96px]`}
+              className="group flex flex-col items-center text-center cursor-pointer select-none"
             >
-              <div className="flex items-start justify-between gap-1 w-full">
-                <span className="text-[11px] sm:text-sm font-black text-white tracking-wide group-hover:text-feedo-gold transition-colors truncate">
-                  {cat.name}
-                </span>
-                {!isCategoryAvailable ? (
-                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-black text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0">
+              {/* Perfect Circular Card */}
+              <div
+                className={`relative w-full aspect-square rounded-full overflow-hidden bg-[#14141B] border-2 ${cat.borderColor} p-1 shadow-lg ${cat.glowColor} transform group-hover:scale-105 transition-all duration-300 flex items-center justify-center`}
+              >
+                {/* Coming Soon Badge if Unavailable */}
+                {!isCategoryAvailable && (
+                  <span className="absolute top-1 right-1 z-30 px-1.5 py-0.5 rounded-full bg-amber-500 text-black text-[7px] sm:text-[8px] font-black uppercase shadow tracking-wider">
                     Soon
                   </span>
-                ) : (
-                  <ArrowUpRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-feedo-gold transition-colors shrink-0" />
                 )}
+                {/* Relevant Background Image */}
+                <img
+                  src={cat.image}
+                  alt={cat.name}
+                  className="absolute inset-0 w-full h-full object-cover rounded-full group-hover:scale-110 transition-transform duration-700 pointer-events-none"
+                  loading="lazy"
+                />
+
+                {/* Subtle Gradient Overlay */}
+                <div
+                  className={`absolute inset-0 bg-gradient-to-b ${cat.overlayGradient} transition-all duration-300 rounded-full`}
+                />
+
+                {/* Arrow Icon */}
+                <div className="absolute bottom-1 right-1 sm:bottom-1.5 sm:right-1.5 z-10 w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-black/80 border border-white/20 flex items-center justify-center text-white group-hover:bg-feedo-gold group-hover:text-black group-hover:border-feedo-gold transition-all shadow-sm">
+                  <ArrowUpRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[2.5]" />
+                </div>
               </div>
-              <p className="text-[9px] sm:text-[11px] text-gray-400 mt-1.5 leading-snug line-clamp-2">
-                {cat.tagline}
-              </p>
-            </button>
+
+              {/* Category Name & Tagline */}
+              <div className="mt-2 flex flex-col items-center w-full px-0.5">
+                <span className="text-[10px] xs:text-xs sm:text-sm font-black text-white tracking-tight xs:tracking-wider group-hover:text-feedo-gold transition-colors truncate max-w-full">
+                  {cat.name}
+                </span>
+                <p className="text-[8px] xs:text-[9px] sm:text-[10px] text-gray-400 truncate max-w-full mt-0.5 leading-tight">
+                  {cat.tagline}
+                </p>
+              </div>
+            </div>
           );
         })}
       </div>

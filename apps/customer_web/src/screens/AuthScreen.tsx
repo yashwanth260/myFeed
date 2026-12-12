@@ -72,6 +72,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
         });
         const json = await res.json();
         const data = json?.data ?? json;
+        const nextEmailKey = (gUser.email || '').trim().toLowerCase();
+        const prevAccountKey = (window.localStorage.getItem('feedo_active_account_key') || '').trim().toLowerCase();
+        const isSwitchingAccount = Boolean(nextEmailKey && prevAccountKey !== nextEmailKey);
+        if (isSwitchingAccount) {
+          [
+            'feedo_customer_reg_draft',
+            'feedo_cart_items',
+            'feedo_cart_category',
+            'feedo_cart_restaurant_id',
+            'feedo_cart_restaurant_name',
+            'feedo_cart_coupon',
+            'feedo_cart_coins_redeem',
+            'feedo_cart_tip',
+            'feedo_cart_tip_v2',
+            'feedo_notifications',
+            'feedo_fav_restaurants',
+            'feedo_fav_dishes',
+            'feedo_addresses',
+            'feedo_selected_address',
+          ].forEach((k) => {
+            try { window.localStorage.removeItem(k); } catch {}
+          });
+          window.dispatchEvent(new Event('feedo-customer-account-reset'));
+        }
+        if (nextEmailKey) {
+          window.localStorage.setItem('feedo_active_account_key', nextEmailKey);
+        }
+
         if (data?.accessToken) {
           window.localStorage.setItem('feedo_customer_token', data.accessToken);
           if (data.refreshToken) {
@@ -80,8 +108,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
           window.dispatchEvent(new Event('feedo-customer-auth-changed'));
         }
         if (data?.isNewProfile || !data?.user?.phone) {
+          // Always start fresh for a new Gmail account — never reuse previous user's draft fields
+          window.localStorage.removeItem('feedo_customer_reg_draft');
           setFullName(gUser.name || '');
           setEmail(gUser.email || '');
+          setMobileInput('');
+          setVerifiedPrimaryPhone('');
+          setFlatNumber('');
+          setBuildingName('');
+          setStreet('');
+          setAreaLocality('');
+          setVillageCity('');
+          setDistrict('');
+          setState('');
+          setPincode('');
+          setLandmark('');
+          setReferralCodeInput('');
           setStage('NEW_REG_STEP2_PERSONAL');
           return;
         }
@@ -96,14 +138,28 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
             mobileVerified: true,
             termsAccepted: true,
           };
+          window.localStorage.removeItem('feedo_customer_reg_draft');
           window.localStorage.setItem('feedo_user', JSON.stringify(existingProfile));
           window.dispatchEvent(new Event('feedo-customer-auth-changed'));
           onSuccess();
           return;
         }
       } catch {
+        window.localStorage.removeItem('feedo_customer_reg_draft');
         setFullName(gUser.name || '');
         setEmail(gUser.email || '');
+        setMobileInput('');
+        setVerifiedPrimaryPhone('');
+        setFlatNumber('');
+        setBuildingName('');
+        setStreet('');
+        setAreaLocality('');
+        setVillageCity('');
+        setDistrict('');
+        setState('');
+        setPincode('');
+        setLandmark('');
+        setReferralCodeInput('');
         setStage('NEW_REG_STEP2_PERSONAL');
         return;
       }
@@ -553,10 +609,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
       setGlobalError('Please enter a valid 10-digit primary mobile number (starting with 6-9).');
     }
     const isNameOk = validateFullName(fullName);
-    const isAltOk = validateAlternatePhone(alternatePhone, primaryDigits);
     const isMailOk = validateEmail(email);
 
-    if (!isPrimaryOk || !isNameOk || !isAltOk || !isMailOk) {
+    if (!isPrimaryOk || !isNameOk || !isMailOk) {
       return;
     }
 
@@ -630,7 +685,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
       return;
     }
 
-    if (!validateFullName(fullName) || !validateAlternatePhone(alternatePhone, verifiedPrimaryPhone) || !validateEmail(email) || !validateAddressFields()) {
+    if (!validateFullName(fullName) || !validateEmail(email) || !validateAddressFields()) {
       setGlobalError('Please review and complete all mandatory fields.');
       return;
     }
@@ -652,7 +707,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
     const regPayload: CustomerRegistrationData = {
       fullName: fullName.trim(),
       primaryPhone: verifiedPrimaryPhone,
-      alternatePhone: alternatePhone.trim(),
       email: email.trim(),
       address: {
         type: addressType,
@@ -733,7 +787,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
 
           <p className="text-xs text-gray-400 mt-1">
             {stage === 'IDENTIFY' && 'Sign in with Google to log in or register'}
-            {stage === 'NEW_REG_STEP2_PERSONAL' && 'Tell us your name, alternate contact, and email'}
+            {stage === 'NEW_REG_STEP2_PERSONAL' && 'Tell us your name, mobile number, and email'}
             {stage === 'NEW_REG_STEP3_ADDRESS' && 'Set where your fresh meals and groceries should be delivered'}
             {stage === 'NEW_REG_STEP4_REVIEW' && 'Review your information and complete registration'}
           </p>
@@ -837,7 +891,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
               {fullNameError && <p className="text-[11px] text-rose-400 mt-1">{fullNameError}</p>}
             </div>
 
-            {/* 2. Primary Mobile Number */}
+            {/* 2. Primary Mobile Number (Mandatory) */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-gray-300 flex items-center justify-between">
                 <span>2. Primary Mobile Number</span>
@@ -851,6 +905,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
                 <input
                   type="tel"
                   maxLength={10}
+                  required
                   placeholder="Enter 10-digit mobile number"
                   value={verifiedPrimaryPhone || mobileInput}
                   onChange={(e) => {
@@ -862,51 +917,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
                 />
               </div>
               <p className="text-[10px] text-gray-500">
-                This verified mobile number serves as your unique FEEDO login identifier.
+                Required — used as your Feedo login &amp; delivery contact number.
               </p>
             </div>
 
-            {/* 3. Alternate Mobile Number (Mandatory) */}
+            {/* 3. Email Address (Mandatory, No OTP Required) */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-gray-300 flex items-center justify-between">
-                <span>3. Alternate Mobile Number</span>
-                <span className="text-[10px] text-feedo-gold">Mandatory</span>
-              </label>
-              <div className="flex items-center gap-2">
-                <div className="px-3 py-3 rounded-2xl bg-black/40 border border-white/10 text-xs font-bold text-white select-none">
-                  +91
-                </div>
-                <div className="relative flex-1">
-                  <input
-                    type="tel"
-                    maxLength={10}
-                    placeholder="Enter 10-digit alternate number"
-                    value={alternatePhone}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '');
-                      setAlternatePhone(val);
-                      if (alternatePhoneError) validateAlternatePhone(val, verifiedPrimaryPhone);
-                    }}
-                    className={`w-full px-4 py-3 rounded-2xl bg-black/40 border text-white text-sm focus:outline-none transition-all ${
-                      alternatePhoneError ? 'border-rose-500' : 'border-white/10 focus:border-feedo-gold'
-                    }`}
-                  />
-                  <Phone className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                </div>
-              </div>
-              {alternatePhoneError ? (
-                <p className="text-[11px] text-rose-400 mt-1">{alternatePhoneError}</p>
-              ) : (
-                <p className="text-[10px] text-gray-500">
-                  Used for delivery delivery coordination in case primary number is unreachable.
-                </p>
-              )}
-            </div>
-
-            {/* 4. Email Address (Mandatory, No OTP Required) */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-gray-300 flex items-center justify-between">
-                <span>4. Email Address</span>
+                <span>3. Email Address</span>
                 <span className="text-[10px] text-feedo-gold">Mandatory (No OTP Needed)</span>
               </label>
               <div className="relative">
@@ -1253,19 +1271,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
                   <span className="text-gray-400">Full Name:</span>
                   <span className="font-bold text-white">{fullName}</span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-400">Primary Mobile:</span>
-                  <span className="font-mono text-white flex items-center gap-1">
-                    +91 {verifiedPrimaryPhone}
-                    <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.2 rounded">
-                      Verified
+                {verifiedPrimaryPhone && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-400">Mobile Number:</span>
+                    <span className="font-mono text-white flex items-center gap-1">
+                      +91 {verifiedPrimaryPhone}
                     </span>
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Alternate Mobile:</span>
-                  <span className="font-mono text-white">+91 {alternatePhone}</span>
-                </div>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-gray-400">Email Address:</span>
                   <span className="text-white">{email}</span>

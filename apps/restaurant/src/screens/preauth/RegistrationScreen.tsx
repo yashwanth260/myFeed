@@ -415,12 +415,21 @@ export const RegistrationScreen: React.FC = () => {
         showToast(msg, 'error');
         return;
       }
-      const phoneDigits = form.ownerPhone.replace(/\D/g, '').slice(-10);
+      const phoneDigits = form.ownerPhone.replace(/\D/g, '');
       if (!/^[6-9]\d{9}$/.test(phoneDigits)) {
-        const msg = 'Please enter a valid 10-digit Indian mobile number starting with 6-9.';
+        const msg = 'Please enter a valid exact 10-digit Indian mobile number (starting with 6-9).';
         setSubmitError(msg);
         showToast(msg, 'error');
         return;
+      }
+      if (form.altPhone && form.altPhone.trim()) {
+        const altDigits = form.altPhone.replace(/\D/g, '');
+        if (!/^[6-9]\d{9}$/.test(altDigits)) {
+          const msg = 'Additional mobile number must be an exact 10-digit Indian number (or leave blank).';
+          setSubmitError(msg);
+          showToast(msg, 'error');
+          return;
+        }
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.ownerEmail.trim())) {
         const msg = 'Please enter a valid owner email address.';
@@ -609,117 +618,19 @@ export const RegistrationScreen: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                     Primary Mobile *
                   </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      required
-                      value={form.ownerPhone}
-                      onChange={(e) => {
-                        setForm({ ...form, ownerPhone: e.target.value });
-                        setIsPhoneVerified(false);
-                        setIsOtpSent(false);
-                        setPhoneOtp('');
-                        setOtpError('');
-                        setOtpHint('');
-                      }}
-                      placeholder="+91 98765 43210"
-                      className="flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:border-feedo-500 focus:outline-hidden transition-all"
-                    />
-                    {isPhoneVerified ? (
-                      <span className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold whitespace-nowrap">
-                        <CheckCircle2 className="w-4 h-4" />
-                        Verified
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isSendingOtp}
-                        onClick={async () => {
-                          const digits = form.ownerPhone.replace(/\D/g, '').slice(-10);
-                          if (!/^[6-9]\d{9}$/.test(digits)) {
-                            const msg = 'Enter a valid 10-digit Indian mobile number (starting with 6-9).';
-                            setOtpError(msg);
-                            showToast(msg, 'error');
-                            return;
-                          }
-                          setIsSendingOtp(true);
-                          setOtpError('');
-                          try {
-                            const formatted = `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
-                            const res = await authService.sendOtp(formatted);
-                            if (res.success) {
-                              setIsOtpSent(true);
-                              const code = res.data?.demoCode;
-                              setOtpHint(code ? `SMS OTP sent (Code: ${code})` : '6-digit SMS OTP sent to your mobile.');
-                              if (code) setPhoneOtp(String(code));
-                              showToast(res.data?.message || 'OTP sent to your mobile number', 'info');
-                            } else {
-                              setOtpError(res.error?.message || 'Failed to send OTP.');
-                            }
-                          } catch {
-                            setOtpError('Network error sending OTP.');
-                          } finally {
-                            setIsSendingOtp(false);
-                          }
-                        }}
-                        className="px-3.5 py-2.5 rounded-xl bg-feedo-600 hover:bg-feedo-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
-                      >
-                        {isSendingOtp ? 'Sending...' : isOtpSent ? 'Resend OTP' : 'Send OTP'}
-                      </button>
-                    )}
-                  </div>
-                  {otpHint && !isPhoneVerified && (
-                    <p className="text-[11px] text-emerald-600 font-semibold mt-1">{otpHint}</p>
-                  )}
-                  {otpError && (
-                    <p className="text-[11px] text-rose-600 font-semibold mt-1">{otpError}</p>
-                  )}
-                  {isOtpSent && !isPhoneVerified && (
-                    <div className="mt-2.5 flex gap-2">
-                      <input
-                        type="text"
-                        maxLength={6}
-                        value={phoneOtp}
-                        onChange={(e) => {
-                          setPhoneOtp(e.target.value.replace(/\D/g, ''));
-                          setOtpError('');
-                        }}
-                        placeholder="Enter 6-digit OTP"
-                        className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono font-bold tracking-widest text-slate-900 focus:bg-white focus:border-feedo-500 focus:outline-hidden"
-                      />
-                      <button
-                        type="button"
-                        disabled={isVerifyingOtp}
-                        onClick={async () => {
-                          if (!/^\d{6}$/.test(phoneOtp.trim())) {
-                            setOtpError('Please enter the 6-digit SMS OTP.');
-                            return;
-                          }
-                          setIsVerifyingOtp(true);
-                          setOtpError('');
-                          try {
-                            const digits = form.ownerPhone.replace(/\D/g, '').slice(-10);
-                            const formatted = `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
-                            const res = await authService.verifyOtp(formatted, phoneOtp.trim());
-                            if (res.success) {
-                              setIsPhoneVerified(true);
-                              setOtpHint('');
-                              showToast('Mobile number verified via SMS OTP!', 'success');
-                            } else {
-                              setOtpError(res.error?.message || 'Invalid or expired OTP.');
-                            }
-                          } catch {
-                            setOtpError('Failed to verify OTP.');
-                          } finally {
-                            setIsVerifyingOtp(false);
-                          }
-                        }}
-                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
-                      >
-                        {isVerifyingOtp ? 'Verifying...' : 'Confirm OTP'}
-                      </button>
-                    </div>
-                  )}
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    required
+                    value={form.ownerPhone}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      setForm({ ...form, ownerPhone: digits });
+                    }}
+                    placeholder="Enter 10-digit mobile number"
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold font-mono text-slate-900 focus:bg-white focus:border-feedo-500 focus:outline-hidden transition-all"
+                  />
                 </div>
               </div>
 

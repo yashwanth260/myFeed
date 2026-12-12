@@ -26,6 +26,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     localStorage.setItem('feedo_notifications', JSON.stringify(notifications));
   }, [notifications]);
 
+  // Clear old notifications when switching accounts or logging out
+  useEffect(() => {
+    const handleAccountReset = () => setNotifications([]);
+    window.addEventListener('feedo-customer-account-reset', handleAccountReset);
+    return () => window.removeEventListener('feedo-customer-account-reset', handleAccountReset);
+  }, []);
+
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const markAsRead = (id: string) => {

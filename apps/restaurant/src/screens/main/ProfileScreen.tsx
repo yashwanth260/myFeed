@@ -95,11 +95,14 @@ export const ProfileScreen: React.FC = () => {
     let cancelled = false;
     const loadBankVerification = async () => {
       try {
+        const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
         const res = await fetch(
-          `${getApiBaseUrl()}/restaurants/bank-verifications?restaurantId=${encodeURIComponent(restaurant.id || 'rest-1')}`
+          `${getApiBaseUrl()}/restaurants/bank-verifications?restaurantId=${encodeURIComponent(restaurant.id || 'rest-1')}`,
+          token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
         );
         if (!res.ok) return;
-        const list = await res.json();
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
         if (!cancelled && Array.isArray(list) && list.length > 0) {
           const latest = list[0];
           setLatestBankVerification(latest);
@@ -153,11 +156,15 @@ export const ProfileScreen: React.FC = () => {
     }
     setIsSubmittingBank(true);
     try {
+      const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
       const res = await fetch(
         `${getApiBaseUrl()}/restaurants/${encodeURIComponent(restaurant.id || 'rest-1')}/bank-details`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
           body: JSON.stringify({
             restaurantName: restaurant.restaurantName,
             bankName: bankForm.bankName.trim(),
@@ -171,9 +178,10 @@ export const ProfileScreen: React.FC = () => {
       );
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Failed to submit bank details');
+        throw new Error(err.message || (res.status === 401 ? 'Session expired. Please sign in again and retry.' : 'Failed to submit bank details'));
       }
-      const created = await res.json();
+      const rawCreated = await res.json();
+      const created = rawCreated?.data ?? rawCreated;
       setLatestBankVerification(created);
       setIsEditingBank(false);
       showToast('Bank details & document submitted for Admin verification!', 'success');

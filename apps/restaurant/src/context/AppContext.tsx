@@ -389,6 +389,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch { }
   }, [restaurant]);
 
+  useEffect(() => {
+    const handleAccountReset = () => {
+      setRestaurant(initialRestaurantDetails);
+      setDocuments(initialDocuments);
+    };
+    window.addEventListener('feedo-restaurant-account-reset', handleAccountReset);
+    return () => window.removeEventListener('feedo-restaurant-account-reset', handleAccountReset);
+  }, []);
+
   const mapBackendMenuItems = (items: any[]): MenuItem[] =>
     items.map((it: any) => ({
       id: it.id,
@@ -1810,9 +1819,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setIsSignOutModalOpen(false);
       try {
-        window.localStorage.removeItem('feedo_restaurant_current_screen');
-        window.localStorage.removeItem('feedo_restaurant_screen_history');
-        window.localStorage.removeItem('feedo_rest_auth_view');
+        // Remember this Google account's completed restaurant profile so logging back in goes straight to dashboard
+        const emailKey = (restaurant?.ownerEmail || '').trim().toLowerCase();
+        if (emailKey && restaurant?.restaurantName && restaurant?.ownerPhone) {
+          const rawMap = window.localStorage.getItem('feedo_restaurant_registered_emails');
+          const map = rawMap ? JSON.parse(rawMap) : {};
+          map[emailKey] = { ...restaurant };
+          window.localStorage.setItem('feedo_restaurant_registered_emails', JSON.stringify(map));
+        }
+        [
+          'feedo_restaurant_token',
+          'feedo_restaurant_refresh_token',
+          'feedo_restaurant_current_screen',
+          'feedo_restaurant_screen_history',
+          'feedo_rest_auth_view',
+          'feedo_restaurant_details',
+          'feedo_restaurant_documents',
+          'feedo_restaurant_active_account_key',
+        ].forEach((k) => window.localStorage.removeItem(k));
+        window.dispatchEvent(new Event('feedo-restaurant-account-reset'));
       } catch {}
       showToast('Signed out successfully', 'info');
       setCurrentScreen('login');

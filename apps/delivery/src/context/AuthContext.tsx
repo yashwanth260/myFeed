@@ -564,7 +564,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setConfirmationResult(null);
     recordUsage(partner.id, partner.name, 'DUTY_OFFLINE', 'Partner signed out from session.', partner.currentZone);
     setIsAuthenticated(false);
-    localStorage.removeItem('feedo_partner_auth');
+    [
+      'feedo_partner_auth',
+      'feedo_delivery_token',
+      'feedo_delivery_refresh_token',
+      'feedo_delivery_google_user',
+      'feedo_delivery_auth_view',
+      'feedo_delivery_reg_step',
+      'feedo_delivery_reg_draft',
+      'feedo_delivery_history',
+      'feedo_delivery_online_status',
+      'feedo_delivery_reject_count',
+      'feedo_delivery_reject_date',
+      'feedo_delivery_active_account_key',
+    ].forEach((k) => {
+      try { localStorage.removeItem(k); } catch {}
+    });
+    window.dispatchEvent(new Event('feedo-delivery-account-reset'));
   };
 
   const updatePartnerProfile = (updates: Partial<PartnerProfile>) => {

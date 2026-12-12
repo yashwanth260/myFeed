@@ -125,11 +125,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
   const [viewState, setViewState] = useState<'LOGIN' | 'OTP' | 'REGISTRATION' | 'STATUS_SCREEN'>(() => {
     try {
       const saved = localStorage.getItem('feedo_delivery_auth_view');
-      if (saved === 'LOGIN') return 'LOGIN';
+      const hasGoogleSession =
+        Boolean(localStorage.getItem('feedo_delivery_google_user')) ||
+        Boolean(localStorage.getItem('feedo_delivery_token'));
       if (saved === 'STATUS_SCREEN') return 'STATUS_SCREEN';
-      if (saved === 'REGISTRATION') return 'REGISTRATION';
+      if (saved === 'REGISTRATION' && hasGoogleSession) return 'REGISTRATION';
+      if (saved === 'LOGIN') return 'LOGIN';
     } catch {}
-    return 'REGISTRATION';
+    return 'LOGIN';
   });
 
   useEffect(() => {
@@ -209,6 +212,26 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
         });
         const json = await res.json();
         const payload = json?.data ?? json;
+        const nextKey = (gUser.email || '').trim().toLowerCase();
+        const prevKey = (localStorage.getItem('feedo_delivery_active_account_key') || '').trim().toLowerCase();
+        if (prevKey && nextKey && prevKey !== nextKey) {
+          [
+            'feedo_partner_auth',
+            'feedo_delivery_reg_step',
+            'feedo_delivery_reg_draft',
+            'feedo_delivery_history',
+            'feedo_delivery_online_status',
+            'feedo_delivery_reject_count',
+            'feedo_delivery_reject_date',
+          ].forEach((k) => {
+            try { localStorage.removeItem(k); } catch {}
+          });
+          window.dispatchEvent(new Event('feedo-delivery-account-reset'));
+        }
+        if (nextKey) {
+          localStorage.setItem('feedo_delivery_active_account_key', nextKey);
+        }
+
         if (payload?.accessToken) {
           localStorage.setItem('feedo_delivery_token', payload.accessToken);
           if (payload.refreshToken) localStorage.setItem('feedo_delivery_refresh_token', payload.refreshToken);
@@ -217,8 +240,15 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
         localStorage.setItem('feedo_delivery_google_user', JSON.stringify({ name: gUser.name, email: gUser.email }));
 
         if (payload?.partner) {
-          await loginWithPhone(payload.partner.phone || '+91 9876543210');
-          onSuccessLogin();
+          const pStatus = String(payload.partner.accountStatus || payload.partner.status || '').toUpperCase();
+          const isApprovedPartner = payload.partner.isApproved === true || pStatus === 'APPROVED';
+          if (isApprovedPartner) {
+            await loginWithPhone(payload.partner.phone || '');
+            onSuccessLogin();
+            return;
+          }
+          localStorage.setItem('feedo_delivery_auth_view', 'STATUS_SCREEN');
+          setViewState('STATUS_SCREEN');
           return;
         }
         localStorage.setItem('feedo_delivery_reg_step', '2');
@@ -430,156 +460,53 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-3 sm:p-5 relative font-sans selection:bg-[#FACC15] selection:text-slate-950">
-      {/* Background Subtle Warm Ambient Glow */}
-      <div className="absolute top-10 left-1/2 transform -translate-x-1/2 w-80 sm:w-96 h-80 sm:h-96 bg-amber-300/15 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-screen bg-[#0A0A0D] flex flex-col justify-center items-center p-3 sm:p-4 pb-20 relative overflow-hidden">
+      {/* Background Luxury Ambient Glow */}
+      <div className="absolute top-10 left-1/2 -translate-x-1/2 w-96 h-96 bg-[#D4AF37]/10 rounded-full blur-[130px] pointer-events-none" />
 
-      {/* Main Container */}
-      <div className="w-full max-w-md bg-white border border-slate-100 rounded-3xl p-5 sm:p-7 shadow-[0_8px_30px_rgba(15,23,42,0.06)] relative z-10 space-y-4">
-        {/* ======================================================== */}
-        {/* 1. Centered Feedo Logo & FEEDO DELIVERY PARTNER Text     */}
-        {/* ======================================================== */}
-        <div className="text-center pt-1">
-          {/* Logo with transparent background (no black or white box) */}
-          <div className="inline-block relative">
+      <div className="relative w-full max-w-xl bg-[#121218] border border-[#D4AF37]/30 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-5">
+        {/* Top Branding Header (matches Customer Login Page) */}
+        <div className="text-center">
+          <div className="flex flex-col items-center justify-center gap-2">
             <img
               src="/brand/feedo-logo.png"
               alt="Feedo Logo"
-              className="w-20 h-20 sm:w-24 sm:h-24 object-contain mx-auto select-none pointer-events-none drop-shadow-[0_4px_16px_rgba(250,204,21,0.35)]"
+              className="w-16 h-16 object-contain drop-shadow-[0_4px_16px_rgba(212,175,55,0.35)]"
             />
+            <span className="text-2xl font-black tracking-tight text-white">
+              Feed<span className="text-[#D4AF37]">o</span>
+            </span>
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#D4AF37]/80">
+              Eat Happy, Live Hearty
+            </p>
           </div>
 
-          {/* App Name: FEEDO DELIVERY PARTNER */}
-          <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight mt-2 flex items-center justify-center gap-1.5">
-            <span>FEEDO</span>
-            <span className="text-amber-800 font-black">DELIVERY PARTNER</span>
-          </h1>
-
-          <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
-            Drive Less • Deliver Smarter • Earn Clearly
+          <h2 className="text-lg sm:text-xl font-extrabold text-white mt-3">
+            Delivery Partner Login &amp; Registration
+          </h2>
+          <p className="text-xs text-gray-400 mt-1">
+            Sign in with Google to log in or register
           </p>
         </div>
 
-        {/* ======================================================== */}
-        {/* 2. Swipeable 5-Banner Carousel with Pagination Dots      */}
-        {/* ======================================================== */}
-        {viewState === 'LOGIN' && (
-          <div
-            className="space-y-2 select-none"
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-          >
-            {/* Carousel Frame */}
-            <div
-              className="relative w-full overflow-hidden rounded-2xl sm:rounded-3xl border shadow-xs"
-              onTouchStart={handleTouchStart}
-              onTouchMove={handleTouchMove}
-              onTouchEnd={handleTouchEnd}
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-            >
-              {/* Slides Track */}
-              <div
-                className="flex transition-transform duration-300 ease-out"
-                style={{ transform: `translateX(-${activeBannerIndex * 100}%)` }}
-              >
-                {FIVE_LOGIN_BANNERS.map((banner) => {
-                  const Icon = banner.icon;
-                  return (
-                    <div
-                      key={banner.id}
-                      className={`min-w-full p-4 sm:p-5 bg-gradient-to-br ${banner.bgGradient} border ${banner.borderColor} rounded-2xl sm:rounded-3xl flex flex-col justify-between min-h-[140px]`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1">
-                          <span
-                            className={`inline-block text-[9px] font-black tracking-wider uppercase px-2.5 py-0.5 rounded-full border ${banner.badgeColor} ${banner.badgeTextColor} ${banner.badgeBorder}`}
-                          >
-                            {banner.badge}
-                          </span>
-                          <h3 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight leading-snug">
-                            {banner.title}
-                          </h3>
-                        </div>
-
-                        <div
-                          className={`w-10 h-10 rounded-2xl border flex items-center justify-center flex-shrink-0 shadow-xs ${banner.iconBg}`}
-                        >
-                          <Icon size={20} className={banner.iconColor} />
-                        </div>
-                      </div>
-
-                      <p className="text-[11px] text-slate-600 leading-relaxed mt-2 line-clamp-2">
-                        {banner.description}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Discrete Left / Right Arrow Chevrons */}
-              <button
-                type="button"
-                onClick={() =>
-                  setActiveBannerIndex(
-                    (prev) => (prev - 1 + FIVE_LOGIN_BANNERS.length) % FIVE_LOGIN_BANNERS.length
-                  )
-                }
-                className="absolute left-2 top-1/2 transform -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-slate-950 flex items-center justify-center shadow-sm border border-slate-200 transition-all cursor-pointer"
-                aria-label="Previous Banner"
-              >
-                <ChevronLeft size={16} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveBannerIndex((prev) => (prev + 1) % FIVE_LOGIN_BANNERS.length)}
-                className="absolute right-2 top-1/2 transform -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-slate-950 flex items-center justify-center shadow-sm border border-slate-200 transition-all cursor-pointer"
-                aria-label="Next Banner"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-
-            {/* Pagination Dots */}
-            <div className="flex items-center justify-center gap-1.5 pt-0.5">
-              {FIVE_LOGIN_BANNERS.map((banner, index) => (
-                <button
-                  key={banner.id}
-                  type="button"
-                  onClick={() => setActiveBannerIndex(index)}
-                  className={`transition-all duration-300 cursor-pointer ${
-                    activeBannerIndex === index
-                      ? 'w-6 h-2 rounded-full bg-[#FACC15]'
-                      : 'w-2 h-2 rounded-full bg-slate-300 hover:bg-slate-400'
-                  }`}
-                  aria-label={`Go to slide ${index + 1}`}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ======================================================== */}
-        {/* VIEW A: GOOGLE SIGN-IN (No OTP)                          */}
-        {/* ======================================================== */}
-        {viewState === 'LOGIN' && (
-          <div className="space-y-4 pt-1">
-            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-slate-700 text-center">
+        {/* Google Sign-In Box (matches Customer Login Page) */}
+        <div className="space-y-4 py-1">
+          <div className="p-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-center space-y-1.5">
+            <p className="text-xs font-bold text-[#D4AF37]">Fast &amp; Secure Sign-In</p>
+            <p className="text-[11px] text-gray-300">
               Sign in with your Google account to go online or complete your basic partner details.
-            </div>
-
-            <button
-              type="button"
-              onClick={startSupabaseGoogleSignIn}
-              className="w-full py-3.5 px-4 rounded-2xl bg-[#FACC15] hover:bg-[#EAB308] text-slate-950 font-black text-sm tracking-wide transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>Continue with Google</span>
-              <ArrowRight size={18} />
-            </button>
+            </p>
           </div>
-        )}
+
+          <button
+            type="button"
+            onClick={startSupabaseGoogleSignIn}
+            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F0D060] to-[#B8860B] text-black font-black text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>Continue with Google</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Persistent invisible reCAPTCHA container for Firebase Phone Authentication */}
         <div id="recaptcha-container" />

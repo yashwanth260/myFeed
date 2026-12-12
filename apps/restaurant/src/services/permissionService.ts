@@ -100,6 +100,9 @@ const sessionDismissed: Record<PermissionKey, boolean> = {
   microphone: false,
 };
 
+const isNativeApp = (): boolean =>
+  typeof window !== 'undefined' && Boolean((window as any).Capacitor?.isNativePlatform?.());
+
 export const permissionService = {
   /**
    * Get cached permission record from localStorage
@@ -137,7 +140,9 @@ export const permissionService = {
 
     switch (key) {
       case 'notifications': {
-        if (!('Notification' in window)) return 'unsupported';
+        if (isNativeApp() || !('Notification' in window)) {
+          return record.status === 'granted' ? 'granted' : 'prompt';
+        }
         if (Notification.permission === 'granted') {
           this.markGranted('notifications');
           return 'granted';
@@ -158,6 +163,9 @@ export const permissionService = {
 
       case 'location': {
         if (!('geolocation' in navigator)) return 'unsupported';
+        if (isNativeApp()) {
+          return record.status === 'granted' ? 'granted' : 'prompt';
+        }
         if (typeof navigator !== 'undefined' && 'permissions' in navigator && navigator.permissions?.query) {
           try {
             const res = await navigator.permissions.query({ name: 'geolocation' });
@@ -174,6 +182,9 @@ export const permissionService = {
       }
 
       case 'camera': {
+        if (isNativeApp()) {
+          return record.status === 'granted' ? 'granted' : 'prompt';
+        }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'unsupported';
         if (typeof navigator !== 'undefined' && 'permissions' in navigator && navigator.permissions?.query) {
           try {
@@ -191,6 +202,9 @@ export const permissionService = {
       }
 
       case 'microphone': {
+        if (isNativeApp()) {
+          return record.status === 'granted' ? 'granted' : 'prompt';
+        }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'unsupported';
         if (typeof navigator !== 'undefined' && 'permissions' in navigator && navigator.permissions?.query) {
           try {
@@ -227,9 +241,9 @@ export const permissionService = {
   ): Promise<{ success: boolean; status: PermissionStatus; message: string }> {
     switch (key) {
       case 'notifications': {
-        if (!('Notification' in window)) {
-          // Android WebView / Capacitor shells do not expose Web Notification API;
-          // use in-app order alerts and mark granted so onboarding can proceed.
+        if (isNativeApp() || !('Notification' in window)) {
+          // Android WebView / Capacitor shells do not use Web Notification API;
+          // use in-app/native order alerts and mark granted so onboarding proceeds cleanly.
           this.markGranted('notifications');
           return { success: true, status: 'granted', message: 'In-app order notifications enabled!' };
         }
