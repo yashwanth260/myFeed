@@ -1,4 +1,4 @@
-package com.feedo.restaurantpartner;
+package com.restaurant.feedo;
 
 import com.getcapacitor.BridgeActivity;
 

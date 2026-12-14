@@ -1,7 +1,8 @@
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 
-// Load .env from project root or local directory
+// Load .env from apps/api/.env and project root
+dotenv.config({ path: path.resolve(process.cwd(), 'apps/api/.env') });
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
 export interface DatabasePoolConfig {

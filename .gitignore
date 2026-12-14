@@ -66,3 +66,8 @@ Thumbs.db
 *.swo
 *.sublime-workspace
 
+
+# Android Play Store signing & release bundles
+*.keystore
+**/key.properties
+*.aab

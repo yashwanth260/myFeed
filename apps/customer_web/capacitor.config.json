@@ -1,5 +1,5 @@
 {
-  "appId": "com.feedo.customer",
+  "appId": "com.customer.feedo",
   "appName": "Feedo",
   "webDir": "dist",
   "bundledWebRuntime": false,

@@ -11,6 +11,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
     "firebase": "^13.1.0",
     "framer-motion": "^13.4.0",
     "lucide-react": "^1.47.0",

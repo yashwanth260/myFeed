@@ -44,6 +44,109 @@ export class AuthController {
     return this.authService.loginWithGoogle(body);
   }
 
+  @Get('google/start')
+  googleStart(
+    @Query('redirect_to') redirectTo: string | undefined,
+    @Query('scheme') scheme: string | undefined,
+    @Res() res: any,
+  ) {
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    if (!clientId) {
+      res.status(503).json({
+        success: false,
+        message: 'Direct Google OAuth is not configured yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the API.',
+      });
+      return;
+    }
+
+    const callbackUrl =
+      (process.env.GOOGLE_OAUTH_CALLBACK_URL || '').trim() ||
+      'https://feedo-core-api.onrender.com/api/v1/auth/google/callback';
+
+    const statePayload = JSON.stringify({
+      redirectTo: redirectTo || '',
+      scheme: scheme || '',
+    });
+    const state = Buffer.from(statePayload, 'utf8').toString('base64url');
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: callbackUrl,
+      response_type: 'code',
+      scope: 'openid email profile',
+      access_type: 'online',
+      prompt: 'select_account',
+      state,
+    });
+
+    res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+  }
+
+  @Get('google/callback')
+  async googleCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Res() res: any,
+  ) {
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    const callbackUrl =
+      (process.env.GOOGLE_OAUTH_CALLBACK_URL || '').trim() ||
+      'https://feedo-core-api.onrender.com/api/v1/auth/google/callback';
+
+    if (!code || !clientId || !clientSecret) {
+      res.status(400).send('Google Sign-In configuration missing or authorization code invalid.');
+      return;
+    }
+
+    let redirectTo = '';
+    let scheme = '';
+    if (state) {
+      try {
+        const decoded = JSON.parse(Buffer.from(state, 'base64url').toString('utf8'));
+        redirectTo = String(decoded?.redirectTo || '');
+        scheme = String(decoded?.scheme || '');
+      } catch {}
+    }
+
+    try {
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: callbackUrl,
+          grant_type: 'authorization_code',
+        }),
+      });
+      const tokenData: any = await tokenRes.json();
+      const idToken = String(tokenData?.id_token || '');
+      if (!tokenRes.ok || !idToken) {
+        res.status(401).send('Failed to exchange Google authorization code.');
+        return;
+      }
+
+      const allowedSchemes = new Set([
+        'com.customer.feedo',
+        'com.restaurant.feedo',
+        'com.delivery.feedo',
+      ]);
+      if (scheme && allowedSchemes.has(scheme)) {
+        res.redirect(
+          `https://feedo-core-api.onrender.com/api/v1/auth/oauth-callback?scheme=${encodeURIComponent(scheme)}#access_token=${encodeURIComponent(idToken)}`,
+        );
+        return;
+      }
+
+      const safeOrigin = redirectTo && /^https?:\/\//i.test(redirectTo) ? redirectTo : 'http://localhost:3000';
+      res.redirect(`${safeOrigin.replace(/#.*$/, '')}#access_token=${encodeURIComponent(idToken)}`);
+    } catch {
+      res.status(500).send('Unexpected error during Google Sign-In callback.');
+    }
+  }
+
   @Get('oauth-callback')
   oauthCallback(@Query('scheme') scheme: string | undefined, @Res() res: any) {
     const allowedSchemes = new Set([

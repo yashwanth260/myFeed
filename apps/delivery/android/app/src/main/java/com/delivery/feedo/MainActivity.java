@@ -1,4 +1,4 @@
-package com.feedo.deliverypartner;
+package com.delivery.feedo;
 
 import com.getcapacitor.BridgeActivity;
 

@@ -122,7 +122,7 @@ export function recordLoginHistoryEvent(params: {
     // ignore quota errors
   }
 
-  // Sync to Supabase PostgreSQL via backend API
+  // Sync to AWS RDS PostgreSQL via backend API
   try {
     fetch(`${getApiBaseUrl()}/delivery/login-history`, {
       method: 'POST',

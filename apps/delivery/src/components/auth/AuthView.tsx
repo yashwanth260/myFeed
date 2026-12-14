@@ -149,7 +149,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
   const [otpInfoMessage, setOtpInfoMessage] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [unregisteredError, setUnregisteredError] = useState<string>('');
-  const [blockedStatus, setBlockedStatus] = useState<AccountStatus>('APPROVED');
+  const [blockedStatus, setBlockedStatus] = useState<AccountStatus>('UNDER_REVIEW');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // OTP Resend Cooldown Timer
@@ -198,9 +198,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
       try {
         const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
         const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+        const isCapacitorLocal = isHttps && (host === 'localhost' || host === '127.0.0.1');
         const apiBase =
           (import.meta as any)?.env?.VITE_API_BASE_URL ||
-          (isHttps ? `${window.location.origin}/api/v1` : `http://${host}:4000/api/v1`);
+          (isCapacitorLocal
+            ? 'https://feedo-core-api.onrender.com/api/v1'
+            : isHttps
+              ? `${window.location.origin}/api/v1`
+              : `http://${host}:4000/api/v1`);
         const res = await fetch(`${apiBase}/auth/google-session`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -243,18 +248,49 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
           const pStatus = String(payload.partner.accountStatus || payload.partner.status || '').toUpperCase();
           const isApprovedPartner = payload.partner.isApproved === true || pStatus === 'APPROVED';
           if (isApprovedPartner) {
-            await loginWithPhone(payload.partner.phone || '');
+            try {
+              const map = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+              delete map[nextKey];
+              localStorage.setItem('feedo_delivery_submitted_emails', JSON.stringify(map));
+            } catch {}
+            localStorage.removeItem('feedo_delivery_auth_view');
+            localStorage.setItem('feedo_partner_auth', 'true');
+            window.dispatchEvent(
+              new CustomEvent('feedo-delivery-session-approved', {
+                detail: { email: nextKey, name: gUser.name, partner: payload.partner },
+              })
+            );
             onSuccessLogin();
             return;
           }
+          setBlockedStatus(pStatus === 'REJECTED' ? 'REJECTED' : pStatus === 'SUSPENDED' ? 'SUSPENDED' : 'UNDER_REVIEW');
           localStorage.setItem('feedo_delivery_auth_view', 'STATUS_SCREEN');
           setViewState('STATUS_SCREEN');
           return;
         }
+        try {
+          const map = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+          if (nextKey && map[nextKey]) {
+            setBlockedStatus(map[nextKey].status === 'REJECTED' ? 'REJECTED' : 'UNDER_REVIEW');
+            localStorage.setItem('feedo_delivery_auth_view', 'STATUS_SCREEN');
+            setViewState('STATUS_SCREEN');
+            return;
+          }
+        } catch {}
         localStorage.setItem('feedo_delivery_reg_step', '2');
         setViewState('REGISTRATION');
       } catch {
+        const nextKey = (gUser.email || '').trim().toLowerCase();
         localStorage.setItem('feedo_delivery_google_user', JSON.stringify({ name: gUser.name, email: gUser.email }));
+        try {
+          const map = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+          if (nextKey && map[nextKey]) {
+            setBlockedStatus(map[nextKey].status === 'REJECTED' ? 'REJECTED' : 'UNDER_REVIEW');
+            localStorage.setItem('feedo_delivery_auth_view', 'STATUS_SCREEN');
+            setViewState('STATUS_SCREEN');
+            return;
+          }
+        } catch {}
         localStorage.setItem('feedo_delivery_reg_step', '2');
         setViewState('REGISTRATION');
       }
@@ -264,19 +300,35 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
     return registerGoogleCallbackListener(handleGoogleUser);
   }, []);
 
-  // Automatically move delivery partner to Login page when Admin approves application
+  // Move delivery partner cleanly when live Admin approval / rejection event arrives
   useEffect(() => {
-    if (viewState === 'STATUS_SCREEN' && partner.accountStatus === 'APPROVED') {
-      if (partner.phone) {
-        setPhone(partner.phone.replace(/\D/g, '').slice(-10));
+    const onApproved = () => {
+      if (viewState === 'STATUS_SCREEN') {
+        if (partner.phone) {
+          setPhone(partner.phone.replace(/\D/g, '').slice(-10));
+        }
+        try {
+          const gRaw = localStorage.getItem('feedo_delivery_google_user');
+          const gEmail = (gRaw ? JSON.parse(gRaw)?.email : '') || localStorage.getItem('feedo_delivery_active_account_key') || '';
+          const emailKey = String(gEmail).trim().toLowerCase();
+          if (emailKey) {
+            const map = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+            delete map[emailKey];
+            localStorage.setItem('feedo_delivery_submitted_emails', JSON.stringify(map));
+          }
+        } catch {}
+        onSuccessLogin();
       }
-      setOtpInfoMessage('🎉 Application approved by Admin! Please sign in with your registered mobile number.');
-      localStorage.setItem('feedo_delivery_auth_view', 'LOGIN');
-      setViewState('LOGIN');
-    } else if (viewState === 'STATUS_SCREEN' && (partner.accountStatus === 'REJECTED' || partner.accountStatus === 'SUSPENDED')) {
+    };
+    window.addEventListener('feedo-delivery-approved', onApproved);
+    return () => window.removeEventListener('feedo-delivery-approved', onApproved);
+  }, [viewState, partner.phone, onSuccessLogin]);
+
+  useEffect(() => {
+    if (viewState === 'STATUS_SCREEN' && (partner.accountStatus === 'REJECTED' || partner.accountStatus === 'SUSPENDED')) {
       setBlockedStatus(partner.accountStatus);
     }
-  }, [viewState, partner.accountStatus, partner.phone]);
+  }, [viewState, partner.accountStatus]);
 
   // Carousel touch swipe handling
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -433,7 +485,17 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
           localStorage.removeItem('feedo_delivery_reg_draft');
           setViewState('LOGIN');
         }}
-        onCompletedRegistration={() => {
+        onCompletedRegistration={(appId) => {
+          try {
+            const gRaw = localStorage.getItem('feedo_delivery_google_user');
+            const gEmail = (gRaw ? JSON.parse(gRaw)?.email : '') || localStorage.getItem('feedo_delivery_active_account_key') || '';
+            const emailKey = String(gEmail).trim().toLowerCase();
+            if (emailKey) {
+              const map = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+              map[emailKey] = { status: 'UNDER_REVIEW', applicationId: appId || partner.applicationId || '' };
+              localStorage.setItem('feedo_delivery_submitted_emails', JSON.stringify(map));
+            }
+          } catch {}
           localStorage.removeItem('feedo_delivery_reg_step');
           localStorage.removeItem('feedo_delivery_reg_draft');
           localStorage.setItem('feedo_delivery_auth_view', 'STATUS_SCREEN');
@@ -445,12 +507,25 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
   }
 
   if (viewState === 'STATUS_SCREEN') {
+    let savedAppId = '';
+    try {
+      const gRaw = localStorage.getItem('feedo_delivery_google_user');
+      const gEmail = (gRaw ? JSON.parse(gRaw)?.email : '') || localStorage.getItem('feedo_delivery_active_account_key') || '';
+      const emailKey = String(gEmail).trim().toLowerCase();
+      if (emailKey) {
+        const map = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+        savedAppId = map[emailKey]?.applicationId || '';
+      }
+    } catch {}
     return (
       <ApplicationStatusScreens
         status={blockedStatus}
-        applicationId={partner.applicationId || 'FD-APP-102938'}
+        applicationId={partner.applicationId || savedAppId || 'FD-APP-PENDING'}
         rejectionReason={(partner as any).rejectionReason}
-        onBackToLogin={() => setViewState('LOGIN')}
+        onBackToLogin={() => {
+          localStorage.setItem('feedo_delivery_auth_view', 'LOGIN');
+          setViewState('LOGIN');
+        }}
         onOpenSupport={() => {
           if (onOpenSupport) onOpenSupport();
         }}

@@ -402,7 +402,7 @@ export class AuthService {
       return { success: false, error: saveResult.error || 'Failed to save customer account.' };
     }
 
-    // Sync customer + default address to NestJS backend -> Supabase User & Address tables
+    // Sync customer + default address to NestJS backend -> AWS RDS PostgreSQL User & Address tables
     try {
       const apiRes = await fetch(`${API_BASE_URL}/auth/customer-register`, {
         method: 'POST',

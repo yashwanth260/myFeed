@@ -10,6 +10,8 @@
     "test": "node tests/test-service-availability.cjs"
   },
   "dependencies": {
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
     "@radix-ui/react-slot": "^1.5.0",
     "canvas-confetti": "^1.9.4",
     "class-variance-authority": "^0.7.1",

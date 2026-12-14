@@ -55,7 +55,7 @@ export const ApplicationStatusScreens: React.FC<ApplicationStatusScreensProps> =
           </div>
 
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 mb-6 text-left">
-            Notice: Dashboard access is disabled until your Feedo partner account is approved by admin verification.
+            Notice: You will stay on this approval screen until admin approves your account. As soon as it is approved, this app will open your Home dashboard automatically.
           </div>
 
           <div className="space-y-2.5">
@@ -65,14 +65,6 @@ export const ApplicationStatusScreens: React.FC<ApplicationStatusScreensProps> =
             >
               <HelpCircle size={16} />
               <span>CONTACT SUPPORT TEAM</span>
-            </button>
-
-            <button
-              onClick={onBackToLogin}
-              className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-            >
-              <ArrowLeft size={16} />
-              <span>BACK TO LOGIN</span>
             </button>
           </div>
         </div>
@@ -178,7 +170,43 @@ export const ApplicationStatusScreens: React.FC<ApplicationStatusScreensProps> =
     );
   }
 
-  // Suspended Status
+  // Suspended Status — ONLY show when explicitly suspended by Admin
+  if (status !== 'SUSPENDED') {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4 relative overflow-hidden font-sans">
+        <div className="w-full max-w-md bg-white border border-slate-100 rounded-3xl p-6 sm:p-7 shadow-[0_8px_30px_rgba(15,23,42,0.06)] relative text-center text-slate-900">
+          <div className="w-16 h-16 rounded-3xl bg-amber-50 text-amber-700 border border-amber-200/80 flex items-center justify-center mx-auto mb-4 shadow-xs">
+            <Clock size={32} />
+          </div>
+          <h2 className="text-xl font-extrabold text-slate-900 mb-1">Waiting for Admin Approval</h2>
+          <p className="text-xs text-slate-500 mb-5">
+            Your documents have been submitted and are currently under review by the Feedo admin team.
+          </p>
+          <div className="bg-slate-50 border border-slate-200/80 p-4 rounded-2xl mb-6 text-left text-xs space-y-2">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Application ID</span>
+              <span className="font-mono font-bold text-slate-900">{applicationId}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Status</span>
+              <span className="font-bold text-amber-700">UNDER REVIEW</span>
+            </div>
+          </div>
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 mb-6 text-left">
+            Notice: You will stay on this approval screen until admin approves your account. As soon as it is approved, this app will open your Home dashboard automatically.
+          </div>
+          <button
+            onClick={onOpenSupport}
+            className="w-full py-3.5 px-4 rounded-2xl bg-[#FACC15] hover:bg-[#EAB308] text-slate-950 font-black text-xs transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <HelpCircle size={16} />
+            <span>CONTACT SUPPORT TEAM</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4 relative overflow-hidden font-sans">
       <div className="w-full max-w-md bg-white border border-slate-100 rounded-3xl p-6 sm:p-7 shadow-[0_8px_30px_rgba(15,23,42,0.06)] relative text-center text-slate-900">

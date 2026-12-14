@@ -67,6 +67,91 @@ export interface AuthContextType {
 
 
 
+const normalizeAccountKey = (raw?: string | null): string =>
+  String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, '_');
+
+const getStoredGoogleEmail = (): string => {
+  try {
+    const gRaw = localStorage.getItem('feedo_delivery_google_user');
+    if (gRaw) {
+      const parsed = JSON.parse(gRaw);
+      if (parsed?.email) return String(parsed.email).trim().toLowerCase();
+    }
+  } catch {}
+  try {
+    return (localStorage.getItem('feedo_delivery_active_account_key') || '').trim().toLowerCase();
+  } catch {
+    return '';
+  }
+};
+
+const getApiBaseUrl = (): string => {
+  const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+  const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+  const isCapacitorLocal = isHttps && (host === 'localhost' || host === '127.0.0.1');
+  return (
+    (import.meta as any)?.env?.VITE_API_BASE_URL ||
+    (isCapacitorLocal
+      ? 'https://feedo-core-api.onrender.com/api/v1'
+      : isHttps
+        ? `${window.location.origin}/api/v1`
+        : `http://${host}:4000/api/v1`)
+  );
+};
+
+const createEmptyPartner = (email = ''): PartnerProfile => ({
+  id: '',
+  applicationId: '',
+  accountStatus: 'REGISTERED',
+  name: '',
+  phone: '',
+  email,
+  photoUrl: '',
+  rating: 5.0,
+  totalRatings: 0,
+  partnerSince: '',
+  city: '',
+  currentZone: '',
+  vehicle: {
+    type: 'Scooter',
+    model: '',
+    number: '',
+    fuelType: 'Petrol',
+    insuranceValidUntil: '',
+    rcNumber: '',
+    pucValidUntil: '',
+  },
+  bankDetails: {
+    accountHolder: '',
+    bankName: '',
+    accountNumberMasked: '',
+    ifscCode: '',
+    upiId: '',
+    isVerified: false,
+  },
+});
+
+const saveScopedPartnerProfile = (emailKey: string, profile: PartnerProfile) => {
+  const norm = normalizeAccountKey(emailKey || profile.email);
+  if (!norm) return;
+  try {
+    localStorage.setItem(`feedo_delivery_partner_profile_${norm}`, JSON.stringify(profile));
+  } catch {}
+};
+
+const loadScopedPartnerProfile = (emailKey: string): PartnerProfile | null => {
+  const norm = normalizeAccountKey(emailKey);
+  if (!norm) return null;
+  try {
+    const raw = localStorage.getItem(`feedo_delivery_partner_profile_${norm}`);
+    if (raw) return JSON.parse(raw) as PartnerProfile;
+  } catch {}
+  return null;
+};
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -75,43 +160,32 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   });
 
   const [partner, setPartner] = useState<PartnerProfile>(() => {
+    const emailKey = getStoredGoogleEmail();
     const hasAuth = localStorage.getItem('feedo_partner_auth') === 'true';
-    if (hasAuth) {
-      const list = adminStorage.getPartners();
-      const approved = list.find((p) => p.accountStatus === 'APPROVED');
-      if (approved) return approved;
+    const scoped = emailKey ? loadScopedPartnerProfile(emailKey) : null;
+    if (scoped && (!hasAuth || scoped.accountStatus === 'APPROVED')) {
+      return scoped;
     }
-    return {
-      id: '',
-      applicationId: '',
-      accountStatus: 'REGISTERED',
-      name: '',
-      phone: '',
-      email: '',
-      photoUrl: '',
-      rating: 5.0,
-      totalRatings: 0,
-      partnerSince: '',
-      city: '',
-      currentZone: '',
-      vehicle: {
-        type: 'Scooter',
-        model: '',
-        number: '',
-        fuelType: 'Petrol',
-        insuranceValidUntil: '',
-        rcNumber: '',
-        pucValidUntil: '',
-      },
-      bankDetails: {
-        accountHolder: '',
-        bankName: '',
-        accountNumberMasked: '',
-        ifscCode: '',
-        upiId: '',
-        isVerified: false,
-      },
-    };
+    if (hasAuth && emailKey) {
+      const list = adminStorage.getPartners();
+      const matchedByEmail = list.find(
+        (p) => (p.email || '').trim().toLowerCase() === emailKey && p.accountStatus === 'APPROVED'
+      );
+      if (matchedByEmail) return matchedByEmail;
+    }
+    if (emailKey) {
+      try {
+        const subMap = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+        if (subMap[emailKey]) {
+          return {
+            ...createEmptyPartner(emailKey),
+            applicationId: subMap[emailKey].applicationId || '',
+            accountStatus: subMap[emailKey].status === 'REJECTED' ? 'REJECTED' : 'UNDER_REVIEW',
+          };
+        }
+      } catch {}
+    }
+    return createEmptyPartner(emailKey);
   });
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
@@ -135,33 +209,141 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     adminStorage.savePartners(registeredPartners);
   }, [registeredPartners]);
 
-  // Poll backend for Admin approval when partner is UNDER_REVIEW or REGISTERED
+  // Listen for approved session hydration from Google Sign-In
   useEffect(() => {
-    if (partner.accountStatus !== 'UNDER_REVIEW' && partner.accountStatus !== 'REGISTERED') return;
-    const lookupKey = partner.applicationId || partner.phone || partner.id;
-    if (!lookupKey) return;
+    const handleSessionApproved = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (!detail) return;
+      const emailKey = String(detail.email || getStoredGoogleEmail()).trim().toLowerCase();
+      const remotePartner = detail.partner || {};
+      const nextPartner: PartnerProfile = {
+        ...createEmptyPartner(emailKey),
+        ...partner,
+        id: remotePartner.id || partner.id || '',
+        applicationId: remotePartner.applicationId || partner.applicationId || '',
+        name: remotePartner.fullName || remotePartner.name || detail.name || partner.name || 'Delivery Partner',
+        phone: remotePartner.phone || partner.phone || '',
+        email: emailKey || remotePartner.email || partner.email || '',
+        accountStatus: 'APPROVED',
+      };
+      setPartner(nextPartner);
+      saveScopedPartnerProfile(emailKey, nextPartner);
+      if (emailKey) {
+        localStorage.setItem('feedo_delivery_active_account_key', emailKey);
+        try {
+          const map = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+          delete map[emailKey];
+          localStorage.setItem('feedo_delivery_submitted_emails', JSON.stringify(map));
+        } catch {}
+      }
+      localStorage.removeItem('feedo_delivery_auth_view');
+      localStorage.setItem('feedo_partner_auth', 'true');
+      setIsAuthenticated(true);
+    };
+    window.addEventListener('feedo-delivery-session-approved', handleSessionApproved);
+    return () => window.removeEventListener('feedo-delivery-session-approved', handleSessionApproved);
+  }, [partner]);
+
+  // Poll backend for Admin approval when partner is UNDER_REVIEW / REGISTERED / on STATUS_SCREEN
+  useEffect(() => {
+    if (isAuthenticated) return;
+    const authView = localStorage.getItem('feedo_delivery_auth_view');
+    const isWaitingForApproval =
+      authView === 'STATUS_SCREEN' || partner.accountStatus === 'UNDER_REVIEW';
+    if (!isWaitingForApproval) return;
 
     const checkLiveApproval = async () => {
-      let remote = await deliveryApiBridge.checkPartnerStatus(lookupKey);
+      const emailKey = getStoredGoogleEmail();
+      let subAppId = '';
+      try {
+        const subMap = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+        subAppId = emailKey && subMap[emailKey]?.applicationId ? String(subMap[emailKey].applicationId) : '';
+      } catch {}
+
+      const lookupKey = partner.applicationId || subAppId || partner.phone || partner.id;
+      let remote: any = lookupKey ? await deliveryApiBridge.checkPartnerStatus(lookupKey) : null;
       if (!remote && partner.phone && lookupKey !== partner.phone) {
         remote = await deliveryApiBridge.checkPartnerStatus(partner.phone);
       }
+
+      // Fallback check via email-scoped google-session so approval works even after cold restart
+      if ((!remote || !remote.status) && emailKey) {
+        try {
+          let gName = '';
+          try {
+            const gRaw = localStorage.getItem('feedo_delivery_google_user');
+            if (gRaw) gName = String(JSON.parse(gRaw)?.name || '');
+          } catch {}
+          const res = await fetch(`${getApiBaseUrl()}/auth/google-session`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: emailKey,
+              fullName: gName || partner.name || undefined,
+              role: 'DELIVERY_PARTNER',
+            }),
+          });
+          if (res.ok) {
+            const json = await res.json();
+            const payload = json?.data ?? json;
+            if (payload?.accessToken) {
+              localStorage.setItem('feedo_delivery_token', payload.accessToken);
+              if (payload.refreshToken) localStorage.setItem('feedo_delivery_refresh_token', payload.refreshToken);
+              window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
+            }
+            if (payload?.partner) {
+              remote = {
+                id: payload.partner.id,
+                applicationId: payload.partner.applicationId || subAppId,
+                name: payload.partner.fullName || payload.partner.name || gName,
+                phone: payload.partner.phone,
+                status: payload.partner.isApproved ? 'APPROVED' : (payload.partner.accountStatus || payload.partner.status),
+                rejectionReason: payload.partner.rejectionReason,
+              };
+            }
+          }
+        } catch {}
+      }
+
       if (!remote?.status) return;
-      const mappedStatus = mapRemoteStatusToAccountStatus(remote.status);
+      const mappedStatus = mapRemoteStatusToAccountStatus(String(remote.status).toUpperCase());
       if (mappedStatus === 'APPROVED') {
-        setPartner((prev) => ({
-          ...prev,
-          id: remote.id || prev.id,
-          applicationId: remote.applicationId || prev.applicationId,
+        const approvedPartner: PartnerProfile = {
+          ...createEmptyPartner(emailKey),
+          ...partner,
+          id: remote.id || partner.id,
+          applicationId: remote.applicationId || partner.applicationId || subAppId,
+          name: remote.name || partner.name || 'Delivery Partner',
+          phone: remote.phone || partner.phone || '',
+          email: emailKey || partner.email || '',
           accountStatus: 'APPROVED',
-        }));
-        setRegisteredPartners((prev) =>
-          prev.map((p) =>
-            p.id === partner.id || p.applicationId === partner.applicationId
-              ? { ...p, id: remote.id || p.id, applicationId: remote.applicationId || p.applicationId, accountStatus: 'APPROVED' }
-              : p
-          )
-        );
+        };
+        setPartner(approvedPartner);
+        saveScopedPartnerProfile(emailKey, approvedPartner);
+        setRegisteredPartners((prev) => {
+          const exists = prev.some(
+            (p) => (approvedPartner.id && p.id === approvedPartner.id) || (emailKey && (p.email || '').toLowerCase() === emailKey)
+          );
+          if (exists) {
+            return prev.map((p) =>
+              (approvedPartner.id && p.id === approvedPartner.id) || (emailKey && (p.email || '').toLowerCase() === emailKey)
+                ? { ...p, ...approvedPartner }
+                : p
+            );
+          }
+          return [approvedPartner, ...prev];
+        });
+        if (emailKey) {
+          localStorage.setItem('feedo_delivery_active_account_key', emailKey);
+          try {
+            const map = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
+            delete map[emailKey];
+            localStorage.setItem('feedo_delivery_submitted_emails', JSON.stringify(map));
+          } catch {}
+        }
+        localStorage.removeItem('feedo_delivery_auth_view');
+        localStorage.setItem('feedo_partner_auth', 'true');
+        setIsAuthenticated(true);
         window.dispatchEvent(new Event('feedo-delivery-approved'));
       } else if (mappedStatus === 'REJECTED' || mappedStatus === 'SUSPENDED') {
         setPartner((prev) => ({
@@ -177,7 +359,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     checkLiveApproval();
     const interval = setInterval(checkLiveApproval, 5000);
     return () => clearInterval(interval);
-  }, [partner.accountStatus, partner.id, partner.applicationId, partner.phone]);
+  }, [isAuthenticated, partner.accountStatus, partner.id, partner.applicationId, partner.phone]);
 
   // Guard authenticated sessions against non-approved or revoked backend status
   useEffect(() => {
@@ -564,6 +746,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setConfirmationResult(null);
     recordUsage(partner.id, partner.name, 'DUTY_OFFLINE', 'Partner signed out from session.', partner.currentZone);
     setIsAuthenticated(false);
+    setPartner(createEmptyPartner(''));
     [
       'feedo_partner_auth',
       'feedo_delivery_token',
@@ -586,6 +769,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const updatePartnerProfile = (updates: Partial<PartnerProfile>) => {
     const updated = { ...partner, ...updates };
     setPartner(updated);
+    saveScopedPartnerProfile(updated.email || getStoredGoogleEmail(), updated);
     setRegisteredPartners((prev) => {
       const newList = prev.map((p) => (p.id === partner.id ? updated : p));
       adminStorage.savePartners(newList);

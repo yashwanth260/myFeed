@@ -69,12 +69,29 @@ const mapDeliveryCategory = (raw?: string): CategoryType => {
 
 export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { partner } = useAuth();
-  const driverId = partner?.id || 'usr-delivery-01';
+  const driverId = partner?.id || '';
+  const accountKey = (
+    (typeof localStorage !== 'undefined' ? localStorage.getItem('feedo_delivery_active_account_key') : '') ||
+    partner?.email ||
+    partner?.id ||
+    'guest'
+  )
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, '_');
+
+  const historyStorageKey = `feedo_delivery_history_${accountKey}`;
+  const onlineStorageKey = `feedo_delivery_online_status_${accountKey}`;
+  const rejectDateStorageKey = `feedo_delivery_reject_date_${accountKey}`;
+  const rejectCountStorageKey = `feedo_delivery_reject_count_${accountKey}`;
+  const bookedSlotsStorageKey = `feedo_delivery_booked_slots_${accountKey}`;
+  const handledOffersStorageKey = `feedo_handled_offers_${accountKey}`;
+
   const [bookedSlots, setBookedSlots] = useState<string[]>(() => {
     try {
       const confirmedToday = getConfirmedTodayBookedSlots();
       if (confirmedToday.length > 0) return confirmedToday;
-      const saved = sessionStorage.getItem('feedo_delivery_booked_slots');
+      const saved = sessionStorage.getItem(bookedSlotsStorageKey);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -83,10 +100,10 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [isOnline, setIsOnline] = useState<boolean>(() => {
     try {
       const confirmedToday = getConfirmedTodayBookedSlots();
-      const savedSession = sessionStorage.getItem('feedo_delivery_booked_slots');
+      const savedSession = sessionStorage.getItem(bookedSlotsStorageKey);
       const slots = confirmedToday.length > 0 ? confirmedToday : (savedSession ? JSON.parse(savedSession) : []);
       return (
-        localStorage.getItem('feedo_delivery_online_status') === 'true' &&
+        localStorage.getItem(onlineStorageKey) === 'true' &&
         partner?.accountStatus === 'APPROVED' &&
         hasActiveBookedSlot(slots)
       );
@@ -96,22 +113,23 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   });
 
   useEffect(() => {
+    if (!driverId) return;
     if (isOnline && partner?.accountStatus === 'APPROVED' && hasActiveBookedSlot(bookedSlots)) {
       deliveryApiBridge.setDutyStatus(true, driverId).catch(() => {});
     } else if (isOnline && !hasActiveBookedSlot(bookedSlots)) {
       setIsOnline(false);
       try {
-        localStorage.setItem('feedo_delivery_online_status', 'false');
+        localStorage.setItem(onlineStorageKey, 'false');
       } catch {}
       deliveryApiBridge.setDutyStatus(false, driverId).catch(() => {});
     }
-  }, [driverId]);
+  }, [driverId, onlineStorageKey]);
   const [rejectedOrdersToday, setRejectedOrdersToday] = useState<number>(() => {
     try {
       const todayKey = new Date().toISOString().slice(0, 10);
-      const savedDate = localStorage.getItem('feedo_delivery_reject_date');
+      const savedDate = localStorage.getItem(rejectDateStorageKey);
       if (savedDate !== todayKey) return 0;
-      return Number(localStorage.getItem('feedo_delivery_reject_count') || '0') || 0;
+      return Number(localStorage.getItem(rejectCountStorageKey) || '0') || 0;
     } catch {
       return 0;
     }
@@ -120,7 +138,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   // Track dismissed, expired & accepted offer IDs so they never loop
   const [handledOfferIds, setHandledOfferIds] = useState<Set<string>>(() => {
     try {
-      const saved = sessionStorage.getItem('feedo_handled_offers');
+      const saved = sessionStorage.getItem(handledOffersStorageKey);
       return saved ? new Set(JSON.parse(saved)) : new Set<string>();
     } catch {
       return new Set<string>();
@@ -132,7 +150,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     setHandledOfferIds((prev) => {
       const updated = new Set(prev).add(orderId);
       try {
-        sessionStorage.setItem('feedo_handled_offers', JSON.stringify(Array.from(updated)));
+        sessionStorage.setItem(handledOffersStorageKey, JSON.stringify(Array.from(updated)));
       } catch { }
       return updated;
     });
@@ -143,20 +161,20 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [offeredOrder, setOfferedOrder] = useState<Order | null>(null);
   const [ordersHistory, setOrdersHistory] = useState<Order[]>(() => {
     try {
-      const saved = localStorage.getItem('feedo_delivery_history');
+      const saved = localStorage.getItem(historyStorageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch { }
-    return mockOrders;
+    return [];
   });
 
   useEffect(() => {
     try {
-      localStorage.setItem('feedo_delivery_history', JSON.stringify(ordersHistory));
+      localStorage.setItem(historyStorageKey, JSON.stringify(ordersHistory));
     } catch { }
-  }, [ordersHistory]);
+  }, [ordersHistory, historyStorageKey]);
 
   // Clear old partner session state when logging out or switching emails
   useEffect(() => {
@@ -173,6 +191,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   }, []);
 
   useEffect(() => {
+    if (!driverId) return;
     let cancelled = false;
     const loadHistory = async () => {
       const remote = await deliveryApiBridge.fetchOrderHistory(driverId);
@@ -257,7 +276,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [capacityFullError, setCapacityFullError] = useState<string | null>(null);
   const [routeIncompatibleError, setRouteIncompatibleError] = useState<string | null>(null);
 
-  const todayMetricsKey = `feedo_delivery_daily_metrics_${new Date().toISOString().slice(0, 10)}`;
+  const todayMetricsKey = `feedo_delivery_daily_metrics_${accountKey}_${new Date().toISOString().slice(0, 10)}`;
   const [dailyMetrics, setDailyMetrics] = useState<DailyMetrics>(() => {
     try {
       const saved = localStorage.getItem(todayMetricsKey);
@@ -272,6 +291,53 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
       completionRate: 100,
     };
   });
+
+  // Reload per-account state cleanly whenever the active partner account changes
+  useEffect(() => {
+    try {
+      const savedHist = localStorage.getItem(historyStorageKey);
+      setOrdersHistory(savedHist ? (JSON.parse(savedHist) || []) : []);
+    } catch {
+      setOrdersHistory([]);
+    }
+    try {
+      const savedMetrics = localStorage.getItem(todayMetricsKey);
+      setDailyMetrics(
+        savedMetrics
+          ? JSON.parse(savedMetrics)
+          : {
+              earnings: 0,
+              ordersCompleted: 0,
+              distanceKm: 0,
+              onlineTimeMinutes: 0,
+              acceptanceRate: 100,
+              completionRate: 100,
+            }
+      );
+    } catch {
+      setDailyMetrics({
+        earnings: 0,
+        ordersCompleted: 0,
+        distanceKm: 0,
+        onlineTimeMinutes: 0,
+        acceptanceRate: 100,
+        completionRate: 100,
+      });
+    }
+    try {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const savedDate = localStorage.getItem(rejectDateStorageKey);
+      setRejectedOrdersToday(savedDate === todayKey ? (Number(localStorage.getItem(rejectCountStorageKey) || '0') || 0) : 0);
+    } catch {
+      setRejectedOrdersToday(0);
+    }
+    try {
+      const savedHandled = sessionStorage.getItem(handledOffersStorageKey);
+      setHandledOfferIds(savedHandled ? new Set(JSON.parse(savedHandled)) : new Set<string>());
+    } catch {
+      setHandledOfferIds(new Set<string>());
+    }
+  }, [accountKey, historyStorageKey, todayMetricsKey, rejectDateStorageKey, rejectCountStorageKey, handledOffersStorageKey]);
 
   useEffect(() => {
     try {
@@ -481,7 +547,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   const rememberBookedSlots = (slotIds: string[]) => {
     setBookedSlots(slotIds);
     try {
-      sessionStorage.setItem('feedo_delivery_booked_slots', JSON.stringify(slotIds));
+      sessionStorage.setItem(bookedSlotsStorageKey, JSON.stringify(slotIds));
     } catch {}
   };
 
@@ -491,7 +557,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
       return;
     }
     try {
-      localStorage.setItem('feedo_delivery_online_status', 'true');
+      localStorage.setItem(onlineStorageKey, 'true');
     } catch {}
     setIsOnline(true);
     deliveryApiBridge.setDutyStatus(true, driverId);
@@ -505,7 +571,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
   const goOffline = () => {
     setIsOnline(false);
     try {
-      localStorage.setItem('feedo_delivery_online_status', 'false');
+      localStorage.setItem(onlineStorageKey, 'false');
     } catch {}
     deliveryApiBridge.setDutyStatus(false, driverId);
     orderAlertService.stopAlert();
@@ -618,8 +684,8 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     setRejectedOrdersToday((prev) => {
       const next = prev + 1;
       try {
-        localStorage.setItem('feedo_delivery_reject_date', new Date().toISOString().slice(0, 10));
-        localStorage.setItem('feedo_delivery_reject_count', String(next));
+        localStorage.setItem(rejectDateStorageKey, new Date().toISOString().slice(0, 10));
+        localStorage.setItem(rejectCountStorageKey, String(next));
       } catch {}
       return next;
     });
@@ -889,7 +955,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     setRemainingCancellations(5);
     setHandledOfferIds(new Set<string>());
     try {
-      sessionStorage.removeItem('feedo_handled_offers');
+      sessionStorage.removeItem(handledOffersStorageKey);
     } catch { }
     clearErrors();
     setDailyMetrics({

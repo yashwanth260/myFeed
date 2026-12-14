@@ -27,7 +27,7 @@ export class PrismaService
     const pool = new Pool({
       connectionString: url.toString(),
       max: Math.min(envConfig.databasePool.connectionLimit, 50),
-      connectionTimeoutMillis: 10000,
+      connectionTimeoutMillis: 25000,
       idleTimeoutMillis: 30000,
       keepAlive: true,
       ssl: useSsl ? { rejectUnauthorized: false } : undefined,
@@ -84,7 +84,7 @@ export class PrismaService
 
     try {
       const connectPromise = this.$connect().then(() => this.$queryRawUnsafe('SELECT 1'));
-      const timeoutMs = envConfig.nodeEnv === 'production' ? 10000 : 4000;
+      const timeoutMs = 25000;
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error('Connection timed out')), timeoutMs),
       );

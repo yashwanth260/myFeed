@@ -17,6 +17,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { SettingsModule } from './modules/settings/settings.module';
 import { CoinsModule } from './modules/coins/coins.module';
 import { MapsModule } from './modules/maps/maps.module';
+import { StorageModule } from './modules/storage/storage.module';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import { RateLimitMiddleware } from './common/middleware/rate-limit.middleware';
 
@@ -40,6 +41,7 @@ import { RateLimitMiddleware } from './common/middleware/rate-limit.middleware';
     SettingsModule,
     CoinsModule,
     MapsModule,
+    StorageModule,
   ],
 })
 export class AppModule implements NestModule {

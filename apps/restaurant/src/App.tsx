@@ -98,9 +98,14 @@ const MainAppContent: React.FC = () => {
       localStorage.setItem('feedo_permissions_setup_done', 'true');
       const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
       const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+      const isCapacitorLocal = isHttps && (host === 'localhost' || host === '127.0.0.1');
       const apiBase =
         (import.meta as any)?.env?.VITE_API_BASE_URL ||
-        (isHttps ? `${window.location.origin}/api/v1` : `http://${host}:4000/api/v1`);
+        (isCapacitorLocal
+          ? 'https://feedo-core-api.onrender.com/api/v1'
+          : isHttps
+            ? `${window.location.origin}/api/v1`
+            : `http://${host}:4000/api/v1`);
 
       fetch(`${apiBase}/auth/google-session`, {
         method: 'POST',

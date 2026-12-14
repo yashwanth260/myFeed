@@ -238,6 +238,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   const [vehiclePhotoUrl, setVehiclePhotoUrl] = useState<string>('');
   const [vehiclePhotoStatus, setVehiclePhotoStatus] = useState<'IDLE' | 'ANALYZING' | 'VERIFIED' | 'FAILED'>('IDLE');
   const [step5Error, setStep5Error] = useState<string | null>(null);
+  const [step6Error, setStep6Error] = useState<string | null>(null);
   const [isSavingStep5, setIsSavingStep5] = useState<boolean>(false);
 
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
@@ -1155,19 +1156,6 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         {/* Step 1 (formerly Step 2): Personal Information */}
         {currentStep === 2 && (
           <div className="space-y-3 text-xs">
-            <button
-              type="button"
-              onClick={startSupabaseGoogleSignIn}
-              className="w-full py-2.5 px-3 bg-white text-slate-900 hover:bg-slate-100 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
-                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
-                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
-                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
-              </svg>
-              <span>Continue with Google (Auto-fill Details)</span>
-            </button>
             <div>
               <label className="block text-[#A1A1A1] font-semibold mb-1">FULL NAME (AS PER AADHAAR) <span className="text-rose-500">*</span></label>
               <input
@@ -1320,12 +1308,13 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1A1] font-semibold mb-1">EMERGENCY PHONE <span className="text-slate-500 font-normal">(Optional)</span></label>
+                <label className="block text-[#A1A1A1] font-semibold mb-1">EMERGENCY PHONE <span className="text-rose-500">*</span></label>
                 <input
                   type="tel"
                   inputMode="numeric"
                   maxLength={10}
-                  placeholder="10-digit (optional)"
+                  required
+                  placeholder="10-digit mobile number"
                   value={formData.emergencyContactPhone}
                   onChange={(e) => {
                     const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
@@ -1378,8 +1367,8 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   setStep2Error('Emergency Contact Name is mandatory.');
                   return;
                 }
-                if (emergDigits && !/^[6-9]\d{9}$/.test(emergDigits)) {
-                  setStep2Error('Emergency Phone must be an exact 10-digit number (or leave it blank).');
+                if (!/^[6-9]\d{9}$/.test(emergDigits)) {
+                  setStep2Error('Emergency Phone is mandatory and must be an exact 10-digit Indian number.');
                   return;
                 }
                 setStep2Error(null);
@@ -1983,22 +1972,6 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                 />
               </div>
 
-              {/* Item 6: Vehicle Registration Number (Text Field - Reused From Vehicle Details) */}
-              <div className="bg-[#181818] border border-[#252525] p-3 rounded-xl flex items-center justify-between">
-                <div>
-                  <div className="text-[#A1A1A1] text-[10px] font-bold uppercase tracking-wider">
-                    6. VEHICLE REGISTRATION NUMBER
-                  </div>
-                  <div className="font-mono font-bold text-white text-xs mt-0.5">
-                    {formData.vehicleType === 'Electric Vehicle' && formData.isRegNumberExempt
-                      ? 'EXEMPT / NOT APPLICABLE'
-                      : formData.vehicleNumber || 'Enter above in Vehicle Details'}
-                  </div>
-                </div>
-                <span className="text-[10px] bg-[#35B879]/20 text-[#35B879] px-2 py-0.5 rounded font-bold">
-                  ✓ LINKED FROM VEHICLE DETAILS
-                </span>
-              </div>
             </div>
 
             {/* Step 4 Missing Documents Warning */}
@@ -2097,9 +2070,11 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                     className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#D4AF37]"
                   />
                 </div>
-                <div className="bg-[#1C1C1C] p-2.5 rounded-xl border border-[#252525] flex items-center justify-between text-[#35B879] font-bold text-[11px]">
-                  <span>✓ DL Document {documents.dl ? `(${documents.dl.fileName})` : ''}</span>
-                  <span className="text-[10px] bg-[#35B879]/20 px-2 py-0.5 rounded">
+                <div className="bg-[#1C1C1C] p-2.5 rounded-xl border border-[#252525] flex items-center justify-between gap-2 overflow-hidden text-[#35B879] font-bold text-[11px]">
+                  <span className="min-w-0 flex-1 truncate">
+                    ✓ DL Document {documents.dl ? `(${documents.dl.fileName})` : ''}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap text-[9px] bg-[#35B879]/20 px-2 py-0.5 rounded">
                     {documents.dl ? 'UPLOADED IN STEP 4' : 'VERIFIED'}
                   </span>
                 </div>
@@ -2298,35 +2273,38 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
         {currentStep === 6 && (
           <div className="space-y-3 text-xs">
             <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">ACCOUNT HOLDER NAME</label>
+              <label className="block text-[#A1A1A1] font-semibold mb-1">ACCOUNT HOLDER NAME <span className="text-rose-500">*</span></label>
               <input
                 type="text"
+                required
                 value={formData.accountHolder}
-                onChange={(e) => updateField('accountHolder', e.target.value)}
+                onChange={(e) => { updateField('accountHolder', e.target.value); setStep6Error(null); }}
                 className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white font-bold focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
             <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">BANK NAME</label>
+              <label className="block text-[#A1A1A1] font-semibold mb-1">BANK NAME <span className="text-rose-500">*</span></label>
               <input
                 type="text"
+                required
                 value={formData.bankName}
-                onChange={(e) => updateField('bankName', e.target.value)}
+                onChange={(e) => { updateField('bankName', e.target.value); setStep6Error(null); }}
                 className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[#A1A1A1] font-semibold mb-1">ACCOUNT NUMBER</label>
+                <label className="block text-[#A1A1A1] font-semibold mb-1">ACCOUNT NUMBER <span className="text-rose-500">*</span></label>
                 <input
                   type="password"
+                  required
                   value={formData.accountNumber}
-                  onChange={(e) => updateField('accountNumber', e.target.value)}
+                  onChange={(e) => { updateField('accountNumber', e.target.value); setStep6Error(null); }}
                   className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-[#D4AF37]"
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1A1] font-semibold mb-1">IFSC CODE</label>
+                <label className="block text-[#A1A1A1] font-semibold mb-1">IFSC CODE <span className="text-rose-500">*</span></label>
                 <input
                   type="text"
                   inputMode="text"
@@ -2334,8 +2312,9 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   autoCorrect="off"
                   spellCheck={false}
                   maxLength={11}
+                  required
                   value={formData.ifscCode}
-                  onChange={(e) => updateField('ifscCode', e.target.value)}
+                  onChange={(e) => { updateField('ifscCode', e.target.value); setStep6Error(null); }}
                   onBlur={(e) => updateField('ifscCode', String(e.target.value || '').toUpperCase().trim())}
                   placeholder="e.g. UTIB0000845"
                   className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3 py-2 text-white font-mono uppercase focus:outline-none focus:border-[#D4AF37]"
@@ -2343,11 +2322,12 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               </div>
             </div>
             <div>
-              <label className="block text-[#A1A1A1] font-semibold mb-1">UPI ID FOR INSTANT PAYOUTS</label>
+              <label className="block text-[#A1A1A1] font-semibold mb-1">UPI ID FOR INSTANT PAYOUTS <span className="text-rose-500">*</span></label>
               <input
                 type="text"
+                required
                 value={formData.upiId}
-                onChange={(e) => updateField('upiId', e.target.value)}
+                onChange={(e) => { updateField('upiId', e.target.value); setStep6Error(null); }}
                 className="w-full bg-[#1C1C1C] border border-[#2A2A2A] rounded-xl px-3.5 py-2 text-[#F5D76E] font-mono font-bold focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
@@ -2355,8 +2335,37 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               Saved Account Preview:{' '}
               <span className="text-white font-mono font-bold">XXXX XXXX {formData.accountNumber.slice(-4)}</span>
             </div>
+            {step6Error && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold">
+                {step6Error}
+              </div>
+            )}
             <button
-              onClick={handleNextStep}
+              type="button"
+              onClick={() => {
+                if (!formData.accountHolder.trim()) {
+                  setStep6Error('Account Holder Name is mandatory.');
+                  return;
+                }
+                if (!formData.bankName.trim()) {
+                  setStep6Error('Bank Name is mandatory.');
+                  return;
+                }
+                if (!formData.accountNumber.trim()) {
+                  setStep6Error('Account Number is mandatory.');
+                  return;
+                }
+                if (!formData.ifscCode.trim()) {
+                  setStep6Error('IFSC Code is mandatory.');
+                  return;
+                }
+                if (!formData.upiId.trim()) {
+                  setStep6Error('UPI ID for Instant Payouts is mandatory.');
+                  return;
+                }
+                setStep6Error(null);
+                handleNextStep();
+              }}
               className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D76E] text-[#080808] font-black text-xs shadow-md mt-4 cursor-pointer"
             >
               SAVE BANK DETAILS & GO TO AGREEMENT
@@ -2413,6 +2422,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
               <label className="flex items-start gap-2.5 cursor-pointer text-slate-700 font-medium">
                 <input
                   type="checkbox"
+                  required
                   checked={formData.agreedTerms}
                   onChange={(e) => {
                     updateField('agreedTerms', e.target.checked);
@@ -2421,13 +2431,14 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   className="mt-0.5 accent-[#D4AF37] cursor-pointer"
                 />
                 <span className="text-[11px] leading-snug">
-                  I have read and agree to the Feedo Delivery Partner Terms &amp; Conditions.
+                  I have read and agree to the Feedo Delivery Partner Terms &amp; Conditions. <span className="text-rose-500">*</span>
                 </span>
               </label>
 
               <label className="flex items-start gap-2.5 cursor-pointer text-slate-700 font-medium">
                 <input
                   type="checkbox"
+                  required
                   checked={formData.agreedPrivacy}
                   onChange={(e) => {
                     updateField('agreedPrivacy', e.target.checked);
@@ -2436,7 +2447,7 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   className="mt-0.5 accent-[#D4AF37] cursor-pointer"
                 />
                 <span className="text-[11px] leading-snug">
-                  I acknowledge that I have read the Feedo Privacy Policy.
+                  I acknowledge that I have read the Feedo Privacy Policy. <span className="text-rose-500">*</span>
                 </span>
               </label>
             </div>

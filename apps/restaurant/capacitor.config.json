@@ -1,5 +1,5 @@
 {
-  "appId": "com.feedo.restaurantpartner",
+  "appId": "com.restaurant.feedo",
   "appName": "FEEDO Partner",
   "webDir": "dist",
   "bundledWebRuntime": false,

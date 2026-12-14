@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { DeliveryProvider, useDelivery } from './context/DeliveryContext';
@@ -44,6 +46,31 @@ const AppContent: React.FC = () => {
       return true;
     }
   });
+
+  // Immediately skip splash screen when returning from Android Google Sign-In deep link
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    CapApp.getLaunchUrl()
+      .then((launch) => {
+        if (launch?.url?.includes('access_token=')) {
+          try { sessionStorage.setItem('feedo_delivery_splash_shown', '1'); } catch {}
+          setShowSplash(false);
+        }
+      })
+      .catch(() => {});
+    CapApp.addListener('appUrlOpen', ({ url }) => {
+      if (url?.includes('access_token=')) {
+        try { sessionStorage.setItem('feedo_delivery_splash_shown', '1'); } catch {}
+        setShowSplash(false);
+      }
+    }).then((h) => {
+      handle = h;
+    });
+    return () => {
+      handle?.remove().catch(() => {});
+    };
+  }, []);
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     try {
       const hash = window.location.hash.replace(/^#\/?/, '');
