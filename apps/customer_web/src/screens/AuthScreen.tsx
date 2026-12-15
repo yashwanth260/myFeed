@@ -179,9 +179,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
     });
   }, []);
 
+  const getCustomerRegDraftKey = (overrideEmail?: string): string => {
+    try {
+      const raw = String(overrideEmail || window.localStorage.getItem('feedo_active_account_key') || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_.-]/g, '_');
+      return raw ? `feedo_customer_reg_draft_${raw}` : 'feedo_customer_reg_draft_guest';
+    } catch {
+      return 'feedo_customer_reg_draft_guest';
+    }
+  };
+
   const savedCustomerRegDraft = (() => {
     try {
-      const raw = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_customer_reg_draft') : null;
+      if (hasPendingGoogleCallbackInUrl()) return null;
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(getCustomerRegDraftKey()) : null;
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -268,7 +281,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
     try {
       if (stage === 'NEW_REG_STEP2_PERSONAL' || stage === 'NEW_REG_STEP3_ADDRESS' || stage === 'NEW_REG_STEP4_REVIEW') {
         window.localStorage.setItem(
-          'feedo_customer_reg_draft',
+          getCustomerRegDraftKey(email),
           JSON.stringify({
             stage,
             mobileInput,
@@ -292,6 +305,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
           })
         );
       } else if (stage === 'IDENTIFY') {
+        window.localStorage.removeItem(getCustomerRegDraftKey(email));
         window.localStorage.removeItem('feedo_customer_reg_draft');
       }
     } catch {}
@@ -777,6 +791,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
 
   return (
     <div className="min-h-screen bg-[#0A0A0D] flex flex-col justify-center items-center p-3 sm:p-4 pb-20">
+      {isCompletingGoogleLogin && (
+        <div className="fixed inset-0 z-[9999] bg-[#0A0A0D]/95 flex flex-col items-center justify-center p-6 text-center text-white">
+          <div className="w-10 h-10 border-4 border-feedo-gold border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-base font-extrabold text-feedo-gold">Completing Google Sign-In...</p>
+          <p className="text-xs text-gray-300 mt-1">Verifying your account and loading your profile.</p>
+        </div>
+      )}
       {/* Background Luxury Ambient Glows */}
       <div className="absolute top-10 left-1/2 -translate-x-1/2 w-96 h-96 bg-feedo-gold/10 rounded-full blur-[130px] pointer-events-none" />
 

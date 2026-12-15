@@ -1827,6 +1827,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.warn('Error during sign out:', err);
     } finally {
       setIsSignOutModalOpen(false);
+      // Immediately clear in-memory restaurant state so previous account never bleeds into the next login
+      setRestaurant({ ...initialRestaurantDetails });
+      setScreenHistory([]);
       try {
         // Remember this Google account's completed restaurant profile so logging back in goes straight to dashboard
         const emailKey = (restaurant?.ownerEmail || '').trim().toLowerCase();

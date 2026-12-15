@@ -541,6 +541,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
 
   return (
     <div className="min-h-screen bg-[#0A0A0D] flex flex-col justify-center items-center p-3 sm:p-4 pb-20 relative overflow-hidden">
+      {isCompletingGoogleLogin && (
+        <div className="fixed inset-0 z-[9999] bg-[#0A0A0D]/95 flex flex-col items-center justify-center p-6 text-center text-white">
+          <div className="w-10 h-10 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-base font-extrabold text-[#D4AF37]">Completing Google Sign-In...</p>
+          <p className="text-xs text-gray-300 mt-1">Verifying your partner account and loading your status.</p>
+        </div>
+      )}
       {/* Background Luxury Ambient Glow */}
       <div className="absolute top-10 left-1/2 -translate-x-1/2 w-96 h-96 bg-[#D4AF37]/10 rounded-full blur-[130px] pointer-events-none" />
 

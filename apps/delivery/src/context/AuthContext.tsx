@@ -310,14 +310,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (!remote?.status) return;
       const mappedStatus = mapRemoteStatusToAccountStatus(String(remote.status).toUpperCase());
       if (mappedStatus === 'APPROVED') {
+        // Atomic construction from empty template + remote record (never spread previous user's state)
         const approvedPartner: PartnerProfile = {
           ...createEmptyPartner(emailKey),
-          ...partner,
-          id: remote.id || partner.id,
-          applicationId: remote.applicationId || partner.applicationId || subAppId,
-          name: remote.name || partner.name || 'Delivery Partner',
-          phone: remote.phone || partner.phone || '',
-          email: emailKey || partner.email || '',
+          id: remote.id || '',
+          applicationId: remote.applicationId || subAppId || '',
+          name: remote.name || 'Delivery Partner',
+          phone: remote.phone || '',
+          email: emailKey || remote.email || '',
           accountStatus: 'APPROVED',
         };
         setPartner(approvedPartner);

@@ -52,9 +52,22 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
   const [isDetectingLocation, setIsDetectingLocation] = useState<boolean>(false);
   const [locationNotice, setLocationNotice] = useState<string>('');
   const [step2Error, setStep2Error] = useState<string | null>(null);
+  const accountScopeKey = (() => {
+    try {
+      const gRaw = localStorage.getItem('feedo_delivery_google_user');
+      const gEmail = gRaw ? JSON.parse(gRaw)?.email : '';
+      const raw = String(gEmail || localStorage.getItem('feedo_delivery_active_account_key') || '').trim().toLowerCase();
+      return raw.replace(/[^a-z0-9_.-]/g, '_') || 'guest';
+    } catch {
+      return 'guest';
+    }
+  })();
+  const regStepKey = `feedo_delivery_reg_step_${accountScopeKey}`;
+  const regDraftKey = `feedo_delivery_reg_draft_${accountScopeKey}`;
+
   const [currentStep, setCurrentStep] = useState<number>(() => {
     try {
-      const s = Number(localStorage.getItem('feedo_delivery_reg_step'));
+      const s = Number(localStorage.getItem(regStepKey));
       return s >= 2 && s <= 7 ? s : 2;
     } catch {
       return 2;
@@ -119,10 +132,10 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
     agreedPrivacy: false,
   };
 
-  // Form State (restored from localStorage draft on refresh)
+  // Form State (restored from per-account localStorage draft on refresh)
   const [formData, setFormData] = useState<typeof DEFAULT_REG_FORM>(() => {
     try {
-      const saved = localStorage.getItem('feedo_delivery_reg_draft');
+      const saved = localStorage.getItem(regDraftKey);
       if (saved) {
         return { ...DEFAULT_REG_FORM, ...JSON.parse(saved) };
       }
@@ -132,15 +145,15 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
 
   useEffect(() => {
     try {
-      localStorage.setItem('feedo_delivery_reg_step', String(currentStep));
+      localStorage.setItem(regStepKey, String(currentStep));
     } catch { }
-  }, [currentStep]);
+  }, [currentStep, regStepKey]);
 
   useEffect(() => {
     try {
-      localStorage.setItem('feedo_delivery_reg_draft', JSON.stringify(formData));
+      localStorage.setItem(regDraftKey, JSON.stringify(formData));
     } catch { }
-  }, [formData]);
+  }, [formData, regDraftKey]);
 
   useEffect(() => {
     const syncGoogle = () => {

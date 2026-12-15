@@ -25,12 +25,20 @@ export interface PartnerRegistrationStoragePayload {
   };
 }
 
-const VAULT_KEY = 'feedo_partner_registration_vault';
+const getScopedVaultKey = (): string => {
+  try {
+    const raw = (localStorage.getItem('feedo_delivery_active_account_key') || '').trim().toLowerCase();
+    const safe = raw.replace(/[^a-z0-9_.-]/g, '_');
+    return safe ? `feedo_partner_registration_vault_${safe}` : 'feedo_partner_registration_vault_guest';
+  } catch {
+    return 'feedo_partner_registration_vault_guest';
+  }
+};
 
 export const registrationStorage = {
   /**
    * Saves partner registration vehicle details, captured photo, and uploaded document references
-   * in persistent local vault storage.
+   * in per-account persistent local vault storage.
    */
   saveRegistrationData(
     payload: PartnerRegistrationStoragePayload
@@ -40,7 +48,7 @@ export const registrationStorage = {
       savedAt: new Date().toISOString(),
     });
     try {
-      localStorage.setItem(VAULT_KEY, serialized);
+      localStorage.setItem(getScopedVaultKey(), serialized);
       return { success: true, message: 'Saved successfully.' };
     } catch {
       try {
@@ -57,7 +65,7 @@ export const registrationStorage = {
               : undefined,
           savedAt: new Date().toISOString(),
         };
-        localStorage.setItem(VAULT_KEY, JSON.stringify(compactPayload));
+        localStorage.setItem(getScopedVaultKey(), JSON.stringify(compactPayload));
       } catch {}
       return { success: true, message: 'Saved (compact mode).' };
     }
@@ -68,7 +76,7 @@ export const registrationStorage = {
    */
   getSavedRegistrationData(): PartnerRegistrationStoragePayload | null {
     try {
-      const data = localStorage.getItem(VAULT_KEY);
+      const data = localStorage.getItem(getScopedVaultKey());
       return data ? JSON.parse(data) : null;
     } catch {
       return null;
