@@ -134,10 +134,7 @@ export class AdminService {
         take: 200,
       });
       if (this.prisma.isDbAvailable) {
-        return records.map((r) => {
-          const extra = sharedRestaurants.find((s) => s.id === r.id || s.name.toLowerCase() === r.name.toLowerCase());
-          return extra ? { ...extra, ...r } : r;
-        });
+        return records;
       }
     } catch {
       // Database offline fallback
@@ -146,46 +143,34 @@ export class AdminService {
   }
 
   async updateRestaurantStatus(id: string, dto: UpdateRestaurantStatusDto, adminId: string) {
-    try {
+    if (this.prisma.isDbAvailable) {
       const restaurant = await this.prisma.restaurant.findUnique({ where: { id } });
-      if (restaurant) {
-        const updated = await this.prisma.restaurant.update({
-          where: { id },
-          data: {
-            ...(dto.isApproved !== undefined && { isApproved: dto.isApproved }),
-            ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-          },
-        });
+      if (!restaurant) throw new NotFoundException('Restaurant not found in AWS RDS');
 
-        await this.auditService.log({
-          actorId: adminId,
-          action: 'ADMIN_UPDATE_RESTAURANT_STATUS',
-          targetType: 'RESTAURANT',
-          targetId: id,
-          details: { ...dto } as Record<string, unknown>,
-        });
+      const updated = await this.prisma.restaurant.update({
+        where: { id },
+        data: {
+          ...(dto.isApproved !== undefined && { isApproved: dto.isApproved }),
+          ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        },
+      });
 
-        return updated;
-      }
-    } catch {
-      // Fallback
+      await this.auditService.log({
+        actorId: adminId,
+        action: 'ADMIN_UPDATE_RESTAURANT_STATUS',
+        targetType: 'RESTAURANT',
+        targetId: id,
+        details: { ...dto } as Record<string, unknown>,
+      });
+
+      return updated;
     }
 
     const mock = sharedRestaurants.find((r) => r.id === id);
     if (!mock) throw new NotFoundException('Restaurant not found');
-
     if (dto.isApproved !== undefined) mock.isApproved = dto.isApproved;
     if (dto.isActive !== undefined) mock.isActive = dto.isActive;
     saveLocalDb();
-
-    await this.auditService.log({
-      actorId: adminId,
-      action: 'ADMIN_UPDATE_RESTAURANT_STATUS',
-      targetType: 'RESTAURANT',
-      targetId: id,
-      details: { ...dto } as Record<string, unknown>,
-    });
-
     return mock;
   }
 
@@ -448,21 +433,34 @@ export class AdminService {
   }
 
   async getActivities() {
+    if (this.prisma.isDbAvailable) {
+      try {
+        const logs = await this.prisma.auditLog.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+        });
+        return logs.map((l: any) => ({
+          id: l.id,
+          actorId: l.actorId,
+          actorRole: l.actorRole,
+          action: l.action,
+          targetType: l.entityType,
+          targetId: l.entityId,
+          details: l.metadata || {},
+          createdAt: l.createdAt,
+        }));
+      } catch {
+        // Fallback below only if query fails
+      }
+    }
     return sharedActivityLogs;
   }
 
   async getDeliveryPartners() {
     if (this.prisma.isDbAvailable) {
-      try {
-        const dbPartners = await this.prisma.deliveryPartner.findMany({
-          orderBy: { createdAt: 'desc' },
-        });
-        if (dbPartners.length > 0) {
-          return dbPartners;
-        }
-      } catch {
-        // Fallback to sharedDeliveryPartners
-      }
+      return this.prisma.deliveryPartner.findMany({
+        orderBy: { createdAt: 'desc' },
+      });
     }
     return sharedDeliveryPartners;
   }
@@ -472,36 +470,31 @@ export class AdminService {
     status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED',
     adminId: string,
   ) {
-    let updatedPartner: any = null;
     if (this.prisma.isDbAvailable) {
-      try {
-        updatedPartner = await this.prisma.deliveryPartner.update({
-          where: { id },
-          data: { status },
-        });
-      } catch {
-        // Fallback if only in sharedDeliveryPartners
-      }
+      const existing = await this.prisma.deliveryPartner.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundException('Delivery partner not found in AWS RDS');
+
+      const updatedPartner = await this.prisma.deliveryPartner.update({
+        where: { id },
+        data: { status },
+      });
+
+      await this.auditService.log({
+        actorId: adminId,
+        actorRole: 'ADMIN',
+        action: `ADMIN_DRIVER_${status}`,
+        targetType: 'DELIVERY',
+        targetId: id,
+        details: { name: updatedPartner.name, phone: updatedPartner.phone, status },
+      });
+      return updatedPartner;
     }
 
     const partner = sharedDeliveryPartners.find((p) => p.id === id);
-    if (partner) {
-      partner.status = status;
-      saveLocalDb();
-      updatedPartner = updatedPartner || partner;
-    }
-
-    if (!updatedPartner) throw new NotFoundException('Delivery partner not found');
-
-    await this.auditService.log({
-      actorId: adminId,
-      actorRole: 'ADMIN',
-      action: `ADMIN_DRIVER_${status}`,
-      targetType: 'DELIVERY',
-      targetId: id,
-      details: { name: updatedPartner.name, phone: updatedPartner.phone, status },
-    });
-    return updatedPartner;
+    if (!partner) throw new NotFoundException('Delivery partner not found');
+    partner.status = status;
+    saveLocalDb();
+    return partner;
   }
 
   async forceOrderStatus(id: string, status: OrderStatus, adminId: string) {
