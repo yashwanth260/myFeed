@@ -216,14 +216,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (!detail) return;
       const emailKey = String(detail.email || getStoredGoogleEmail()).trim().toLowerCase();
       const remotePartner = detail.partner || {};
+      // Atomic partner construction: NEVER spread previous `...partner` state across account switches
       const nextPartner: PartnerProfile = {
         ...createEmptyPartner(emailKey),
-        ...partner,
-        id: remotePartner.id || partner.id || '',
-        applicationId: remotePartner.applicationId || partner.applicationId || '',
-        name: remotePartner.fullName || remotePartner.name || detail.name || partner.name || 'Delivery Partner',
-        phone: remotePartner.phone || partner.phone || '',
-        email: emailKey || remotePartner.email || partner.email || '',
+        id: remotePartner.id || '',
+        applicationId: remotePartner.applicationId || '',
+        name: remotePartner.fullName || remotePartner.name || detail.name || 'Delivery Partner',
+        phone: remotePartner.phone || '',
+        email: emailKey || remotePartner.email || '',
+        city: remotePartner.city || '',
+        currentZone: remotePartner.currentZone || remotePartner.zone || '',
         accountStatus: 'APPROVED',
       };
       setPartner(nextPartner);

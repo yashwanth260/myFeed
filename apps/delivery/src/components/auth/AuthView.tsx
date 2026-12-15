@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { AccountStatus } from '../../types';
 import { ApplicationStatusScreens } from './ApplicationStatusScreens';
 import { PartnerRegistrationWizard } from './PartnerRegistrationWizard';
-import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback, registerGoogleCallbackListener, GoogleOAuthUser } from '../../utils/supabaseGoogleAuth';
+import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback, registerGoogleCallbackListener, hasPendingGoogleCallbackInUrl, GoogleOAuthUser } from '../../utils/supabaseGoogleAuth';
 import {
   ArrowRight,
   ShieldCheck,
@@ -151,6 +151,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
   const [unregisteredError, setUnregisteredError] = useState<string>('');
   const [blockedStatus, setBlockedStatus] = useState<AccountStatus>('UNDER_REVIEW');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isCompletingGoogleLogin, setIsCompletingGoogleLogin] = useState<boolean>(() =>
+    hasPendingGoogleCallbackInUrl(),
+  );
 
   // OTP Resend Cooldown Timer
   const [resendCooldown, setResendCooldown] = useState<number>(30);
@@ -194,7 +197,12 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
 
   useEffect(() => {
     const handleGoogleUser = async (gUser: GoogleOAuthUser | null) => {
-      if (!gUser) return;
+      if (!gUser) {
+        setIsCompletingGoogleLogin(false);
+        return;
+      }
+      setIsCompletingGoogleLogin(true);
+      setError('');
       try {
         const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
         const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
@@ -210,14 +218,18 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            idToken: gUser.accessToken,
             email: gUser.email,
             fullName: gUser.name,
             role: 'DELIVERY_PARTNER',
           }),
         });
         const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.message || 'Google sign-in verification failed.');
+        }
         const payload = json?.data ?? json;
-        const nextKey = (gUser.email || '').trim().toLowerCase();
+        const nextKey = (payload?.user?.email || gUser.email || '').trim().toLowerCase();
         const prevKey = (localStorage.getItem('feedo_delivery_active_account_key') || '').trim().toLowerCase();
         if (prevKey && nextKey && prevKey !== nextKey) {
           [
@@ -279,25 +291,18 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
         } catch {}
         localStorage.setItem('feedo_delivery_reg_step', '2');
         setViewState('REGISTRATION');
-      } catch {
-        const nextKey = (gUser.email || '').trim().toLowerCase();
-        localStorage.setItem('feedo_delivery_google_user', JSON.stringify({ name: gUser.name, email: gUser.email }));
-        try {
-          const map = JSON.parse(localStorage.getItem('feedo_delivery_submitted_emails') || '{}');
-          if (nextKey && map[nextKey]) {
-            setBlockedStatus(map[nextKey].status === 'REJECTED' ? 'REJECTED' : 'UNDER_REVIEW');
-            localStorage.setItem('feedo_delivery_auth_view', 'STATUS_SCREEN');
-            setViewState('STATUS_SCREEN');
-            return;
-          }
-        } catch {}
-        localStorage.setItem('feedo_delivery_reg_step', '2');
-        setViewState('REGISTRATION');
+        setIsCompletingGoogleLogin(false);
+      } catch (err: any) {
+        setError(err?.message || 'Google Sign-In failed. Please try again.');
+        setIsCompletingGoogleLogin(false);
       }
     };
 
     consumeSupabaseGoogleCallback().then(handleGoogleUser);
-    return registerGoogleCallbackListener(handleGoogleUser);
+    return registerGoogleCallbackListener((user) => {
+      setIsCompletingGoogleLogin(true);
+      handleGoogleUser(user);
+    });
   }, []);
 
   // Move delivery partner cleanly when live Admin approval / rejection event arrives
@@ -566,21 +571,40 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccessLogin, onOpenSuppor
 
         {/* Google Sign-In Box (matches Customer Login Page) */}
         <div className="space-y-4 py-1">
-          <div className="p-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-center space-y-1.5">
-            <p className="text-xs font-bold text-[#D4AF37]">Fast &amp; Secure Sign-In</p>
-            <p className="text-[11px] text-gray-300">
-              Sign in with your Google account to go online or complete your basic partner details.
-            </p>
-          </div>
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 text-center">
+              {error}
+            </div>
+          )}
+          {isCompletingGoogleLogin ? (
+            <div className="p-6 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-center space-y-3">
+              <div className="w-8 h-8 border-2 border-[#D4AF37] border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-sm font-extrabold text-[#D4AF37]">Completing Google Sign-In...</p>
+              <p className="text-[11px] text-gray-300">Verifying your partner account and loading your status.</p>
+            </div>
+          ) : (
+            <>
+              <div className="p-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-center space-y-1.5">
+                <p className="text-xs font-bold text-[#D4AF37]">Fast &amp; Secure Sign-In</p>
+                <p className="text-[11px] text-gray-300">
+                  Sign in with your Google account to go online or complete your basic partner details.
+                </p>
+              </div>
 
-          <button
-            type="button"
-            onClick={startSupabaseGoogleSignIn}
-            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F0D060] to-[#B8860B] text-black font-black text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <span>Continue with Google</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setIsCompletingGoogleLogin(true);
+                  startSupabaseGoogleSignIn();
+                }}
+                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F0D060] to-[#B8860B] text-black font-black text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>Continue with Google</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </>
+          )}
         </div>
 
         {/* Persistent invisible reCAPTCHA container for Firebase Phone Authentication */}

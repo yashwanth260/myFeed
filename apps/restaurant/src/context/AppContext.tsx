@@ -112,6 +112,7 @@ interface AppContextType {
 
   restaurant: RestaurantDetails;
   updateRestaurant: (details: Partial<RestaurantDetails>) => void;
+  replaceRestaurant: (freshProfile: Partial<RestaurantDetails>) => void;
   documents: VerificationDocument[];
   updateDocument: (id: string, updates: Partial<VerificationDocument>) => void;
   submitDocumentsForVerification: () => void;
@@ -1017,6 +1018,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // Atomic replacement used during Google Sign-In / account switches — never merges stale fields or writes to old ID
+  const replaceRestaurant = (freshProfile: Partial<RestaurantDetails>) => {
+    setRestaurant({
+      ...initialRestaurantDetails,
+      ...freshProfile,
+    });
+  };
+
   const updateDocument = (id: string, updates: Partial<VerificationDocument>) => {
     setDocuments(prev => {
       const updated = prev.map(doc => doc.id === id ? { ...doc, ...updates } : doc);
@@ -1858,6 +1867,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isPrototypeMode,
         restaurant,
         updateRestaurant,
+        replaceRestaurant,
         documents,
         updateDocument,
         submitDocumentsForVerification,

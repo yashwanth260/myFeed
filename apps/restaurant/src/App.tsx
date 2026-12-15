@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
-import { consumeSupabaseGoogleCallback, registerGoogleCallbackListener, GoogleOAuthUser } from './utils/supabaseGoogleAuth';
+import { consumeSupabaseGoogleCallback, registerGoogleCallbackListener, hasPendingGoogleCallbackInUrl, GoogleOAuthUser } from './utils/supabaseGoogleAuth';
 import { ToastContainer } from './components/common/ToastContainer';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
@@ -62,10 +62,13 @@ const MainAppContent: React.FC = () => {
       return true;
     }
   });
+  const [isCompletingGoogleLogin, setIsCompletingGoogleLogin] = React.useState<boolean>(() =>
+    hasPendingGoogleCallbackInUrl(),
+  );
   const {
     currentScreen,
     setScreen,
-    updateRestaurant,
+    replaceRestaurant,
     goBack,
     isAudioUnlocked,
     unlockAudio,
@@ -74,7 +77,11 @@ const MainAppContent: React.FC = () => {
 
   React.useEffect(() => {
     const handleGoogleUser = (gUser: GoogleOAuthUser | null) => {
-      if (!gUser?.email) return;
+      if (!gUser?.email) {
+        setIsCompletingGoogleLogin(false);
+        return;
+      }
+      setIsCompletingGoogleLogin(true);
       const gEmail = gUser.email;
       const gName = gUser.name || gEmail.split('@')[0] || '';
       const nextKey = gEmail.trim().toLowerCase();
@@ -111,12 +118,17 @@ const MainAppContent: React.FC = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          idToken: gUser.accessToken,
           email: gEmail,
           fullName: gName,
           role: 'RESTAURANT_OWNER',
         }),
       })
-        .then((r) => r.json())
+        .then(async (r) => {
+          const json = await r.json();
+          if (!r.ok) throw new Error(json?.message || 'Google sign-in verification failed.');
+          return json;
+        })
         .then((json) => {
           const data = json?.data ?? json;
           if (data?.accessToken) {
@@ -130,29 +142,31 @@ const MainAppContent: React.FC = () => {
               id: data.restaurant.id,
               restaurantName: data.restaurant.name,
               ownerName: data.restaurant.ownerName || '',
-              ownerEmail: gEmail,
+              ownerEmail: data.restaurant.ownerEmail || gEmail,
               ownerPhone: data.restaurant.ownerPhone || '',
               regStatus: data.restaurant.isApproved ? 'APPROVED' : 'UNDER_REVIEW',
             } as const;
-            updateRestaurant(restPayload);
+            replaceRestaurant(restPayload);
             try {
               const map = JSON.parse(localStorage.getItem('feedo_restaurant_registered_emails') || '{}');
-              map[nextKey] = { ...map[nextKey], ...restPayload };
+              map[nextKey] = { ...restPayload };
               localStorage.setItem('feedo_restaurant_registered_emails', JSON.stringify(map));
             } catch {}
             setScreen(data.restaurant.isApproved ? 'dashboard' : 'verification_status');
+            setIsCompletingGoogleLogin(false);
             return;
           }
           try {
             const map = JSON.parse(localStorage.getItem('feedo_restaurant_registered_emails') || '{}');
             if (map[nextKey] && map[nextKey].restaurantName && map[nextKey].ownerPhone) {
               sessionStorage.removeItem('feedo_new_registration');
-              updateRestaurant({ ...map[nextKey], ownerEmail: gEmail });
+              replaceRestaurant({ ...map[nextKey], ownerEmail: gEmail });
               setScreen(map[nextKey].regStatus === 'APPROVED' ? 'dashboard' : 'verification_status');
+              setIsCompletingGoogleLogin(false);
               return;
             }
           } catch {}
-          updateRestaurant({
+          replaceRestaurant({
             ownerName: '',
             ownerEmail: gEmail,
             ownerPhone: '',
@@ -160,27 +174,20 @@ const MainAppContent: React.FC = () => {
           localStorage.setItem('feedo_rest_auth_view', 'register');
           sessionStorage.setItem('feedo_new_registration', 'true');
           setScreen('register');
+          setIsCompletingGoogleLogin(false);
         })
-        .catch(() => {
-          try {
-            const map = JSON.parse(localStorage.getItem('feedo_restaurant_registered_emails') || '{}');
-            if (map[nextKey] && map[nextKey].restaurantName && map[nextKey].ownerPhone) {
-              sessionStorage.removeItem('feedo_new_registration');
-              updateRestaurant({ ...map[nextKey], ownerEmail: gEmail });
-              setScreen(map[nextKey].regStatus === 'APPROVED' ? 'dashboard' : 'verification_status');
-              return;
-            }
-          } catch {}
-          updateRestaurant({ ownerName: '', ownerEmail: gEmail, ownerPhone: '' });
-          localStorage.setItem('feedo_rest_auth_view', 'register');
-          sessionStorage.setItem('feedo_new_registration', 'true');
-          setScreen('register');
+        .catch((err: any) => {
+          showToast(err?.message || 'Google Sign-In failed. Please try again.', 'error');
+          setIsCompletingGoogleLogin(false);
         });
     };
 
     consumeSupabaseGoogleCallback().then(handleGoogleUser);
-    return registerGoogleCallbackListener(handleGoogleUser);
-  }, [setScreen, updateRestaurant]);
+    return registerGoogleCallbackListener((user) => {
+      setIsCompletingGoogleLogin(true);
+      handleGoogleUser(user);
+    });
+  }, [setScreen, replaceRestaurant, showToast]);
 
   const isPreAuth = [
     'splash',
@@ -270,6 +277,13 @@ const MainAppContent: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FFFBF0] text-[#1A1A1A] font-sans selection:bg-[#F5D77A] selection:text-[#1A1A1A] overflow-x-clip flex flex-col">
+      {isCompletingGoogleLogin && (
+        <div className="fixed inset-0 z-[9999] bg-[#0A0A0D]/95 flex flex-col items-center justify-center p-6 text-center text-white">
+          <div className="w-10 h-10 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-base font-extrabold text-[#D4AF37]">Completing Google Sign-In...</p>
+          <p className="text-xs text-gray-300 mt-1">Verifying your restaurant account and loading your profile.</p>
+        </div>
+      )}
       {showIntroSplash && (
         <SplashScreen
           onComplete={() => {

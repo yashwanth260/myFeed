@@ -140,14 +140,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    if (!user) return;
+    const key = getAccountKey(user).replace(/[^a-z0-9_.-]/g, '_');
     localStorage.setItem('feedo_addresses', JSON.stringify(addresses));
-  }, [addresses]);
+    if (key) localStorage.setItem(`feedo_addresses_${key}`, JSON.stringify(addresses));
+  }, [addresses, user]);
 
   useEffect(() => {
-    if (selectedAddress) {
-      localStorage.setItem('feedo_selected_address', JSON.stringify(selectedAddress));
-    }
-  }, [selectedAddress]);
+    if (!user || !selectedAddress) return;
+    const key = getAccountKey(user).replace(/[^a-z0-9_.-]/g, '_');
+    localStorage.setItem('feedo_selected_address', JSON.stringify(selectedAddress));
+    if (key) localStorage.setItem(`feedo_selected_address_${key}`, JSON.stringify(selectedAddress));
+  }, [selectedAddress, user]);
 
   const syncCustomerActivity = (u: UserProfile, action: string, loginMethod: string) => {
     try {
@@ -278,7 +282,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     setUser(null);
-    setAddresses(INITIAL_ADDRESSES);
+    setAddresses([]);
     setSelectedAddress(INITIAL_ADDRESSES[0]);
     clearAccountScopedStorage();
     localStorage.removeItem('feedo_user');

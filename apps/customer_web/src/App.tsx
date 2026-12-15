@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider, useCart } from './context/CartContext';
 import { FavouritesProvider } from './context/FavouritesContext';
@@ -59,12 +61,39 @@ const AppContent: React.FC = () => {
 
   const [showIntroSplash, setShowIntroSplash] = useState<boolean>(() => {
     try {
-      if (window.location.hash.includes('access_token=')) return false;
+      if (window.location.hash.includes('access_token=') || window.location.search.includes('access_token=')) return false;
       return sessionStorage.getItem('feedo_customer_splash_shown') !== '1';
     } catch {
       return true;
     }
   });
+
+  // Skip splash immediately on Android Google Sign-In deep link
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    CapApp.getLaunchUrl()
+      .then((launch) => {
+        if (launch?.url?.includes('access_token=') || launch?.url?.includes('id_token=')) {
+          try { sessionStorage.setItem('feedo_customer_splash_shown', '1'); } catch {}
+          setShowIntroSplash(false);
+          setCurrentScreen('auth');
+        }
+      })
+      .catch(() => {});
+    CapApp.addListener('appUrlOpen', ({ url }) => {
+      if (url?.includes('access_token=') || url?.includes('id_token=')) {
+        try { sessionStorage.setItem('feedo_customer_splash_shown', '1'); } catch {}
+        setShowIntroSplash(false);
+        setCurrentScreen('auth');
+      }
+    }).then((h) => {
+      handle = h;
+    });
+    return () => {
+      handle?.remove().catch(() => {});
+    };
+  }, []);
   const [currentScreen, setCurrentScreen] = useState<string>(() => {
     if (!isAuthenticated) return 'auth';
     const saved = savedNavState?.currentScreen;

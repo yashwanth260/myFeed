@@ -729,18 +729,74 @@ export class AuthService {
     };
   }
 
-  async loginWithGoogle(payload: {
+  private async verifyGoogleIdToken(idToken: string): Promise<{
+    sub: string;
     email: string;
+    name?: string;
+    picture?: string;
+  }> {
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+    );
+    if (!res.ok) {
+      throw new UnauthorizedException('Invalid or expired Google ID token');
+    }
+    const info: any = await res.json();
+    const expectedAud = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    if (expectedAud && info?.aud !== expectedAud) {
+      throw new UnauthorizedException('Google ID token audience mismatch');
+    }
+    const iss = String(info?.iss || '');
+    if (iss !== 'https://accounts.google.com' && iss !== 'accounts.google.com') {
+      throw new UnauthorizedException('Invalid Google ID token issuer');
+    }
+    const exp = Number(info?.exp || 0);
+    if (!exp || exp * 1000 < Date.now()) {
+      throw new UnauthorizedException('Google ID token has expired');
+    }
+    const sub = String(info?.sub || '').trim();
+    const email = String(info?.email || '').trim().toLowerCase();
+    if (!sub || !email) {
+      throw new UnauthorizedException('Google ID token missing sub or email claim');
+    }
+    if (info?.email_verified === false || info?.email_verified === 'false') {
+      throw new UnauthorizedException('Google account email is not verified');
+    }
+    return {
+      sub,
+      email,
+      name: info?.name ? String(info.name).trim() : undefined,
+      picture: info?.picture ? String(info.picture).trim() : undefined,
+    };
+  }
+
+  async loginWithGoogle(payload: {
+    idToken?: string;
+    email?: string;
     fullName?: string;
     phone?: string;
     role?: Role;
   }) {
-    const emailNorm = String(payload?.email || '').trim().toLowerCase();
-    if (!emailNorm) {
-      throw new UnauthorizedException('Google account email is required');
+    let googleSub: string | null = null;
+    let emailNorm = '';
+    let displayName = '';
+    let avatarUrl: string | undefined;
+
+    if (payload?.idToken) {
+      const verified = await this.verifyGoogleIdToken(payload.idToken);
+      googleSub = verified.sub;
+      emailNorm = verified.email;
+      displayName = verified.name || emailNorm.split('@')[0] || 'Feedo User';
+      avatarUrl = verified.picture;
+    } else {
+      emailNorm = String(payload?.email || '').trim().toLowerCase();
+      if (!emailNorm) {
+        throw new UnauthorizedException('Google ID token or verified email is required');
+      }
+      displayName = String(payload?.fullName || emailNorm.split('@')[0] || 'Feedo User').trim();
     }
+
     const targetRole = payload?.role || Role.CUSTOMER;
-    const displayName = String(payload?.fullName || emailNorm.split('@')[0] || 'Feedo User').trim();
 
     let user: any = null;
     let isNewProfile = false;
@@ -749,43 +805,59 @@ export class AuthService {
 
     if (this.prisma.isDbAvailable) {
       try {
-        user = await this.prisma.user.findUnique({
-          where: { email: emailNorm },
-          include: { addresses: true },
-        });
+        // 1. Strict identity lookup: immutable Google OIDC sub first, then verified email
+        if (googleSub) {
+          user = await this.prisma.user.findUnique({
+            where: { googleSub } as any,
+            include: { addresses: true },
+          });
+        }
+        if (!user) {
+          user = await this.prisma.user.findUnique({
+            where: { email: emailNorm },
+            include: { addresses: true },
+          });
+          // Backfill googleSub onto existing account on first verified login
+          if (user && googleSub && !(user as any).googleSub) {
+            try {
+              user = await this.prisma.user.update({
+                where: { id: user.id },
+                data: { googleSub, ...(avatarUrl && !user.avatarUrl ? { avatarUrl } : {}) } as any,
+                include: { addresses: true },
+              });
+            } catch {}
+          }
+        }
         if (!user) {
           isNewProfile = true;
-          const placeholderPhone = payload?.phone || `+91${Math.floor(6000000000 + Math.random() * 3999999999)}`;
-          const passwordHash = await bcrypt.hash(`google_${Date.now()}`, 6);
+          const pendingSentinelPhone = `g_pending_${(googleSub || Date.now().toString()).slice(-12)}_${Math.floor(Math.random() * 1000)}`;
+          const passwordHash = await bcrypt.hash(`google_${Date.now()}_${Math.random()}`, 6);
           user = await this.prisma.user.create({
             data: {
               email: emailNorm,
-              phone: placeholderPhone,
+              phone: payload?.phone || pendingSentinelPhone,
               fullName: displayName,
               passwordHash,
               role: targetRole,
               accountStatus: 'ACTIVE',
-            },
+              ...(googleSub ? { googleSub } : {}),
+              ...(avatarUrl ? { avatarUrl } : {}),
+            } as any,
             include: { addresses: true },
           });
         }
 
+        // Strict email-only ownership match — NEVER fall back to OR: [{ phone }] to prevent cross-user leakage
         if (targetRole === Role.RESTAURANT_OWNER) {
           restaurant = await this.prisma.restaurant.findFirst({
             where: {
-              OR: [
-                { ownerEmail: { equals: emailNorm, mode: 'insensitive' } },
-                ...(user?.phone ? [{ ownerPhone: user.phone }] : []),
-              ],
+              ownerEmail: { equals: emailNorm, mode: 'insensitive' },
             },
           });
         } else if (targetRole === Role.DELIVERY_PARTNER) {
           partner = await this.prisma.deliveryPartner.findFirst({
             where: {
-              OR: [
-                { email: { equals: emailNorm, mode: 'insensitive' } },
-                ...(user?.phone ? [{ phone: user.phone }] : []),
-              ],
+              email: { equals: emailNorm, mode: 'insensitive' },
             },
           });
         }
@@ -796,7 +868,9 @@ export class AuthService {
       const existingShared = sharedUsers.find((u) => (u.email || '').toLowerCase() === emailNorm);
       const hasCompletedReg =
         Boolean(existingShared) &&
-        ((Boolean(existingShared?.phone) && existingShared?.phone !== 'N/A') ||
+        ((Boolean(existingShared?.phone) &&
+          existingShared?.phone !== 'N/A' &&
+          !String(existingShared?.phone).startsWith('g_pending_')) ||
           existingShared?.loginMethod === 'REGISTRATION');
 
       user = upsertSharedUser({
@@ -810,34 +884,34 @@ export class AuthService {
       isNewProfile = !hasCompletedReg;
     }
 
+    // Strict email-only fallback for local JSON store too (no phone matching!)
     if (targetRole === Role.RESTAURANT_OWNER && !restaurant) {
       const localDb = loadLocalDb();
       restaurant =
         localDb.restaurants.find(
-          (r: any) =>
-            (r.ownerEmail || '').toLowerCase() === emailNorm ||
-            (user?.phone && user.phone !== 'N/A' && r.ownerPhone === user.phone),
+          (r: any) => (r.ownerEmail || '').toLowerCase() === emailNorm,
         ) || null;
       if (restaurant) isNewProfile = false;
     } else if (targetRole === Role.DELIVERY_PARTNER && !partner) {
       partner =
         sharedDeliveryPartners.find(
-          (p: any) =>
-            (p.email || '').toLowerCase() === emailNorm ||
-            (user?.phone && user.phone !== 'N/A' && p.phone === user.phone),
+          (p: any) => (p.email || '').toLowerCase() === emailNorm,
         ) || null;
       if (partner) isNewProfile = false;
     }
 
+    const userPhone = String(user?.phone || '');
+    const hasRealPhone = Boolean(userPhone) && userPhone !== 'N/A' && !userPhone.startsWith('g_pending_');
+    const safeUser = hasRealPhone ? user : { ...user, phone: '' };
+
     const tokens = this.generateTokens(user.id, user.email || emailNorm, user.role || targetRole);
     return {
-      user,
+      user: safeUser,
       ...tokens,
       isNewProfile:
         isNewProfile ||
         (targetRole === Role.CUSTOMER &&
-          this.prisma.isDbAvailable &&
-          (!user?.addresses || user.addresses.length === 0)),
+          (!hasRealPhone || (this.prisma.isDbAvailable && (!user?.addresses || user.addresses.length === 0)))),
       restaurant,
       partner,
     };

@@ -7,6 +7,38 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { upsertSharedUser, recordSharedActivity } from '../admin/shared-platform-store';
 
+import { randomBytes } from 'crypto';
+
+const oauthStateStore = new Map<string, { redirectTo: string; scheme: string; expiresAt: number }>();
+
+const ALLOWED_SCHEMES = new Set([
+  'com.customer.feedo',
+  'com.restaurant.feedo',
+  'com.delivery.feedo',
+]);
+
+function isAllowedRedirectOrigin(rawUrl: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1') return true;
+    if (host === 'feedo-core-api.onrender.com' || host.endsWith('.feedo.app') || host.endsWith('.vercel.app') || host.endsWith('.netlify.app')) {
+      return true;
+    }
+    const extraOrigins = (process.env.CORS_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return extraOrigins.some((o) => {
+      try { return new URL(o).hostname.toLowerCase() === host; } catch { return false; }
+    });
+  } catch {
+    return false;
+  }
+}
+
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -40,7 +72,7 @@ export class AuthController {
 
   @Post('google-session')
   @HttpCode(HttpStatus.OK)
-  async googleSession(@Body() body: { email: string; fullName?: string; phone?: string; role?: any }) {
+  async googleSession(@Body() body: { idToken?: string; email?: string; fullName?: string; phone?: string; role?: any }) {
     return this.authService.loginWithGoogle(body);
   }
 
@@ -63,11 +95,20 @@ export class AuthController {
       (process.env.GOOGLE_OAUTH_CALLBACK_URL || '').trim() ||
       'https://feedo-core-api.onrender.com/api/v1/auth/google/callback';
 
-    const statePayload = JSON.stringify({
-      redirectTo: redirectTo || '',
-      scheme: scheme || '',
+    // Prune expired CSRF state entries
+    const now = Date.now();
+    for (const [k, v] of oauthStateStore.entries()) {
+      if (v.expiresAt < now) oauthStateStore.delete(k);
+    }
+
+    const safeScheme = scheme && ALLOWED_SCHEMES.has(scheme) ? scheme : '';
+    const safeRedirectTo = redirectTo && isAllowedRedirectOrigin(redirectTo) ? redirectTo : '';
+    const nonce = randomBytes(24).toString('base64url');
+    oauthStateStore.set(nonce, {
+      redirectTo: safeRedirectTo,
+      scheme: safeScheme,
+      expiresAt: now + 10 * 60 * 1000,
     });
-    const state = Buffer.from(statePayload, 'utf8').toString('base64url');
 
     const params = new URLSearchParams({
       client_id: clientId,
@@ -76,7 +117,7 @@ export class AuthController {
       scope: 'openid email profile',
       access_type: 'online',
       prompt: 'select_account',
-      state,
+      state: nonce,
     });
 
     res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
@@ -99,15 +140,13 @@ export class AuthController {
       return;
     }
 
-    let redirectTo = '';
-    let scheme = '';
-    if (state) {
-      try {
-        const decoded = JSON.parse(Buffer.from(state, 'base64url').toString('utf8'));
-        redirectTo = String(decoded?.redirectTo || '');
-        scheme = String(decoded?.scheme || '');
-      } catch {}
+    const storedState = state ? oauthStateStore.get(state) : undefined;
+    if (!state || !storedState || storedState.expiresAt < Date.now()) {
+      res.status(403).send('Invalid or expired OAuth state nonce. Please retry signing in.');
+      return;
     }
+    oauthStateStore.delete(state);
+    const { redirectTo, scheme } = storedState;
 
     try {
       const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
@@ -128,19 +167,14 @@ export class AuthController {
         return;
       }
 
-      const allowedSchemes = new Set([
-        'com.customer.feedo',
-        'com.restaurant.feedo',
-        'com.delivery.feedo',
-      ]);
-      if (scheme && allowedSchemes.has(scheme)) {
+      if (scheme && ALLOWED_SCHEMES.has(scheme)) {
         res.redirect(
           `https://feedo-core-api.onrender.com/api/v1/auth/oauth-callback?scheme=${encodeURIComponent(scheme)}#access_token=${encodeURIComponent(idToken)}`,
         );
         return;
       }
 
-      const safeOrigin = redirectTo && /^https?:\/\//i.test(redirectTo) ? redirectTo : 'http://localhost:3000';
+      const safeOrigin = redirectTo && isAllowedRedirectOrigin(redirectTo) ? redirectTo : 'http://localhost:3000';
       res.redirect(`${safeOrigin.replace(/#.*$/, '')}#access_token=${encodeURIComponent(idToken)}`);
     } catch {
       res.status(500).send('Unexpected error during Google Sign-In callback.');

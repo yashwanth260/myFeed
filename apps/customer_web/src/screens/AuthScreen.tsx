@@ -6,7 +6,7 @@ import { cleanPhoneNumber, CustomerDatabase } from '../services/customerDatabase
 import { PolicyModal, PolicyTab } from '../components/common/PolicyModal';
 import { AddressMapPicker } from '../components/common/AddressMapPicker';
 import { reverseGeocodeCoordinates } from '../utils/geocoding';
-import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback, registerGoogleCallbackListener, GoogleOAuthUser } from '../utils/supabaseGoogleAuth';
+import { startSupabaseGoogleSignIn, consumeSupabaseGoogleCallback, registerGoogleCallbackListener, hasPendingGoogleCallbackInUrl, GoogleOAuthUser } from '../utils/supabaseGoogleAuth';
 import { getCurrentDeviceGpsLocation } from '../utils/geolocation';
 import { CustomerRegistrationData, UserProfile } from '../types';
 import { referralService } from '../services/referralService';
@@ -51,28 +51,46 @@ type AuthStage =
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => {
   const { loginWithPhone, completeRegistration, guestLogin } = useAuth();
+  const [isCompletingGoogleLogin, setIsCompletingGoogleLogin] = useState<boolean>(() =>
+    hasPendingGoogleCallbackInUrl(),
+  );
+  const [oauthError, setOauthError] = useState<string>('');
 
   useEffect(() => {
     const handleGoogleUser = async (gUser: GoogleOAuthUser | null) => {
-      if (!gUser) return;
+      if (!gUser) {
+        setIsCompletingGoogleLogin(false);
+        return;
+      }
+      setIsCompletingGoogleLogin(true);
+      setOauthError('');
       try {
         const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
         const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+        const isCapacitorLocal = isHttps && (host === 'localhost' || host === '127.0.0.1');
         const apiBase =
           (import.meta as any).env?.VITE_API_BASE_URL ||
-          (isHttps ? `${window.location.origin}/api/v1` : `http://${host}:4000/api/v1`);
+          (isCapacitorLocal
+            ? 'https://feedo-core-api.onrender.com/api/v1'
+            : isHttps
+              ? `${window.location.origin}/api/v1`
+              : `http://${host}:4000/api/v1`);
         const res = await fetch(`${apiBase}/auth/google-session`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            idToken: gUser.accessToken,
             email: gUser.email,
             fullName: gUser.name,
             role: 'CUSTOMER',
           }),
         });
         const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.message || 'Google sign-in verification failed.');
+        }
         const data = json?.data ?? json;
-        const nextEmailKey = (gUser.email || '').trim().toLowerCase();
+        const nextEmailKey = (data?.user?.email || gUser.email || '').trim().toLowerCase();
         const prevAccountKey = (window.localStorage.getItem('feedo_active_account_key') || '').trim().toLowerCase();
         const isSwitchingAccount = Boolean(nextEmailKey && prevAccountKey !== nextEmailKey);
         if (isSwitchingAccount) {
@@ -105,13 +123,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
           if (data.refreshToken) {
             window.localStorage.setItem('feedo_customer_refresh_token', data.refreshToken);
           }
-          window.dispatchEvent(new Event('feedo-customer-auth-changed'));
         }
         if (data?.isNewProfile || !data?.user?.phone) {
-          // Always start fresh for a new Gmail account — never reuse previous user's draft fields
           window.localStorage.removeItem('feedo_customer_reg_draft');
-          setFullName(gUser.name || '');
-          setEmail(gUser.email || '');
+          setFullName(data?.user?.fullName || gUser.name || '');
+          setEmail(nextEmailKey || gUser.email || '');
           setMobileInput('');
           setVerifiedPrimaryPhone('');
           setFlatNumber('');
@@ -125,6 +141,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
           setLandmark('');
           setReferralCodeInput('');
           setStage('NEW_REG_STEP2_PERSONAL');
+          setIsCompletingGoogleLogin(false);
           return;
         }
         if (data?.user) {
@@ -141,34 +158,25 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
           window.localStorage.removeItem('feedo_customer_reg_draft');
           window.localStorage.setItem('feedo_user', JSON.stringify(existingProfile));
           window.dispatchEvent(new Event('feedo-customer-auth-changed'));
+          setIsCompletingGoogleLogin(false);
           onSuccess();
           return;
         }
-      } catch {
-        window.localStorage.removeItem('feedo_customer_reg_draft');
-        setFullName(gUser.name || '');
-        setEmail(gUser.email || '');
-        setMobileInput('');
-        setVerifiedPrimaryPhone('');
-        setFlatNumber('');
-        setBuildingName('');
-        setStreet('');
-        setAreaLocality('');
-        setVillageCity('');
-        setDistrict('');
-        setState('');
-        setPincode('');
-        setLandmark('');
-        setReferralCodeInput('');
-        setStage('NEW_REG_STEP2_PERSONAL');
+      } catch (err: any) {
+        setOauthError(err?.message || 'Could not complete Google Sign-In. Please retry.');
+        setIsCompletingGoogleLogin(false);
         return;
       }
+      setIsCompletingGoogleLogin(false);
       guestLogin();
       onSuccess();
     };
 
     consumeSupabaseGoogleCallback().then(handleGoogleUser);
-    return registerGoogleCallbackListener(handleGoogleUser);
+    return registerGoogleCallbackListener((user) => {
+      setIsCompletingGoogleLogin(true);
+      handleGoogleUser(user);
+    });
   }, []);
 
   const savedCustomerRegDraft = (() => {
@@ -844,21 +852,40 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
         {/* ============================================================== */}
         {stage === 'IDENTIFY' && (
           <div className="space-y-4 py-2">
-            <div className="p-4 rounded-2xl bg-feedo-gold/10 border border-feedo-gold/25 text-center space-y-1.5">
-              <p className="text-xs font-bold text-feedo-gold">Fast &amp; Secure Sign-In</p>
-              <p className="text-[11px] text-gray-300">
-                Sign in with your Google account, then enter your basic delivery details.
-              </p>
-            </div>
+            {oauthError && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 text-center">
+                {oauthError}
+              </div>
+            )}
+            {isCompletingGoogleLogin ? (
+              <div className="p-6 rounded-2xl bg-feedo-gold/10 border border-feedo-gold/30 text-center space-y-3">
+                <div className="w-8 h-8 border-2 border-feedo-gold border-t-transparent rounded-full animate-spin mx-auto" />
+                <p className="text-sm font-extrabold text-feedo-gold">Completing Google Sign-In...</p>
+                <p className="text-[11px] text-gray-300">Verifying your account and loading your profile.</p>
+              </div>
+            ) : (
+              <>
+                <div className="p-4 rounded-2xl bg-feedo-gold/10 border border-feedo-gold/25 text-center space-y-1.5">
+                  <p className="text-xs font-bold text-feedo-gold">Fast &amp; Secure Sign-In</p>
+                  <p className="text-[11px] text-gray-300">
+                    Sign in with your Google account, then enter your basic delivery details.
+                  </p>
+                </div>
 
-            <button
-              type="button"
-              onClick={startSupabaseGoogleSignIn}
-              className="w-full py-3.5 rounded-2xl bg-gold-gradient text-black font-black text-sm shadow-gold-sm hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>Continue with Google</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOauthError('');
+                    setIsCompletingGoogleLogin(true);
+                    startSupabaseGoogleSignIn();
+                  }}
+                  className="w-full py-3.5 rounded-2xl bg-gold-gradient text-black font-black text-sm shadow-gold-sm hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Continue with Google</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </div>
         )}
 

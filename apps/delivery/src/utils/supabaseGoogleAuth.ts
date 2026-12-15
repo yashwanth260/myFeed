@@ -12,6 +12,11 @@ export interface GoogleOAuthUser {
 
 const APP_CALLBACK_URL = 'https://feedo-core-api.onrender.com/api/v1/auth/oauth-callback?scheme=com.delivery.feedo';
 
+// Module-level deduplication lock (prevents StrictMode double-mounts & duplicate POST /auth/google-session calls)
+const processedTokens = new Set<string>();
+let inFlightCallbackPromise: Promise<GoogleOAuthUser | null> | null = null;
+let lastTokenHash = '';
+
 function decodeJwtPayload(token: string): Record<string, any> | null {
   try {
     const parts = token.split('.');
@@ -30,6 +35,12 @@ function decodeJwtPayload(token: string): Record<string, any> | null {
   } catch {
     return null;
   }
+}
+
+export function hasPendingGoogleCallbackInUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const href = `${window.location.hash || ''}${window.location.search || ''}`;
+  return href.includes('access_token=') || href.includes('id_token=');
 }
 
 export function startSupabaseGoogleSignIn(): void {
@@ -72,28 +83,33 @@ export function startSupabaseGoogleSignIn(): void {
 }
 
 async function parseTokenToUser(accessToken: string): Promise<GoogleOAuthUser | null> {
-  const supabaseUrl =
-    (import.meta as any).env?.VITE_SUPABASE_URL ||
-    'https://fhwzvnaihiplaedjxutk.supabase.co';
-  const anonKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
+  const useDirectGoogle =
+    (import.meta as any).env?.VITE_USE_DIRECT_GOOGLE_OAUTH === 'true' ||
+    Boolean((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID);
 
   try {
-    if (anonKey) {
-      const res = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          apikey: anonKey,
-        },
-      });
-      if (res.ok) {
-        const user = await res.json();
-        return {
-          id: user.id,
-          email: user.email || '',
-          name: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Delivery Partner',
-          avatarUrl: user.user_metadata?.avatar_url,
-          accessToken,
-        };
+    if (!useDirectGoogle) {
+      const supabaseUrl =
+        (import.meta as any).env?.VITE_SUPABASE_URL ||
+        'https://fhwzvnaihiplaedjxutk.supabase.co';
+      const anonKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
+      if (anonKey) {
+        const res = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            apikey: anonKey,
+          },
+        });
+        if (res.ok) {
+          const user = await res.json();
+          return {
+            id: user.id,
+            email: user.email || '',
+            name: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Delivery Partner',
+            avatarUrl: user.user_metadata?.avatar_url,
+            accessToken,
+          };
+        }
       }
     }
 
@@ -114,54 +130,82 @@ async function parseTokenToUser(accessToken: string): Promise<GoogleOAuthUser | 
   }
 }
 
-function extractAccessTokenFromUrl(url: string): string | null {
-  if (!url || !url.includes('access_token=')) return null;
-  const hashPart = url.includes('#') ? url.split('#')[1] : url.split('?')[1] || '';
-  const params = new URLSearchParams(hashPart);
-  return params.get('access_token');
+export function extractAccessTokenFromUrl(url: string): string | null {
+  if (!url) return null;
+  if (url.includes('#')) {
+    const hashParams = new URLSearchParams(url.split('#')[1]);
+    const t = hashParams.get('access_token') || hashParams.get('id_token');
+    if (t) return t;
+  }
+  if (url.includes('?')) {
+    const queryStr = url.split('?')[1].split('#')[0];
+    const queryParams = new URLSearchParams(queryStr);
+    const t = queryParams.get('access_token') || queryParams.get('id_token');
+    if (t) return t;
+  }
+  return null;
 }
 
 export async function consumeSupabaseGoogleCallback(): Promise<GoogleOAuthUser | null> {
-  if (typeof window !== 'undefined' && window.location.hash?.includes('access_token=')) {
-    const accessToken = extractAccessTokenFromUrl(window.location.href);
-    if (accessToken) {
-      const user = await parseTokenToUser(accessToken);
-      if (user) {
-        window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
-        return user;
+  if (inFlightCallbackPromise) return inFlightCallbackPromise;
+
+  inFlightCallbackPromise = (async () => {
+    if (typeof window !== 'undefined' && hasPendingGoogleCallbackInUrl()) {
+      const accessToken = extractAccessTokenFromUrl(window.location.href);
+      if (accessToken) {
+        if (processedTokens.has(accessToken)) return null;
+        processedTokens.add(accessToken);
+        lastTokenHash = accessToken;
+        window.history.replaceState({}, document.title, window.location.pathname);
+        const user = await parseTokenToUser(accessToken);
+        if (user) return user;
       }
     }
-  }
 
-  if (Capacitor.isNativePlatform()) {
-    try {
-      const launch = await CapApp.getLaunchUrl();
-      const accessToken = launch?.url ? extractAccessTokenFromUrl(launch.url) : null;
-      if (accessToken) {
-        try { await Browser.close(); } catch {}
-        return await parseTokenToUser(accessToken);
-      }
-    } catch {}
-  }
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const launch = await CapApp.getLaunchUrl();
+        const accessToken = launch?.url ? extractAccessTokenFromUrl(launch.url) : null;
+        if (accessToken && !processedTokens.has(accessToken)) {
+          processedTokens.add(accessToken);
+          lastTokenHash = accessToken;
+          try { await Browser.close(); } catch {}
+          return await parseTokenToUser(accessToken);
+        }
+      } catch {}
+    }
 
-  return null;
+    return null;
+  })().finally(() => {
+    setTimeout(() => {
+      inFlightCallbackPromise = null;
+    }, 300);
+  });
+
+  return inFlightCallbackPromise;
 }
 
 export function registerGoogleCallbackListener(onUser: (user: GoogleOAuthUser) => void): () => void {
   if (!Capacitor.isNativePlatform()) return () => {};
   let handle: { remove: () => Promise<void> } | null = null;
+  let active = true;
   CapApp.addListener('appUrlOpen', async ({ url }) => {
     const accessToken = extractAccessTokenFromUrl(url);
-    if (!accessToken) return;
-    try {
-      await Browser.close();
-    } catch {}
+    if (!accessToken || processedTokens.has(accessToken) || accessToken === lastTokenHash) return;
+    processedTokens.add(accessToken);
+    lastTokenHash = accessToken;
+    try { await Browser.close(); } catch {}
     const user = await parseTokenToUser(accessToken);
-    if (user) onUser(user);
+    if (user && active) onUser(user);
   }).then((h) => {
-    handle = h;
+    if (!active) {
+      h?.remove().catch(() => {});
+    } else {
+      handle = h;
+    }
   });
   return () => {
+    active = false;
     handle?.remove().catch(() => {});
   };
 }

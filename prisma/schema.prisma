@@ -89,6 +89,7 @@ enum BusinessCategory {
 // ==========================================
 model User {
   id             String         @id @default(uuid())
+  googleSub      String?        @unique
   email          String         @unique
   phone          String         @unique
   fullName       String
