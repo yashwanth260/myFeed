@@ -1,9 +1,50 @@
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
+
 export async function getCurrentDeviceGpsLocation(): Promise<{
   latitude: number;
   longitude: number;
   accuracy: number;
   source: 'gps' | 'ip';
 }> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      let perms = await Geolocation.checkPermissions();
+      if (perms.location !== 'granted' && perms.coarseLocation !== 'granted') {
+        perms = await Geolocation.requestPermissions({ permissions: ['location', 'coarseLocation'] });
+      }
+      if (perms.location === 'granted' || perms.coarseLocation === 'granted') {
+        try {
+          const pos = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 5000,
+          });
+          return {
+            latitude: Number(pos.coords.latitude.toFixed(6)),
+            longitude: Number(pos.coords.longitude.toFixed(6)),
+            accuracy: pos.coords.accuracy,
+            source: 'gps',
+          };
+        } catch {
+          const coarse = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: false,
+            timeout: 6000,
+            maximumAge: 60000,
+          });
+          return {
+            latitude: Number(coarse.coords.latitude.toFixed(6)),
+            longitude: Number(coarse.coords.longitude.toFixed(6)),
+            accuracy: coarse.coords.accuracy,
+            source: 'gps',
+          };
+        }
+      }
+    } catch {
+      // Fall through to Web Geolocation / IP fallback if native plugin fails
+    }
+  }
+
   const getBackendFallback = async () => {
     try {
       const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
