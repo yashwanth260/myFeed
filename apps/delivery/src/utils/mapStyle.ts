@@ -1,4 +1,6 @@
-import { StyleSpecification } from 'maplibre-gl';
+import { StyleSpecification, setWorkerUrl } from 'maplibre-gl';
+
+setWorkerUrl('/maplibre-gl-worker.mjs');
 
 /**
  * Returns the MapLibre GL JS vector style URL for Jawg Dark when
