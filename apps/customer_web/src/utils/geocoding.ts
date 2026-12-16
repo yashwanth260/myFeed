@@ -56,7 +56,7 @@ export async function reverseGeocodeCoordinates(
           district: hasNonEnglishScript(addr.state_district || addr.county) ? '' : (addr.state_district || addr.county || city || ''),
           state: hasNonEnglishScript(addr.state) ? 'Karnataka' : (addr.state || 'Karnataka'),
           pincode: (addr.postcode && addr.postcode.replace(/\D/g, '').slice(0, 6)) || '',
-          landmark: addr.suburb && !hasNonEnglishScript(addr.suburb) ? `Near ${addr.suburb}` : ''
+          landmark: '',
         };
       }
     }

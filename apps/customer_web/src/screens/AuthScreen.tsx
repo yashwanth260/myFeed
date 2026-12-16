@@ -666,7 +666,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
       if (geocoded.district) setDistrict(geocoded.district);
       if (geocoded.state) setState(geocoded.state);
       if (geocoded.pincode) setPincode(geocoded.pincode);
-      if (geocoded.landmark) setLandmark(geocoded.landmark);
+      setLandmark(geocoded.landmark || '');
     } catch {
       setGpsError(
         'GPS permission denied or timed out. You can still enter your delivery address manually below.'
