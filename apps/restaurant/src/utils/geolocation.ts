@@ -52,7 +52,7 @@ export async function getCurrentDeviceGpsLocation(): Promise<{
       const apiBase =
         (import.meta as any).env?.VITE_API_URL ||
         (import.meta as any).env?.VITE_API_BASE_URL ||
-        (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
+        (isHttps ? 'https://feedo-core-api.onrender.com/api/v1' : `http://${host}:4000/api/v1`);
       const res = await fetch(`${apiBase}/maps/ip-location`);
       if (res.ok) {
         const json = await res.json();
@@ -71,6 +71,8 @@ export async function getCurrentDeviceGpsLocation(): Promise<{
   };
 
   const tryIpFallback = async () => {
+    const backendFallback = await getBackendFallback();
+    if (backendFallback) return backendFallback;
     try {
       const r = await fetch('https://ipwho.is/');
       if (r.ok) {
@@ -85,22 +87,6 @@ export async function getCurrentDeviceGpsLocation(): Promise<{
         }
       }
     } catch {}
-    try {
-      const r2 = await fetch('https://ipapi.co/json/');
-      if (r2.ok) {
-        const j2 = await r2.json();
-        if (typeof j2?.latitude === 'number' && typeof j2?.longitude === 'number') {
-          return {
-            latitude: Number(j2.latitude.toFixed(6)),
-            longitude: Number(j2.longitude.toFixed(6)),
-            accuracy: 5000,
-            source: 'ip' as const,
-          };
-        }
-      }
-    } catch {}
-    const backendFallback = await getBackendFallback();
-    if (backendFallback) return backendFallback;
     throw new Error('Unable to detect location');
   };
 
