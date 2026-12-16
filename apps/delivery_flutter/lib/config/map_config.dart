@@ -5,8 +5,8 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 class FeedoMapConfig {
   static const String _jawgAccessToken = String.fromEnvironment('JAWG_ACCESS_TOKEN', defaultValue: '');
 
-  /// Free OpenFreeMap dark vector fallback so navigation stays crisp even before a Jawg token is set.
-  static const String fallbackDarkStyleUrl = 'https://tiles.openfreemap.org/styles/dark';
+  /// Free CARTO Dark Matter GL vector fallback so navigation stays crisp & legible even before a Jawg token is set.
+  static const String fallbackDarkStyleUrl = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 
   static String get jawgDarkStyleUrl {
     if (_jawgAccessToken.trim().isNotEmpty) {
