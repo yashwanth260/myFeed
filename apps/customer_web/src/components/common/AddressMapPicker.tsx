@@ -2,9 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Map as MapLibreMap, NavigationControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { getJawgDarkMapStyle, getSatelliteHybridMapStyle } from '../../utils/mapStyle';
-import { MapPin, Navigation, Search, AlertTriangle, CheckCircle2, Layers } from 'lucide-react';
+import { MapPin, Navigation, Search, Layers } from 'lucide-react';
 import { getCurrentDeviceGpsLocation } from '../../utils/geolocation';
-import { useMapPinServiceability } from '../../hooks/useMapPinServiceability';
 
 interface AddressMapPickerProps {
   latitude: number;
@@ -15,14 +14,6 @@ interface AddressMapPickerProps {
   onSwitchToFood?: () => void;
 }
 
-const SERVICE_BOUNDS: [[number, number], [number, number]] = [
-  [77.58, 13.15],
-  [77.88, 13.55],
-];
-
-const isInServiceArea = (lat: number, lng: number) =>
-  lat >= 13.15 && lat <= 13.55 && lng >= 77.58 && lng <= 77.88;
-
 const STREET_MAP_STYLE = getJawgDarkMapStyle();
 
 export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
@@ -30,10 +21,7 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
   longitude,
   onLocationChange,
   interactive = true,
-  vertical = 'ALL',
-  onSwitchToFood,
 }) => {
-  const serviceability = useMapPinServiceability(latitude, longitude, vertical);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const onLocationChangeRef = useRef(onLocationChange);
@@ -249,45 +237,6 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
           </button>
         )}
       </div>
-
-      {/* Non-blocking Pin Serviceability & Ghost Discovery Banner */}
-      {interactive && (
-        <div
-          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-[11px] ${
-            serviceability.serviceable
-              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
-              : serviceability.zoneStatus === 'OUTSIDE_MART_ZONE'
-              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            {serviceability.serviceable ? (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-            ) : (
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span className="truncate">
-              {serviceability.loading
-                ? 'Checking serviceability at pin...'
-                : serviceability.serviceable
-                ? `Serviceable • ${serviceability.vendors.length} vendor(s) within radius`
-                : serviceability.bannerMessage || 'Not serviceable yet'}
-            </span>
-          </div>
-          {!serviceability.serviceable &&
-            serviceability.zoneStatus === 'OUTSIDE_MART_ZONE' &&
-            onSwitchToFood && (
-              <button
-                type="button"
-                onClick={onSwitchToFood}
-                className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold text-[10px] hover:bg-amber-300 cursor-pointer"
-              >
-                Switch to Food
-              </button>
-            )}
-        </div>
-      )}
     </div>
   );
 };

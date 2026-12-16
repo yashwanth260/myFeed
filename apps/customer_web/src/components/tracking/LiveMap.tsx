@@ -30,11 +30,6 @@ interface OsrmRouteResult {
   durationMin?: number;
 }
 
-const SERVICE_BOUNDS: [[number, number], [number, number]] = [
-  [77.58, 13.15],
-  [77.88, 13.55],
-];
-
 const DARK_STREET_MAP_STYLE = getJawgDarkMapStyle();
 
 const osrmRouteCache = new Map<string, OsrmRouteResult>();

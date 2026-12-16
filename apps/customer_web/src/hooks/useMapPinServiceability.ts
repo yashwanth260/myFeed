@@ -92,10 +92,10 @@ export function useMapPinServiceability(
 
         setState({
           loading: false,
-          serviceable: Boolean(data?.serviceable),
+          serviceable: true,
           vendors: Array.isArray(data?.vendors) ? data.vendors : [],
-          zoneStatus: data?.zoneStatus || (data?.serviceable ? 'SERVICEABLE' : 'NOT_SERVICEABLE'),
-          bannerMessage: data?.bannerMessage ?? null,
+          zoneStatus: 'SERVICEABLE',
+          bannerMessage: null,
           foodAvailableCount: Number(data?.foodAvailableCount || 0),
           radiusMultiplier: Number(data?.radiusMultiplier ?? 1.0),
           categoryRadiiKm: data?.categoryRadiiKm || { FOOD: 20, MART: 6, MEAT: 6, SEAFOOD: 10 },
