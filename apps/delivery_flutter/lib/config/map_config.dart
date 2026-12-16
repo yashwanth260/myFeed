@@ -18,7 +18,7 @@ class FeedoMapConfig {
   static const LatLng defaultCenter = LatLng(12.9716, 77.5946);
   static const double defaultZoom = 15.0;
   static const double minZoom = 5.0;
-  static const double maxZoom = 20.0;
+  static const double maxZoom = 22.0;
 
   static const String pickupColor = '#FACC15';
   static const String dropoffColor = '#34D399';

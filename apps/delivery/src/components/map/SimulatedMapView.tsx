@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Map as MapLibreMap, Marker, NavigationControl, LngLatBounds, GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { getJawgDarkMapStyle } from '../../utils/mapStyle';
+import { getJawgDarkMapStyle, applyDeliveryLegibilityConfig } from '../../utils/mapStyle';
 
 const OPENFREEMAP_STYLE = getJawgDarkMapStyle();
 const deliveryOsrmCache = new Map<string, { pts: [number, number][]; distanceKm?: number; etaMin?: number }>();
@@ -230,13 +230,14 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
         container: osmContainerRef.current,
         style: OPENFREEMAP_STYLE,
         center: [riderCoords.lng, riderCoords.lat],
-        zoom: 13.5,
-        minZoom: 10,
-        maxBounds: [[77.58, 13.15], [77.88, 13.55]],
+        zoom: 15,
+        minZoom: 5,
+        maxZoom: 22,
         attributionControl: false,
       });
       map.addControl(new NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-left');
       const ensureDelvRoute = () => {
+        applyDeliveryLegibilityConfig(map);
         if (!map.isStyleLoaded() || map.getSource('delv-route')) return;
         map.addSource('delv-route', {
           type: 'geojson',
