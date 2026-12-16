@@ -28,6 +28,7 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
   onLocationChangeRef.current = onLocationChange;
 
   const [isLocating, setIsLocating] = useState(false);
+  const [locateNotice, setLocateNotice] = useState<string | null>(null);
   const [mapLayerMode, setMapLayerMode] = useState<'dark' | 'satellite'>('dark');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
@@ -134,17 +135,23 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
 
   const handleLocateMe = async () => {
     setIsLocating(true);
+    setLocateNotice(null);
     try {
-      const { latitude, longitude } = await getCurrentDeviceGpsLocation();
-      const lat = Number(latitude.toFixed(6));
-      const lng = Number(longitude.toFixed(6));
+      const { latitude: rawLat, longitude: rawLng, accuracy, source } = await getCurrentDeviceGpsLocation();
+      const lat = Number(rawLat.toFixed(6));
+      const lng = Number(rawLng.toFixed(6));
       onLocationChange(lat, lng);
       if (mapRef.current) {
         isProgrammaticMoveRef.current = true;
         mapRef.current.flyTo({ center: [lng, lat], zoom: 17, duration: 600 });
       }
+      if (source === 'ip') {
+        setLocateNotice('Device GPS unavailable — using approximate network city. Enable Location on your device for exact pin.');
+      } else {
+        setLocateNotice(`GPS locked (±${Math.round(accuracy || 20)} m)`);
+      }
     } catch {
-      // Keep current pin if detection failed
+      setLocateNotice('Location permission denied or unavailable. Please enable GPS or drag the map pin.');
     } finally {
       setIsLocating(false);
     }
@@ -237,6 +244,11 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
           </button>
         )}
       </div>
+      {locateNotice && (
+        <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-3 py-1.5 rounded-xl">
+          {locateNotice}
+        </p>
+      )}
     </div>
   );
 };

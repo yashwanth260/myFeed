@@ -208,28 +208,11 @@ export async function getCurrentDeviceGpsLocation(): Promise<{
       return;
     }
 
-    let bestPos: GeolocationPosition | null = null;
     let settled = false;
-    let watchId: number | null = null;
-    let windowTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const cleanup = () => {
-      if (watchId !== null) {
-        try {
-          navigator.geolocation.clearWatch(watchId);
-        } catch {}
-        watchId = null;
-      }
-      if (windowTimer !== null) {
-        clearTimeout(windowTimer);
-        windowTimer = null;
-      }
-    };
 
     const finishWithPos = (pos: GeolocationPosition) => {
       if (settled) return;
       settled = true;
-      cleanup();
       resolve({
         latitude: Number(pos.coords.latitude.toFixed(6)),
         longitude: Number(pos.coords.longitude.toFixed(6)),
@@ -240,7 +223,6 @@ export async function getCurrentDeviceGpsLocation(): Promise<{
 
     const fallbackToCoarseOrIp = () => {
       if (settled) return;
-      cleanup();
       navigator.geolocation.getCurrentPosition(
         (pos2) => finishWithPos(pos2),
         () => {
@@ -248,39 +230,14 @@ export async function getCurrentDeviceGpsLocation(): Promise<{
           settled = true;
           tryIpFallback().then(resolve).catch(reject);
         },
-        { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
       );
     };
 
-    windowTimer = setTimeout(() => {
-      if (bestPos) {
-        finishWithPos(bestPos);
-      } else {
-        fallbackToCoarseOrIp();
-      }
-    }, 2800);
-
-    watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        if (!bestPos || pos.coords.accuracy < bestPos.coords.accuracy) {
-          bestPos = pos;
-        }
-        if (pos.coords.accuracy <= 60) {
-          finishWithPos(pos);
-        }
-      },
-      () => {
-        if (bestPos) {
-          finishWithPos(bestPos);
-        } else {
-          fallbackToCoarseOrIp();
-        }
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 15000,
-      }
+    navigator.geolocation.getCurrentPosition(
+      finishWithPos,
+      () => fallbackToCoarseOrIp(),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
     );
   });
 }

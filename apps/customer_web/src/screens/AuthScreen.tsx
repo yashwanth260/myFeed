@@ -648,9 +648,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
     setGpsError('');
     setIsGpsLoading(true);
     try {
-      const { latitude: lat, longitude: lng } = await getCurrentDeviceGpsLocation();
+      const { latitude: lat, longitude: lng, source } = await getCurrentDeviceGpsLocation();
       setLatitude(lat);
       setLongitude(lng);
+      if (source === 'ip') {
+        setGpsError(
+          'Device GPS unavailable — showing approximate network location. Enable Location permission on your phone/browser for your exact street.'
+        );
+      }
 
       const geocoded = await reverseGeocodeCoordinates(lat, lng);
       if (geocoded.flatNumber) setFlatNumber(geocoded.flatNumber);
