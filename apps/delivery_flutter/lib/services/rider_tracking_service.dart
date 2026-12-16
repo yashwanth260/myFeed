@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
+import 'background_location_service.dart';
 
 /// Streams live GPS coordinates (distanceFilter: 10m) and emits `rider_location_ping`
 /// every 4 seconds to the `/tracking` Socket.io namespace while an order is active.
@@ -50,8 +52,22 @@ class RiderTrackingService {
     required String jwtToken,
     required String orderId,
     required String riderId,
+    BuildContext? context,
   }) async {
     await stopTracking();
+
+    final startedBg = await BackgroundLocationService.start(
+      socketBaseUrl: socketBaseUrl,
+      jwtToken: jwtToken,
+      orderId: orderId,
+      riderId: riderId,
+      context: context,
+    );
+    if (startedBg) {
+      _activeOrderId = orderId;
+      _riderId = riderId;
+      return;
+    }
 
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) return;
@@ -118,6 +134,7 @@ class RiderTrackingService {
   }
 
   Future<void> stopTracking() async {
+    await BackgroundLocationService.stop();
     _pingTimer?.cancel();
     _pingTimer = null;
     await _positionSub?.cancel();

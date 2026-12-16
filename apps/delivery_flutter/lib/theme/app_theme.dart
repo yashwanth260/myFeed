@@ -19,7 +19,6 @@ class AppTheme {
         primary: primaryGreen,
         secondary: accentAmber,
         surface: surfaceCard,
-        background: background,
       ),
       fontFamily: 'Roboto',
       appBarTheme: const AppBarTheme(
@@ -33,7 +32,7 @@ class AppTheme {
           fontWeight: FontWeight.w900,
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: surfaceCard,
         elevation: 2,
         shadowColor: Colors.black.withOpacity(0.06),

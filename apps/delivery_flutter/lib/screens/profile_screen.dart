@@ -44,7 +44,7 @@ class RiderProfileScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            _buildProfileItem(Icons.verified, 'KYC & Driving License', 'Verified Active (DL-04201889)', AppTheme.statusGreen),
+            _buildProfileItem(Icons.verified, 'KYC & Driving License', 'Verified Active (DL-04201889)', AppTheme.primaryGreen),
             _buildProfileItem(Icons.two_wheeler, 'Registered Vehicle', 'Hero Splendor Plus (KA-04-EK-9812)', AppTheme.primaryDark),
             _buildProfileItem(Icons.shield, 'Accidental Life Cover', 'Active up to ₹5,00,000', AppTheme.primaryGreen),
             _buildProfileItem(Icons.emergency, 'Emergency SOS Contacts', 'Feedo Patrol & 112 Active', AppTheme.statusRed),

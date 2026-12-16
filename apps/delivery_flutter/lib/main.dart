@@ -6,9 +6,11 @@ import 'screens/duty_screen.dart';
 import 'screens/orders_screen.dart';
 import 'screens/earnings_screen.dart';
 import 'screens/profile_screen.dart';
+import 'services/background_location_service.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await BackgroundLocationService.initialize();
   runApp(const FeedoDeliveryApp());
 }
 

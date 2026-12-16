@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Map as MapLibreMap, NavigationControl, StyleSpecification } from 'maplibre-gl';
+import { Map as MapLibreMap, NavigationControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { getJawgDarkMapStyle } from '../../utils/mapStyle';
 import { MapPin, Navigation, Search, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { getCurrentDeviceGpsLocation } from '../../utils/geolocation';
 import { useMapPinServiceability } from '../../hooks/useMapPinServiceability';
@@ -22,26 +23,7 @@ const SERVICE_BOUNDS: [[number, number], [number, number]] = [
 const isInServiceArea = (lat: number, lng: number) =>
   lat >= 13.15 && lat <= 13.55 && lng >= 77.58 && lng <= 77.88;
 
-const STREET_MAP_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    'osm-street': {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-    },
-  },
-  layers: [
-    {
-      id: 'osm-street-layer',
-      type: 'raster',
-      source: 'osm-street',
-      minzoom: 0,
-      maxzoom: 22,
-    },
-  ],
-};
+const STREET_MAP_STYLE = getJawgDarkMapStyle();
 
 export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
   latitude,

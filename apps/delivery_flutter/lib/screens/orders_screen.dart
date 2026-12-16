@@ -44,7 +44,7 @@ class TripsScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.between,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text('Trip #${trip.id}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
                             Text(trip.formattedPayout, style: const TextStyle(fontWeight: FontWeight.w900, color: AppTheme.primaryGreen, fontSize: 15)),

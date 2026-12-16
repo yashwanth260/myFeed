@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Map as MapLibreMap, Marker, NavigationControl, LngLatBounds, GeoJSONSource, StyleSpecification } from 'maplibre-gl';
+import { Map as MapLibreMap, Marker, NavigationControl, LngLatBounds, GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { getJawgDarkMapStyle } from '../../utils/mapStyle';
 import { OrderTimelineStage } from '../../types';
 import { MapPin, Compass, LocateFixed, Phone, MessageSquare, Star } from 'lucide-react';
 
@@ -34,26 +35,7 @@ const SERVICE_BOUNDS: [[number, number], [number, number]] = [
   [77.88, 13.55],
 ];
 
-const DARK_STREET_MAP_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    'osm-street': {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-    },
-  },
-  layers: [
-    {
-      id: 'osm-street-layer',
-      type: 'raster',
-      source: 'osm-street',
-      minzoom: 0,
-      maxzoom: 22,
-    },
-  ],
-};
+const DARK_STREET_MAP_STYLE = getJawgDarkMapStyle();
 
 const osrmRouteCache = new Map<string, OsrmRouteResult>();
 
@@ -427,7 +409,7 @@ export const LiveMap: React.FC<LiveMapProps> = ({
     <div className="space-y-3">
       {/* Dark Charcoal Map Viewport */}
       <div className="relative w-full h-72 sm:h-80 rounded-3xl overflow-hidden bg-[#0B0E14] border border-emerald-500/25 shadow-2xl">
-        <style>{`.freedom-dark-map .maplibregl-canvas { filter: invert(93%) hue-rotate(180deg) brightness(0.9) contrast(1.15) saturate(0.75); }`}</style>
+        <style>{`.freedom-dark-map .maplibregl-canvas { filter: none; }`}</style>
         <div ref={mapContainerRef} className="freedom-dark-map w-full h-full z-0" />
 
         {/* Top ETA & Live Status Pill */}

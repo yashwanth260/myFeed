@@ -264,6 +264,58 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const activeOrder = orders.find((o) => o.status === 'ACTIVE') || null;
 
+  // Real-time WebSocket GPS listener on /tracking namespace (instant updates from Delivery Partner)
+  useEffect(() => {
+    const orderId = activeOrder?.id;
+    if (!user?.id || !orderId) return;
+    const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_customer_token') : null;
+    if (!token) return;
+
+    const apiBase =
+      (import.meta as any).env?.VITE_API_BASE_URL ||
+      (typeof window !== 'undefined' && window.location?.protocol === 'https:'
+        ? `${window.location.origin}/api/v1`
+        : typeof window !== 'undefined' && window.location?.hostname
+        ? `http://${window.location.hostname}:4000/api/v1`
+        : 'http://localhost:4000/api/v1');
+    const wsBase = apiBase.replace(/\/api\/v1\/?$/, '');
+    const trackingSocket = io(`${wsBase}/tracking`, {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+    });
+
+    const applyLocation = (payload: any) => {
+      const lat = typeof payload?.lat === 'number' ? payload.lat : payload?.latitude;
+      const lng = typeof payload?.lng === 'number' ? payload.lng : payload?.longitude;
+      if (typeof lat === 'number' && typeof lng === 'number') {
+        setLiveRiderLocation({
+          orderId: payload?.orderId || orderId,
+          lat,
+          lng,
+        });
+      }
+    };
+
+    trackingSocket.on('connect', () => {
+      trackingSocket.emit('join_order_tracking', { orderId }, (ack: any) => {
+        if (ack?.cachedLocation) {
+          applyLocation(ack.cachedLocation);
+        }
+      });
+    });
+
+    trackingSocket.on('rider:location_update', applyLocation);
+
+    trackingSocket.on('tracking:stopped', () => {
+      setLiveRiderLocation(null);
+    });
+
+    return () => {
+      trackingSocket.disconnect();
+    };
+  }, [user?.id, activeOrder?.id]);
+
   const createOrder = async (payload: Partial<Order>): Promise<Order> => {
     const { order } = await OrderService.createOrder(payload);
     

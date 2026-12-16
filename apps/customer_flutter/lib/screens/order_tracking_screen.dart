@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:url_launcher/url_launcher.dart';
+import '../widgets/jawg_dark_tracking_map.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
   final String orderId;
@@ -18,7 +19,7 @@ class OrderTrackingScreen extends StatefulWidget {
   final String initialStatus;
 
   const OrderTrackingScreen({
-    Key? key,
+    super.key,
     required this.orderId,
     required this.orderNumber,
     required this.socketBaseUrl,
@@ -29,7 +30,7 @@ class OrderTrackingScreen extends StatefulWidget {
     required this.riderName,
     required this.riderPhone,
     this.initialStatus = 'CONFIRMED',
-  }) : super(key: key);
+  });
 
   @override
   State<OrderTrackingScreen> createState() => _OrderTrackingScreenState();
@@ -47,7 +48,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
 
   io.Socket? _trackingSocket;
   io.Socket? _ordersSocket;
-  GoogleMapController? _mapController;
+  final JawgTrackingMapController _mapController = JawgTrackingMapController();
 
   late AnimationController _markerAnimController;
   LatLng _fromPos = const LatLng(0, 0);
@@ -56,6 +57,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   double _fromHeading = 0;
   double _toHeading = 0;
   double _currentHeading = 0;
+  bool _followRider = false;
+  bool _isSocketConnected = false;
 
   late String _orderStatus;
   int _etaMinutes = 18;
@@ -66,6 +69,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     _orderStatus = _normalizeStatus(widget.initialStatus);
     _fromPos = widget.restaurantLocation;
     _toPos = widget.restaurantLocation;
+    _currentRiderPos = widget.restaurantLocation;
 
     _markerAnimController = AnimationController(
       vsync: this,
@@ -77,12 +81,16 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         final lng =
             _fromPos.longitude + (_toPos.longitude - _fromPos.longitude) * t;
         final heading = _lerpAngle(_fromHeading, _toHeading, t);
-        if (mounted) {
-          setState(() {
-            _currentRiderPos = LatLng(lat, lng);
-            _currentHeading = heading;
-          });
-        }
+        _currentRiderPos = LatLng(lat, lng);
+        _currentHeading = heading;
+        unawaited(
+          _mapController.updateRiderPosition(
+            lat: lat,
+            lng: lng,
+            bearing: heading,
+            followCamera: _followRider,
+          ),
+        );
       });
 
     _updateEtaFromPosition(widget.restaurantLocation);
@@ -94,13 +102,14 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     _markerAnimController.dispose();
     _trackingSocket?.dispose();
     _ordersSocket?.dispose();
-    _mapController?.dispose();
     super.dispose();
   }
 
   String _normalizeStatus(String raw) {
     final s = raw.trim().toUpperCase();
-    if (s == 'RESTAURANT_ACCEPTED' || s == 'PREPARING' || s == 'READY_FOR_PICKUP') {
+    if (s == 'RESTAURANT_ACCEPTED' ||
+        s == 'PREPARING' ||
+        s == 'READY_FOR_PICKUP') {
       return 'CONFIRMED';
     }
     if (s == 'RIDER_ASSIGNED' || s == 'ACCEPTED') return 'ASSIGNED';
@@ -109,8 +118,17 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   }
 
   double _lerpAngle(double start, double end, double t) {
-    double diff = ((end - start + 540) % 360) - 180;
+    final double diff = ((end - start + 540) % 360) - 180;
     return (start + diff * t + 360) % 360;
+  }
+
+  void _handleLocationPayload(Map data) {
+    final lat = ((data['lat'] ?? data['latitude']) as num?)?.toDouble();
+    final lng = ((data['lng'] ?? data['longitude']) as num?)?.toDouble();
+    final heading = ((data['heading'] ?? data['bearing']) as num?)?.toDouble() ?? 0;
+    if (lat != null && lng != null) {
+      _animateRiderTo(LatLng(lat, lng), heading);
+    }
   }
 
   void _animateRiderTo(LatLng nextPos, double nextHeading) {
@@ -162,34 +180,34 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     );
 
     _trackingSocket?.onConnect((_) {
+      if (mounted) {
+        setState(() => _isSocketConnected = true);
+      }
       _trackingSocket?.emitWithAck(
         'join_order_tracking',
         {'orderId': widget.orderId},
         ack: (data) {
           if (data is Map && data['cachedLocation'] is Map) {
-            final loc = data['cachedLocation'] as Map;
-            final lat = (loc['lat'] as num?)?.toDouble();
-            final lng = (loc['lng'] as num?)?.toDouble();
-            final heading = (loc['heading'] as num?)?.toDouble() ?? 0;
-            if (lat != null && lng != null) {
-              _animateRiderTo(LatLng(lat, lng), heading);
-            }
+            _handleLocationPayload(data['cachedLocation'] as Map);
           }
           if (data is Map && data['status'] != null && mounted) {
-            setState(() => _orderStatus = _normalizeStatus(data['status'].toString()));
+            setState(
+              () => _orderStatus = _normalizeStatus(data['status'].toString()),
+            );
           }
         },
       );
     });
 
+    _trackingSocket?.onDisconnect((_) {
+      if (mounted) {
+        setState(() => _isSocketConnected = false);
+      }
+    });
+
     _trackingSocket?.on('rider:location_update', (data) {
       if (data is! Map) return;
-      final lat = (data['lat'] as num?)?.toDouble();
-      final lng = (data['lng'] as num?)?.toDouble();
-      final heading = (data['heading'] as num?)?.toDouble() ?? 0;
-      if (lat != null && lng != null) {
-        _animateRiderTo(LatLng(lat, lng), heading);
-      }
+      _handleLocationPayload(data);
     });
 
     _trackingSocket?.on('tracking:stopped', (data) {
@@ -238,54 +256,58 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     return idx >= 0 ? idx : 0;
   }
 
-  Set<Marker> _buildMarkers() {
-    final markers = <Marker>{
-      Marker(
-        markerId: const MarkerId('restaurant'),
-        position: widget.restaurantLocation,
-        infoWindow: InfoWindow(title: widget.restaurantName),
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
-      ),
-      Marker(
-        markerId: const MarkerId('customer'),
-        position: widget.customerLocation,
-        infoWindow: const InfoWindow(title: 'Delivery Drop-off'),
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
-      ),
-    };
-
-    if (_currentRiderPos != null) {
-      markers.add(
-        Marker(
-          markerId: const MarkerId('rider'),
-          position: _currentRiderPos!,
-          rotation: _currentHeading,
-          flat: true,
-          anchor: const Offset(0.5, 0.5),
-          infoWindow: InfoWindow(title: widget.riderName),
-          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
-        ),
-      );
-    }
-    return markers;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text('Track Order #${widget.orderNumber}'),
+        backgroundColor: const Color(0xFF0A0A0D),
+        foregroundColor: Colors.white,
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Icon(
+              _isSocketConnected ? Icons.wifi : Icons.wifi_off,
+              color: _isSocketConnected ? Colors.greenAccent : Colors.redAccent,
+              size: 18,
+            ),
+          ),
+        ],
       ),
       body: Stack(
         children: [
-          GoogleMap(
-            initialCameraPosition: CameraPosition(
-              target: _currentRiderPos ?? widget.restaurantLocation,
-              zoom: 14,
+          JawgDarkTrackingMap(
+            restaurantLocation: widget.restaurantLocation,
+            customerLocation: widget.customerLocation,
+            initialRiderLocation: _currentRiderPos ?? widget.restaurantLocation,
+            controller: _mapController,
+          ),
+          Positioned(
+            top: 16,
+            right: 16,
+            child: FloatingActionButton.small(
+              heroTag: 'follow_rider_fab',
+              backgroundColor: _followRider
+                  ? Colors.amber.shade700
+                  : const Color(0xFF1A1A22),
+              foregroundColor: Colors.white,
+              onPressed: () {
+                setState(() => _followRider = !_followRider);
+                final pos = _currentRiderPos;
+                if (_followRider && pos != null) {
+                  unawaited(
+                    _mapController.updateRiderPosition(
+                      lat: pos.latitude,
+                      lng: pos.longitude,
+                      bearing: _currentHeading,
+                      followCamera: true,
+                    ),
+                  );
+                }
+              },
+              tooltip: _followRider ? 'Following rider' : 'Follow rider',
+              child: Icon(_followRider ? Icons.gps_fixed : Icons.gps_not_fixed),
             ),
-            markers: _buildMarkers(),
-            myLocationButtonEnabled: false,
-            onMapCreated: (controller) => _mapController = controller,
           ),
           DraggableScrollableSheet(
             initialChildSize: 0.34,
@@ -361,7 +383,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                             children: [
                               Container(
                                 height: 5,
-                                margin: const EdgeInsets.symmetric(horizontal: 2),
+                                margin:
+                                    const EdgeInsets.symmetric(horizontal: 2),
                                 decoration: BoxDecoration(
                                   color: active
                                       ? Colors.amber.shade700

@@ -5,7 +5,11 @@ import { mockOrders, mockBatchedOffer } from '../data/mockOrders';
 import { todayEarningsSummary } from '../data/mockEarnings';
 import { orderAlertService } from '../services/orderAlertService';
 import { deliveryApiBridge } from '../services/apiBridge';
-import { getCurrentDeviceGpsLocation } from '../utils/geolocation';
+import {
+  startBackgroundTracking,
+  updateBackgroundTrackingTarget,
+  stopBackgroundTracking,
+} from '../services/backgroundLocationService';
 import { recordLoginHistoryEvent } from '../services/loginHistoryService';
 import { useAuth } from './AuthContext';
 import { getConfirmedTodayBookedSlots, hasActiveBookedSlot } from '../utils/slotSchedule';
@@ -359,60 +363,27 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
     activeOrders.find((o) => o.id === activeOrderId) || (activeOrders.length > 0 ? activeOrders[0] : null);
 
   useEffect(() => {
-    if (!isOnline) return;
-    let cancelled = false;
-    let lastSentAt = 0;
-
-    // Immediately detect current rider location on login / Go Online (with IP/backend fallback)
-    getCurrentDeviceGpsLocation()
-      .then((loc) => {
-        if (cancelled) return;
-        deliveryApiBridge.recordLocation(
-          activeOrder?.id || '',
-          { lat: loc.latitude, lng: loc.longitude },
-          driverId,
-        );
-      })
-      .catch(() => {});
-
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      return () => { cancelled = true; };
+    if (!isOnline) {
+      stopBackgroundTracking().catch(() => {});
+      return;
     }
 
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const now = Date.now();
-        if (now - lastSentAt < 5000) return;
-        lastSentAt = now;
-        deliveryApiBridge.recordLocation(
-          activeOrder?.id || '',
-          {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            heading: pos.coords.heading ?? undefined,
-            speed: pos.coords.speed ?? undefined,
-          },
-          driverId,
-        );
-      },
-      () => {
-        getCurrentDeviceGpsLocation()
-          .then((loc) => {
-            if (cancelled) return;
-            deliveryApiBridge.recordLocation(
-              activeOrder?.id || '',
-              { lat: loc.latitude, lng: loc.longitude },
-              driverId,
-            );
-          })
-          .catch(() => {});
-      },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
-    );
+    startBackgroundTracking({
+      orderId: activeOrder?.id || '',
+      driverId,
+    }).catch(() => {});
+
     return () => {
-      cancelled = true;
-      navigator.geolocation.clearWatch(watchId);
+      stopBackgroundTracking().catch(() => {});
     };
+  }, [isOnline, driverId]);
+
+  useEffect(() => {
+    if (!isOnline) return;
+    updateBackgroundTrackingTarget({
+      orderId: activeOrder?.id || '',
+      driverId,
+    });
   }, [isOnline, activeOrder?.id, driverId]);
 
   const refreshCancellationStatus = async () => {

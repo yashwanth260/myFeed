@@ -2,21 +2,11 @@
 // Internal Usage Tracking ID: gmp_git_agentskills_v1
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Map as MapLibreMap, Marker, NavigationControl, LngLatBounds, GeoJSONSource, StyleSpecification } from 'maplibre-gl';
+import { Map as MapLibreMap, Marker, NavigationControl, LngLatBounds, GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { getJawgDarkMapStyle } from '../../utils/mapStyle';
 
-const OPENFREEMAP_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    'osm-street': {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-    },
-  },
-  layers: [{ id: 'osm-street-layer', type: 'raster', source: 'osm-street', minzoom: 0, maxzoom: 22 }],
-};
+const OPENFREEMAP_STYLE = getJawgDarkMapStyle();
 const deliveryOsrmCache = new Map<string, { pts: [number, number][]; distanceKm?: number; etaMin?: number }>();
 
 const getDeliveryMapsApiBase = () => {
@@ -625,7 +615,7 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
       {/* Dark-Theme Feedo Street Map */}
       {(mapMode === 'svg' || !isGoogleMapsReady) && (
         <>
-          <style>{`.freedom-delv-dark .maplibregl-canvas { filter: invert(93%) hue-rotate(180deg) brightness(0.9) contrast(1.15) saturate(0.75); }`}</style>
+          <style>{`.freedom-delv-dark .maplibregl-canvas { filter: none; }`}</style>
           <div ref={osmContainerRef} className="freedom-delv-dark w-full h-full z-0" style={{ minHeight: '100%' }} />
         </>
       )}

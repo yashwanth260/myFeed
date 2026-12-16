@@ -91,7 +91,7 @@ class RiderEarningsScreen extends StatelessWidget {
         border: Border.all(color: const Color(0xFFF1F5F9)),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.between,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
