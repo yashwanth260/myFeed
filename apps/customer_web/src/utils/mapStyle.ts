@@ -27,7 +27,7 @@ export function getSatelliteHybridMapStyle(): StyleSpecification {
           'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         ],
         tileSize: 256,
-        maxzoom: 19,
+        maxzoom: 17,
       },
       'esri-roads': {
         type: 'raster',
@@ -35,7 +35,7 @@ export function getSatelliteHybridMapStyle(): StyleSpecification {
           'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
         ],
         tileSize: 256,
-        maxzoom: 19,
+        maxzoom: 17,
       },
       'esri-labels': {
         type: 'raster',
@@ -43,7 +43,7 @@ export function getSatelliteHybridMapStyle(): StyleSpecification {
           'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
         ],
         tileSize: 256,
-        maxzoom: 19,
+        maxzoom: 17,
       },
     },
     layers: [
