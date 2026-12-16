@@ -29,10 +29,18 @@ export function getSatelliteHybridMapStyle(): StyleSpecification {
         tileSize: 256,
         maxzoom: 19,
       },
-      'carto-labels': {
+      'esri-roads': {
         type: 'raster',
         tiles: [
-          'https://basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png',
+          'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+        ],
+        tileSize: 256,
+        maxzoom: 19,
+      },
+      'esri-labels': {
+        type: 'raster',
+        tiles: [
+          'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
         ],
         tileSize: 256,
         maxzoom: 19,
@@ -40,7 +48,8 @@ export function getSatelliteHybridMapStyle(): StyleSpecification {
     },
     layers: [
       { id: 'esri-satellite-layer', type: 'raster', source: 'esri-satellite' },
-      { id: 'carto-labels-layer', type: 'raster', source: 'carto-labels' },
+      { id: 'esri-roads-layer', type: 'raster', source: 'esri-roads' },
+      { id: 'esri-labels-layer', type: 'raster', source: 'esri-labels' },
     ],
   };
 }
