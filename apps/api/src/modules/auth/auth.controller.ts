@@ -7,15 +7,61 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { upsertSharedUser, recordSharedActivity } from '../admin/shared-platform-store';
 
-import { randomBytes } from 'crypto';
-
-const oauthStateStore = new Map<string, { redirectTo: string; scheme: string; expiresAt: number }>();
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { envConfig } from '../../config/env.config';
 
 const ALLOWED_SCHEMES = new Set([
   'com.customer.feedo',
   'com.restaurant.feedo',
   'com.delivery.feedo',
 ]);
+
+function getOAuthStateSecret(): string {
+  return process.env.GOOGLE_STATE_SECRET || envConfig.jwt.secret || 'feedo-oauth-state-fallback';
+}
+
+function signOAuthState(payload: { redirectTo: string; scheme: string; exp: number }): string {
+  const body = Buffer.from(
+    JSON.stringify({
+      n: randomBytes(16).toString('base64url'),
+      r: payload.redirectTo,
+      s: payload.scheme,
+      exp: payload.exp,
+    }),
+    'utf8',
+  ).toString('base64url');
+  const sig = createHmac('sha256', getOAuthStateSecret()).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+function verifyOAuthState(state: string | undefined): { redirectTo: string; scheme: string } | null {
+  if (!state) return null;
+  const parts = state.split('.');
+  if (parts.length !== 2) return null;
+  const [body, sig] = parts;
+  if (!body || !sig) return null;
+
+  const expectedSig = createHmac('sha256', getOAuthStateSecret()).update(body).digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as {
+      r?: string;
+      s?: string;
+      exp?: number;
+    };
+    if (!parsed?.exp || parsed.exp < Date.now()) return null;
+    const redirectTo = parsed.r && isAllowedRedirectOrigin(parsed.r) ? parsed.r : '';
+    const scheme = parsed.s && ALLOWED_SCHEMES.has(parsed.s) ? parsed.s : '';
+    return { redirectTo, scheme };
+  } catch {
+    return null;
+  }
+}
 
 function isAllowedRedirectOrigin(rawUrl: string): boolean {
   if (!rawUrl) return false;
@@ -95,19 +141,12 @@ export class AuthController {
       (process.env.GOOGLE_OAUTH_CALLBACK_URL || '').trim() ||
       'https://feedo-core-api.onrender.com/api/v1/auth/google/callback';
 
-    // Prune expired CSRF state entries
-    const now = Date.now();
-    for (const [k, v] of oauthStateStore.entries()) {
-      if (v.expiresAt < now) oauthStateStore.delete(k);
-    }
-
     const safeScheme = scheme && ALLOWED_SCHEMES.has(scheme) ? scheme : '';
     const safeRedirectTo = redirectTo && isAllowedRedirectOrigin(redirectTo) ? redirectTo : '';
-    const nonce = randomBytes(24).toString('base64url');
-    oauthStateStore.set(nonce, {
+    const stateToken = signOAuthState({
       redirectTo: safeRedirectTo,
       scheme: safeScheme,
-      expiresAt: now + 10 * 60 * 1000,
+      exp: Date.now() + 15 * 60 * 1000,
     });
 
     const params = new URLSearchParams({
@@ -117,7 +156,7 @@ export class AuthController {
       scope: 'openid email profile',
       access_type: 'online',
       prompt: 'select_account',
-      state: nonce,
+      state: stateToken,
     });
 
     res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
@@ -140,13 +179,12 @@ export class AuthController {
       return;
     }
 
-    const storedState = state ? oauthStateStore.get(state) : undefined;
-    if (!state || !storedState || storedState.expiresAt < Date.now()) {
+    const verifiedState = verifyOAuthState(state);
+    if (!verifiedState) {
       res.status(403).send('Invalid or expired OAuth state nonce. Please retry signing in.');
       return;
     }
-    oauthStateStore.delete(state);
-    const { redirectTo, scheme } = storedState;
+    const { redirectTo, scheme } = verifiedState;
 
     try {
       const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
