@@ -16,3 +16,31 @@ export function getJawgDarkMapStyle(): string | StyleSpecification {
   }
   return FALLBACK_DARK_VECTOR_STYLE;
 }
+
+export function getSatelliteHybridMapStyle(): StyleSpecification {
+  return {
+    version: 8,
+    sources: {
+      'esri-satellite': {
+        type: 'raster',
+        tiles: [
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        ],
+        tileSize: 256,
+        maxzoom: 19,
+      },
+      'carto-labels': {
+        type: 'raster',
+        tiles: [
+          'https://basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png',
+        ],
+        tileSize: 256,
+        maxzoom: 19,
+      },
+    },
+    layers: [
+      { id: 'esri-satellite-layer', type: 'raster', source: 'esri-satellite' },
+      { id: 'carto-labels-layer', type: 'raster', source: 'carto-labels' },
+    ],
+  };
+}

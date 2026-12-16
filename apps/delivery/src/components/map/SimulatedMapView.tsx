@@ -616,7 +616,7 @@ export const SimulatedMapView: React.FC<SimulatedMapViewProps> = ({
       {(mapMode === 'svg' || !isGoogleMapsReady) && (
         <>
           <style>{`.freedom-delv-dark .maplibregl-canvas { filter: none; }`}</style>
-          <div ref={osmContainerRef} className="freedom-delv-dark w-full h-full z-0" style={{ minHeight: '100%' }} />
+          <div ref={osmContainerRef} className="freedom-delv-dark feedo-map-dark w-full h-full z-0" style={{ minHeight: '100%' }} />
         </>
       )}
 

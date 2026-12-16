@@ -410,7 +410,7 @@ export const LiveMap: React.FC<LiveMapProps> = ({
       {/* Dark Charcoal Map Viewport */}
       <div className="relative w-full h-72 sm:h-80 rounded-3xl overflow-hidden bg-[#0B0E14] border border-emerald-500/25 shadow-2xl">
         <style>{`.freedom-dark-map .maplibregl-canvas { filter: none; }`}</style>
-        <div ref={mapContainerRef} className="freedom-dark-map w-full h-full z-0" />
+        <div ref={mapContainerRef} className="freedom-dark-map feedo-map-dark w-full h-full z-0" />
 
         {/* Top ETA & Live Status Pill */}
         <div className="absolute top-3 left-14 z-10 flex items-center gap-2 bg-[#0F172A]/95 backdrop-blur-md border border-emerald-500/40 px-3.5 py-1.5 rounded-full text-[11px] font-bold text-slate-100 shadow-lg">

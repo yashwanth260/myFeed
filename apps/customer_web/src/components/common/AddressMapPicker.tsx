@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Map as MapLibreMap, NavigationControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { getJawgDarkMapStyle } from '../../utils/mapStyle';
-import { MapPin, Navigation, Search, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { getJawgDarkMapStyle, getSatelliteHybridMapStyle } from '../../utils/mapStyle';
+import { MapPin, Navigation, Search, AlertTriangle, CheckCircle2, Layers } from 'lucide-react';
 import { getCurrentDeviceGpsLocation } from '../../utils/geolocation';
 import { useMapPinServiceability } from '../../hooks/useMapPinServiceability';
 
@@ -40,6 +40,7 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
   onLocationChangeRef.current = onLocationChange;
 
   const [isLocating, setIsLocating] = useState(false);
+  const [mapLayerMode, setMapLayerMode] = useState<'dark' | 'satellite'>('dark');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const isProgrammaticMoveRef = useRef(false);
@@ -84,6 +85,12 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
       mapRef.current = null;
     };
   }, [interactive]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.setStyle(mapLayerMode === 'satellite' ? getSatelliteHybridMapStyle() : STREET_MAP_STYLE);
+  }, [mapLayerMode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -202,7 +209,7 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
         </div>
       )}
 
-      <div className="relative w-full h-56 sm:h-64 rounded-3xl overflow-hidden bg-[#E5E3DF] border border-feedo-gold/30 shadow-inner select-none">
+      <div className={`relative w-full h-56 sm:h-64 rounded-3xl overflow-hidden bg-[#0E0E14] border border-feedo-gold/30 shadow-inner select-none ${mapLayerMode === 'dark' ? 'feedo-map-dark' : ''}`}>
         <div ref={containerRef} className="w-full h-full z-0" />
 
         {/* Rapido-style Fixed Center Drop Pin (drag map underneath to position) */}
@@ -215,6 +222,19 @@ export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
             <span className="w-2.5 h-1 rounded-full bg-black/40 blur-[1px] -mt-1" />
           </div>
         </div>
+
+        {/* Satellite / Dark Map Toggle Button (shows exact house rooftops in Satellite mode) */}
+        {interactive && (
+          <button
+            type="button"
+            onClick={() => setMapLayerMode((prev) => (prev === 'dark' ? 'satellite' : 'dark'))}
+            title="Switch between Dark Street Map and Satellite House View"
+            className="absolute bottom-3 left-3 z-10 px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-900 text-white text-[11px] font-bold shadow-lg border border-white/20 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5 text-feedo-gold" />
+            <span>{mapLayerMode === 'satellite' ? 'Dark Map' : 'Satellite (Houses)'}</span>
+          </button>
+        )}
 
         {/* GPS Locate Me Button */}
         {interactive && (

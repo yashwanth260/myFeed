@@ -94,6 +94,6 @@
 }
 
 /* Dark-mode vector map canvas filter so full-detail OSM Liberty street & shop labels render crisply on dark UI */
-.maplibregl-canvas {
+.feedo-map-dark .maplibregl-canvas {
   filter: invert(0.92) hue-rotate(180deg) brightness(0.95) contrast(1.08);
 }

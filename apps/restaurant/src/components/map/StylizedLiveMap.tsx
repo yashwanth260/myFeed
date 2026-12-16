@@ -214,7 +214,7 @@ export const StylizedLiveMap: React.FC<StylizedLiveMapProps> = ({
 
   return (
     <div className="relative w-full rounded-2xl overflow-hidden border border-[#D4AF37]/30 bg-[#0B0E14] shadow-2xl">
-      <div ref={mapContainerRef} className="w-full h-72 sm:h-80 z-0" />
+      <div ref={mapContainerRef} className="feedo-map-dark w-full h-72 sm:h-80 z-0" />
 
       {/* Top Live Status Overlay */}
       <div className="absolute top-3 left-3 z-10 flex items-center gap-2 bg-[#0F172A]/95 backdrop-blur-md border border-[#D4AF37]/40 px-3 py-1.5 rounded-full text-[11px] font-bold text-slate-100 shadow-lg">
