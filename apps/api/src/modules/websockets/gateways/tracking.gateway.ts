@@ -92,6 +92,14 @@ export class TrackingGateway
           id: true,
           userId: true,
           orderStatus: true,
+          restaurant: {
+            select: {
+              members: {
+                where: { userId: user.id, isActive: true },
+                select: { id: true },
+              },
+            },
+          },
           deliveryAssignment: { select: { driverId: true } },
         },
       })
@@ -102,10 +110,11 @@ export class TrackingGateway
     }
 
     const isOwnerCustomer = order.userId === user.id;
+    const isRestaurantOwner = (order.restaurant?.members?.length ?? 0) > 0;
     const isAssignedRider = order.deliveryAssignment?.driverId === user.id;
     const isAdmin = user.role === Role.ADMIN;
 
-    if (!isOwnerCustomer && !isAssignedRider && !isAdmin) {
+    if (!isOwnerCustomer && !isRestaurantOwner && !isAssignedRider && !isAdmin) {
       this.logger.warn(`Forbidden join_order_tracking by user ${user.id} on order ${orderId}`, 'TrackingGateway');
       return { ok: false, error: 'Forbidden: You do not own this order' };
     }

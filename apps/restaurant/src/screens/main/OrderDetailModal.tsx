@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { io } from 'socket.io-client';
 import { formatFeedoOrderId } from '../../utils/formatOrderId';
 import { useApp } from '../../context/AppContext';
 import { Order, OrderStatus } from '../../types/order';
@@ -54,6 +55,53 @@ export const OrderDetailModal: React.FC = () => {
   const [showCode, setShowCode] = useState(true);
   const [packedItems, setPackedItems] = useState<Record<string, boolean>>({});
   const [isAiSupportOpen, setIsAiSupportOpen] = useState(false);
+  const [liveRiderPos, setLiveRiderPos] = useState<{ lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    setLiveRiderPos(null);
+    const orderId = selectedOrder?.id;
+    const status = selectedOrder?.status;
+    if (!orderId || status === 'DELIVERED' || status === 'CANCELLED' || status === 'REJECTED') {
+      return;
+    }
+
+    const token = typeof window !== 'undefined' ? window.localStorage.getItem('feedo_restaurant_token') : null;
+    if (!token) return;
+
+    const apiBase =
+      (import.meta as any).env?.VITE_API_BASE_URL ||
+      (typeof window !== 'undefined' && window.location?.protocol === 'https:'
+        ? 'https://feedo-core-api.onrender.com/api/v1'
+        : `http://${typeof window !== 'undefined' ? window.location?.hostname || 'localhost' : 'localhost'}:4000/api/v1`);
+    const wsBase = apiBase.replace(/\/api\/v1\/?$/, '');
+
+    const trackingSocket = io(`${wsBase}/tracking`, {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+    });
+
+    const applyLocation = (payload: any) => {
+      const lat = typeof payload?.lat === 'number' ? payload.lat : payload?.latitude;
+      const lng = typeof payload?.lng === 'number' ? payload.lng : payload?.longitude;
+      if (typeof lat === 'number' && typeof lng === 'number') {
+        setLiveRiderPos({ lat, lng });
+      }
+    };
+
+    trackingSocket.on('connect', () => {
+      trackingSocket.emit('join_order_tracking', { orderId }, (ack: any) => {
+        if (ack?.cachedLocation) applyLocation(ack.cachedLocation);
+      });
+    });
+
+    trackingSocket.on('rider:location_update', applyLocation);
+    trackingSocket.on('tracking:stopped', () => setLiveRiderPos(null));
+
+    return () => {
+      trackingSocket.disconnect();
+    };
+  }, [selectedOrder?.id, selectedOrder?.status]);
 
   if (!selectedOrder) return null;
 
@@ -496,6 +544,12 @@ export const OrderDetailModal: React.FC = () => {
                 status={selectedOrder.status}
                 customerAddress={selectedOrder.customer.address}
                 restaurantAddress={restaurant.address}
+                restaurantLat={restaurant.latitude || undefined}
+                restaurantLng={restaurant.longitude || undefined}
+                customerLat={selectedOrder.customer?.latitude || undefined}
+                customerLng={selectedOrder.customer?.longitude || undefined}
+                riderLat={liveRiderPos?.lat}
+                riderLng={liveRiderPos?.lng}
               />
             </div>
           )}
