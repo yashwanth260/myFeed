@@ -7,7 +7,7 @@ setWorkerUrl('/maplibre-gl-worker.mjs');
  * VITE_JAWG_ACCESS_TOKEN is configured, falling back to OpenFreeMap's
  * free dark vector tiles so the map always renders crisp vectors at any zoom.
  */
-export const FALLBACK_DARK_VECTOR_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+export const FALLBACK_DARK_VECTOR_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 
 export function getJawgDarkMapStyle(): string | StyleSpecification {
   const token = String((import.meta as any)?.env?.VITE_JAWG_ACCESS_TOKEN || '').trim();
