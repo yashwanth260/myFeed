@@ -292,7 +292,7 @@
           </div>
         </div>
 
-        <div id="restaurantsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div id="restaurantsList" class="flex flex-col gap-3">
           <!-- Dynamically Populated -->
         </div>
       </section>
@@ -362,7 +362,7 @@
               class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition">Refresh</button>
           </div>
         </div>
-        <div id="driversList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div id="driversList" class="flex flex-col gap-3">
           <!-- Dynamically Populated -->
         </div>
       </section>
@@ -1357,7 +1357,12 @@
       try {
         const res = await api('/admin/restaurants');
         const list = res.data || res;
-        cachedRestaurants = Array.isArray(list) ? list : [];
+        cachedRestaurants = (Array.isArray(list) ? [...list] : []).sort((a, b) => {
+          const pa = a.isApproved ? 1 : 0;
+          const pb = b.isApproved ? 1 : 0;
+          if (pa !== pb) return pa - pb;
+          return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        });
         if (cachedRestaurants.length === 0) {
           container.innerHTML = `
             <div class="col-span-full card-surface p-8 rounded-2xl text-center space-y-2">
@@ -1543,7 +1548,12 @@
       try {
         const res = await api('/admin/delivery-partners');
         const list = res.data || res;
-        cachedDrivers = Array.isArray(list) ? list : [];
+        cachedDrivers = (Array.isArray(list) ? [...list] : []).sort((a, b) => {
+          const pa = a.status === 'PENDING_REVIEW' ? 0 : 1;
+          const pb = b.status === 'PENDING_REVIEW' ? 0 : 1;
+          if (pa !== pb) return pa - pb;
+          return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        });
         renderDrivers();
       } catch (err) {
         container.innerHTML = `<p class="text-xs text-red-400">${esc(err.message)}</p>`;
@@ -1616,9 +1626,17 @@
       }).join('');
     }
 
-    function inspectDriver(idx) {
-      const d = cachedDrivers[idx];
-      if (!d) return;
+    async function inspectDriver(idx) {
+      const summary = cachedDrivers[idx];
+      if (!summary) return;
+      openInspectorModal(`Delivery Partner: ${summary.name}`, '<p class="text-xs text-yellow-100/60">Loading KYC documents &amp; photos...</p>');
+      let d = summary;
+      try {
+        const res = await api(`/admin/delivery-partners/${encodeURIComponent(summary.id)}`);
+        d = res.data || res || summary;
+      } catch (err) {
+        // Fall back to summary fields if full document fetch fails
+      }
       openInspectorModal(`Delivery Partner: ${d.name}`, `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-black/30 p-3.5 rounded-xl border border-yellow-700/20">
           <div><span class="text-yellow-100/50">Application ID:</span> <strong class="text-white font-mono">${esc(d.applicationId)}</strong></div>

@@ -459,10 +459,36 @@ export class AdminService {
   async getDeliveryPartners() {
     if (this.prisma.isDbAvailable) {
       return this.prisma.deliveryPartner.findMany({
+        select: {
+          id: true,
+          applicationId: true,
+          name: true,
+          phone: true,
+          email: true,
+          city: true,
+          status: true,
+          isOnline: true,
+          vehicle: true,
+          bankDetails: true,
+          lastLoginAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
         orderBy: { createdAt: 'desc' },
       });
     }
     return sharedDeliveryPartners;
+  }
+
+  async getDeliveryPartnerById(id: string) {
+    if (this.prisma.isDbAvailable) {
+      const partner = await this.prisma.deliveryPartner.findUnique({ where: { id } });
+      if (!partner) throw new NotFoundException('Delivery partner not found');
+      return partner;
+    }
+    const local = sharedDeliveryPartners.find((p) => p.id === id);
+    if (!local) throw new NotFoundException('Delivery partner not found');
+    return local;
   }
 
   async updateDeliveryPartnerStatus(

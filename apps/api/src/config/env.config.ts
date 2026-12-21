@@ -2,7 +2,7 @@ import * as dotenv from 'dotenv';
 import * as path from 'path';
 
 // Load .env from apps/api/.env and project root
-dotenv.config({ path: path.resolve(process.cwd(), 'apps/api/.env') });
+dotenv.config({ path: path.resolve(process.cwd(), 'apps/api/.env'), override: true });
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
 export interface DatabasePoolConfig {
@@ -62,7 +62,7 @@ export const envConfig: AppEnvConfig = {
     process.env.DATABASE_URL ||
     'postgresql://postgres:postgres@localhost:5432/cravecart?schema=public&connection_limit=25&pool_timeout=20',
   databasePool: {
-    connectionLimit: parseInt(process.env.DATABASE_CONNECTION_LIMIT || '5', 10),
+    connectionLimit: parseInt(process.env.DATABASE_CONNECTION_LIMIT || '10', 10),
     poolTimeout: parseInt(process.env.DATABASE_POOL_TIMEOUT || '20', 10), // seconds
     idleTimeout: parseInt(process.env.DATABASE_IDLE_TIMEOUT || '10', 10),
   },

@@ -44,6 +44,11 @@ export class AdminController {
     return this.adminService.getDeliveryPartners();
   }
 
+  @Get('delivery-partners/:id')
+  async getDeliveryPartnerById(@Param('id') id: string) {
+    return this.adminService.getDeliveryPartnerById(id);
+  }
+
   @Get('slots-incentives')
   async getSlotsAndIncentives() {
     return this.adminService.getSlotsAndIncentives();
