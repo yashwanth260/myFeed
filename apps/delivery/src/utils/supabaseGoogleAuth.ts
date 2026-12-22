@@ -10,7 +10,7 @@ export interface GoogleOAuthUser {
   accessToken: string;
 }
 
-const APP_CALLBACK_URL = 'https://feedo-core-api.onrender.com/api/v1/auth/oauth-callback?scheme=com.delivery.feedo';
+const APP_CALLBACK_URL = 'https://52-63-67-62.sslip.io/api/v1/auth/oauth-callback?scheme=com.delivery.feedo';
 
 // Module-level deduplication lock (prevents StrictMode double-mounts & duplicate POST /auth/google-session calls)
 const processedTokens = new Set<string>();
@@ -53,7 +53,7 @@ export function startSupabaseGoogleSignIn(): void {
   if (useDirectGoogle) {
     const apiBase =
       (import.meta as any).env?.VITE_API_BASE_URL ||
-      'https://feedo-core-api.onrender.com/api/v1';
+      'https://52-63-67-62.sslip.io/api/v1';
     const q = new URLSearchParams(
       isNative
         ? { scheme: 'com.delivery.feedo' }

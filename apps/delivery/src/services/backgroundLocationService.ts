@@ -16,7 +16,7 @@ const getWsBaseUrl = (): string => {
     (import.meta as any).env?.VITE_API_BASE_URL ||
     (import.meta as any).env?.VITE_API_URL ||
     (typeof window !== 'undefined' && window.location?.protocol === 'https:'
-      ? 'https://feedo-core-api.onrender.com/api/v1'
+      ? 'https://52-63-67-62.sslip.io/api/v1'
       : `http://${typeof window !== 'undefined' ? window.location?.hostname || 'localhost' : 'localhost'}:4000/api/v1`);
   return apiBase.replace(/\/api\/v1\/?$/, '');
 };

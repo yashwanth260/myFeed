@@ -52,7 +52,7 @@ export async function getCurrentDeviceGpsLocation(): Promise<{
       const apiBase =
         (import.meta as any).env?.VITE_API_URL ||
         (import.meta as any).env?.VITE_API_BASE_URL ||
-        (isHttps ? 'https://feedo-core-api.onrender.com/api/v1' : `http://${host}:4000/api/v1`);
+        (isHttps ? 'https://52-63-67-62.sslip.io/api/v1' : `http://${host}:4000/api/v1`);
       const res = await fetch(`${apiBase}/maps/ip-location`);
       if (res.ok) {
         const json = await res.json();

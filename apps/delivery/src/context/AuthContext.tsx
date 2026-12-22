@@ -95,7 +95,7 @@ const getApiBaseUrl = (): string => {
   return (
     (import.meta as any)?.env?.VITE_API_BASE_URL ||
     (isCapacitorLocal
-      ? 'https://feedo-core-api.onrender.com/api/v1'
+      ? 'https://52-63-67-62.sslip.io/api/v1'
       : isHttps
         ? `${window.location.origin}/api/v1`
         : `http://${host}:4000/api/v1`)
