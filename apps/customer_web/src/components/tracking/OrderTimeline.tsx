@@ -83,7 +83,7 @@ export const OrderTimeline: React.FC<OrderTimelineProps> = ({
   return (
     <div className="space-y-6">
       {/* Delivery Partner Card (only shown once a real nearby partner accepts) */}
-      {deliveryPartner ? (
+      {deliveryPartner && (
         <div className="p-4 rounded-3xl bg-[#14141B] border border-feedo-gold/30 flex items-center justify-between gap-3 shadow-lg">
           <div className="flex items-center gap-3">
             <div className="relative">
@@ -129,16 +129,6 @@ export const OrderTimeline: React.FC<OrderTimelineProps> = ({
             >
               <MessageSquare className="w-4 h-4" />
             </button>
-          </div>
-        </div>
-      ) : (
-        <div className="p-4 rounded-3xl bg-[#14141B] border border-white/10 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-feedo-gold/15 border border-feedo-gold/30 flex items-center justify-center shrink-0">
-            <Sparkles className="w-5 h-5 text-feedo-gold animate-pulse" />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-white">Finding nearest delivery partner</p>
-            <p className="text-[11px] text-gray-400">Assigning to an available rider closest to the restaurant...</p>
           </div>
         </div>
       )}
