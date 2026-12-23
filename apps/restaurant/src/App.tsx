@@ -307,7 +307,7 @@ const MainAppContent: React.FC = () => {
       {/* Main Responsive Layout */}
       {isPreAuth ? (
         <div className="flex-1 overflow-y-auto bg-[#FFFBF0]">
-          {!['splash', 'welcome', 'otp', 'register', 'documents', 'verification_status', 'privacy', 'onboarding'].includes(currentScreen) && (
+          {!['splash', 'welcome', 'login', 'otp', 'register', 'documents', 'verification_status', 'privacy', 'onboarding'].includes(currentScreen) && (
             <div className="max-w-3xl mx-auto px-4 pt-4">
               <button
                 type="button"
