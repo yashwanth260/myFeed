@@ -3,8 +3,6 @@ import {
   ChevronLeft,
   Star,
   Building,
-  Globe,
-  Languages,
   LogOut,
   ChevronRight,
   Phone,
@@ -21,7 +19,6 @@ import { PartnerProfile } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { deliveryApiBridge } from '../../services/apiBridge';
 import { BankDetailsModal } from './BankDetailsModal';
-import { LanguageSelectModal } from './LanguageSelectModal';
 
 interface DetailedMyProfileViewProps {
   onBack: () => void;
@@ -30,7 +27,6 @@ interface DetailedMyProfileViewProps {
 export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ onBack }) => {
   const { partner, logout, updatePartnerProfile } = useAuth();
   const [showBankModal, setShowBankModal] = useState<boolean>(false);
-  const [languageModalType, setLanguageModalType] = useState<'app' | 'preferred' | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState<boolean>(false);
 
   // Location Editing State
@@ -424,48 +420,6 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
             </div>
           </button>
 
-          {/* 3. App Language */}
-          <button
-            onClick={() => setLanguageModalType('app')}
-            type="button"
-            className="w-full p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100/70 border border-slate-200/80 hover:border-purple-300 transition-all flex items-center justify-between cursor-pointer group shadow-xs"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-2xl bg-purple-50 text-purple-600 border border-purple-200/80 flex items-center justify-center flex-shrink-0 shadow-xs">
-                <Globe size={18} />
-              </div>
-              <div className="text-left">
-                <div className="font-bold text-slate-900 text-xs sm:text-sm">App Language</div>
-                <div className="text-[11px] text-slate-500">Interface language selection</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 text-slate-400 group-hover:text-slate-900">
-              <span className="font-bold text-slate-900 text-xs">{partner.appLanguage || 'English'}</span>
-              <ChevronRight size={16} />
-            </div>
-          </button>
-
-          {/* 4. Preferred Language */}
-          <button
-            onClick={() => setLanguageModalType('preferred')}
-            type="button"
-            className="w-full p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100/70 border border-slate-200/80 hover:border-amber-300 transition-all flex items-center justify-between cursor-pointer group shadow-xs"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200/80 flex items-center justify-center flex-shrink-0 shadow-xs">
-                <Languages size={18} />
-              </div>
-              <div className="text-left">
-                <div className="font-bold text-slate-900 text-xs sm:text-sm">Preferred Language</div>
-                <div className="text-[11px] text-slate-500">Communication & notifications</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 text-slate-400 group-hover:text-slate-900">
-              <span className="font-bold text-slate-900 text-xs">{partner.preferredLanguage || 'English'}</span>
-              <ChevronRight size={16} />
-            </div>
-          </button>
-
           {/* 5. Logout */}
           <button
             onClick={() => setShowLogoutConfirm(true)}
@@ -491,26 +445,6 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
         <BankDetailsModal
           partner={partner}
           onClose={() => setShowBankModal(false)}
-        />
-      )}
-
-      {languageModalType && (
-        <LanguageSelectModal
-          title={languageModalType === 'app' ? 'Select App Language' : 'Preferred Communication Language'}
-          subtitle="Choose your preferred language for Feedo Partner"
-          currentLanguage={
-            languageModalType === 'app'
-              ? partner.appLanguage || 'English'
-              : partner.preferredLanguage || 'English'
-          }
-          onSelectLanguage={(lang) => {
-            if (languageModalType === 'app') {
-              updatePartnerProfile({ appLanguage: lang });
-            } else {
-              updatePartnerProfile({ preferredLanguage: lang });
-            }
-          }}
-          onClose={() => setLanguageModalType(null)}
         />
       )}
 
