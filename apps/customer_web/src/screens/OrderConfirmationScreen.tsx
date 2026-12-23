@@ -150,7 +150,7 @@ export const OrderConfirmationScreen: React.FC<OrderConfirmationScreenProps> = (
             </div>
             <div>
               <p className="text-xs font-black text-white">
-                +{((order?.itemTotal || 0) - (order?.discount || 0)) >= 499 ? 100 : 50} Feedo Coins Incoming!
+                Up to 50 Feedo Coins Incoming!
               </p>
               <p className="text-[10px] text-gray-300">
                 Will be automatically credited upon delivery.

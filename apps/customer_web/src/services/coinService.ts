@@ -144,14 +144,20 @@ class CoinService {
           };
           saveLocalWallet(mappedWallet);
           const mappedTxs: FeedoCoinTransaction[] = (d.transactions || []).map((t: any, idx: number) => ({
-            id: idx + 1,
-            customer_id: d.userId || safeCustId,
-            order_id: t.orderId || '',
-            type: t.amount >= 0 ? 'EARN' : 'REDEEM',
+            id: t.id || idx + 1,
+            wallet: 1,
+            transaction_type: t.type === 'ADMIN_ADD' ? 'ADMIN_BONUS' : Number(t.amount || 0) >= 0 ? 'EARNED_ORDER' : 'REDEEMED_ORDER',
             coins: Math.abs(Number(t.amount || 0)),
-            rupee_value: Number(((t.rupeeValuePaise || 0) / 100).toFixed(2)),
+            balance_before: 0,
+            balance_after: Number(d.coinsBalance ?? 0),
+            order_id: t.orderId || '',
             description: t.reason || '',
+            reference_id: t.orderId ? `REF-${t.orderId}` : `TX-${idx + 1}`,
             created_at: t.createdAt || new Date().toISOString(),
+            expires_at: t.expiresAt || null,
+            days_remaining: t.daysRemaining ?? (Number(t.amount || 0) > 0 ? 15 : null),
+            is_expired: Boolean(t.isExpired),
+            expiry_label: t.expiryLabel || (Number(t.amount || 0) > 0 ? '15 days' : null),
           }));
           return {
             wallet: mappedWallet,
@@ -235,7 +241,9 @@ class CoinService {
       return { success: true, coins_earned: 0, message: `Order #${orderId} already rewarded` };
     }
 
-    const coinsToAward = subtotal < config.min_order_threshold ? config.coins_below_threshold : config.coins_at_or_above_threshold;
+    const maxCap = Math.min(50, Math.max(5, Number(config.coins_below_threshold || 50)));
+    const coinsToAward = Math.floor(Math.random() * (maxCap - 5 + 1)) + 5;
+    const expiresAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString();
     const wallet = getLocalWallet(safeCustId);
     const before = wallet.current_balance;
     wallet.current_balance += coinsToAward;
@@ -252,7 +260,11 @@ class CoinService {
       order_id: orderId,
       description: `Reward for Order #${orderId} (Eligible subtotal ₹${subtotal})`,
       reference_id: `REF-${orderId}`,
-      created_at: new Date().toISOString()
+      created_at: new Date().toISOString(),
+      expires_at: expiresAt,
+      days_remaining: 15,
+      is_expired: false,
+      expiry_label: '15 days',
     };
     txs.unshift(newTx);
     saveLocalTransactions(safeCustId, txs);

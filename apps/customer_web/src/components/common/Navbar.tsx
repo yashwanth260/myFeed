@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
-import { coinService } from '../../services/coinService';
+import { coinService, coinsToRupees } from '../../services/coinService';
+import { FeedoCoinTransaction } from '../../types';
 import { FeedoLogo } from './FeedoLogo';
 import { FeedoCoinIcon } from './FeedoCoinIcon';
-import { Bell, Search, X } from 'lucide-react';
+import { Bell, Clock, Search, Sparkles, X } from 'lucide-react';
 
 interface NavbarProps {
   onNavigate: (screen: string, params?: any) => void;
@@ -22,25 +23,39 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { user } = useAuth();
   const { unreadCount } = useNotifications();
   const [coinBalance, setCoinBalance] = useState<number>(0);
+  const [coinsPerRupee, setCoinsPerRupee] = useState<number>(100);
+  const [coinTransactions, setCoinTransactions] = useState<FeedoCoinTransaction[]>([]);
+  const [isCoinsModalOpen, setIsCoinsModalOpen] = useState<boolean>(false);
 
-  useEffect(() => {
+  const refreshCoinsWallet = useCallback(() => {
     coinService.getWallet(user?.id || 'cust_default', user?.phone, user?.name).then((res) => {
       if (res?.wallet) {
         setCoinBalance(res.wallet.current_balance);
       }
+      if (res?.conversion_rate?.coins) {
+        setCoinsPerRupee(res.conversion_rate.coins);
+      }
+      if (Array.isArray(res?.transactions)) {
+        setCoinTransactions(res.transactions);
+      }
     });
+  }, [user]);
+
+  useEffect(() => {
+    refreshCoinsWallet();
 
     const handleCoinsUpdate = (e: any) => {
       if (e.detail?.current_balance !== undefined) {
         setCoinBalance(e.detail.current_balance);
       }
+      refreshCoinsWallet();
     };
 
     window.addEventListener('feedo_coins_updated', handleCoinsUpdate);
     return () => {
       window.removeEventListener('feedo_coins_updated', handleCoinsUpdate);
     };
-  }, [user]);
+  }, [refreshCoinsWallet]);
 
   return (
     <header className="sticky top-0 z-40 bg-[#0B0B0E]/95 backdrop-blur-md border-b border-white/5 transition-all pt-[env(safe-area-inset-top,0px)]">
@@ -105,8 +120,109 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             )}
           </button>
+
+          {/* Feedo Coin Icon Button */}
+          <button
+            type="button"
+            onClick={() => {
+              refreshCoinsWallet();
+              setIsCoinsModalOpen(true);
+            }}
+            title={`Feedo Coins (${coinBalance})`}
+            aria-label="Open Feedo Coins & Validity"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center transition-transform active:scale-95 flex-shrink-0 cursor-pointer"
+          >
+            <FeedoCoinIcon className="w-6 h-6 sm:w-7 sm:h-7" />
+          </button>
         </div>
       </div>
+
+      {/* Feedo Coins Gained & Validity Modal */}
+      {isCoinsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          onClick={() => setIsCoinsModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md bg-[#14141A] border border-feedo-gold/30 rounded-3xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-5 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-amber-500/10 to-transparent">
+              <div className="flex items-center gap-3">
+                <FeedoCoinIcon className="w-9 h-9" />
+                <div>
+                  <h3 className="text-base font-black text-white">Feedo Coins & Validity</h3>
+                  <p className="text-xs text-gray-400">
+                    Balance: <span className="text-feedo-gold font-bold">{coinBalance} Coins</span> (₹{coinsToRupees(coinBalance, coinsPerRupee)})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCoinsModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-gray-300 flex items-center justify-center cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 max-h-[60vh] overflow-y-auto space-y-3">
+              {(() => {
+                const gainedTxs = coinTransactions.filter((t) => Number(t.coins || 0) > 0 && t.transaction_type !== 'REDEEMED_ORDER');
+                if (gainedTxs.length === 0) {
+                  return (
+                    <div className="text-center py-8 space-y-2">
+                      <Sparkles className="w-8 h-8 text-feedo-gold/70 mx-auto" />
+                      <p className="text-sm font-bold text-white">No gained coins yet</p>
+                      <p className="text-xs text-gray-400">
+                        Order Food, Meat, or Groceries to earn up to 50 Feedo Coins per order (valid for 15 days).
+                      </p>
+                    </div>
+                  );
+                }
+                return gainedTxs.map((tx) => {
+                  const daysLeft = tx.days_remaining ?? 15;
+                  const expLabel = tx.is_expired
+                    ? 'Expired'
+                    : `Expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
+                  const expDateText = tx.expires_at
+                    ? new Date(tx.expires_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                    : '';
+                  return (
+                    <div
+                      key={tx.id}
+                      className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-xs font-bold text-white truncate">
+                          {tx.description || 'Feedo Order Reward'}
+                        </p>
+                        <div className="flex items-center gap-2 text-[11px] text-gray-400">
+                          <Clock className="w-3 h-3 text-feedo-gold flex-shrink-0" />
+                          <span className={tx.is_expired ? 'text-red-400 font-semibold' : 'text-amber-300 font-semibold'}>
+                            {expLabel}
+                          </span>
+                          {expDateText && !tx.is_expired && (
+                            <span className="text-gray-500">• {expDateText}</span>
+                          )}
+                        </div>
+                      </div>
+                      <span className="text-sm font-black text-feedo-gold flex-shrink-0">
+                        +{tx.coins}
+                      </span>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+
+            <div className="px-5 py-3.5 bg-white/5 border-t border-white/10 text-[11px] text-gray-400 text-center">
+              Every Food, Mart &amp; Meat order rewards up to 50 varying coins, valid for 15 days from the order date.
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

@@ -295,6 +295,10 @@ export interface FeedoCoinTransaction {
   description: string;
   reference_id: string;
   created_at: string;
+  expires_at?: string | null;
+  days_remaining?: number | null;
+  is_expired?: boolean;
+  expiry_label?: string | null;
 }
 
 export interface FeedoCoinWallet {

@@ -152,14 +152,6 @@ export const OrdersScreen: React.FC = () => {
 
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
           <button
-            onClick={() => setIsDispatchAgentOpen(true)}
-            className="py-2 px-3.5 bg-[#1A1A1A] hover:bg-[#2C2C2C] text-white font-bold text-xs rounded-xl shadow-xs flex items-center gap-2 cursor-pointer transition-all active:scale-95"
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>AI Dispatch</span>
-          </button>
-
-          <button
             onClick={testOrderSound}
             title="Test Order Alert Sound"
             className="py-2 px-3 bg-[#F8F5EC] hover:bg-[#EAE4D3]/50 text-[#B8860B] border border-[#EAE4D3] font-bold text-xs rounded-xl shadow-2xs flex items-center gap-1.5 cursor-pointer transition-all"
@@ -167,15 +159,6 @@ export const OrdersScreen: React.FC = () => {
             <Volume2 className="w-4 h-4 text-[#B8860B]" />
             <span className="hidden xs:inline">Chime</span>
           </button>
-
-          {isPrototypeMode && (
-            <button
-              onClick={simulateNewIncomingOrder}
-              className="py-2 px-3.5 bg-[#D4AF37] hover:bg-[#B8860B] text-white font-bold text-xs rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer"
-            >
-              + New Order
-            </button>
-          )}
         </div>
       </div>
 

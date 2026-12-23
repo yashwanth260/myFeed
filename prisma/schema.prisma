@@ -702,16 +702,17 @@ model PlatformConfig {
 }
 
 model CoinTransaction {
-  id              String   @id @default(uuid())
+  id              String    @id @default(uuid())
   userId          String
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   orderId         String?
-  type            String   // EARN | REDEEM | ADMIN_ADD | ADMIN_DEDUCT
-  amount          Int      // positive for credit, negative for debit
-  rupeeValuePaise Int      @default(0)
-  reason          String   @default("")
+  type            String    // EARN | REDEEM | ADMIN_ADD | ADMIN_DEDUCT
+  amount          Int       // positive for credit, negative for debit
+  rupeeValuePaise Int       @default(0)
+  reason          String    @default("")
   adminId         String?
-  createdAt       DateTime @default(now())
+  expiresAt       DateTime?
+  createdAt       DateTime  @default(now())
 
   @@unique([orderId, type])
   @@index([userId, createdAt])

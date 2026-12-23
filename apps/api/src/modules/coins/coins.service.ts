@@ -8,6 +8,9 @@ import { sharedUsers, saveLocalDb } from '../admin/shared-platform-store';
 
 const COINS_FILE = path.resolve(process.cwd(), 'apps/api/data/coins.json');
 
+const COIN_EXPIRY_DAYS = 15;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class CoinsService {
   constructor(
@@ -15,6 +18,46 @@ export class CoinsService {
     private readonly settingsService: SettingsService,
     private readonly auditService: AuditService,
   ) {}
+
+  private computeVaryingOrderCoins(configuredMax: number): number {
+    const maxCap = Math.min(50, Math.max(5, Math.round(Number(configuredMax) || 50)));
+    const minCoins = Math.min(5, maxCap);
+    return Math.floor(Math.random() * (maxCap - minCoins + 1)) + minCoins;
+  }
+
+  private compute15DayExpiry(fromDate: Date = new Date()): Date {
+    return new Date(fromDate.getTime() + COIN_EXPIRY_DAYS * MS_PER_DAY);
+  }
+
+  private enrichTransactionsWithExpiry(transactions: any[]) {
+    const now = Date.now();
+    return (transactions || []).map((t) => {
+      if (Number(t.amount || 0) <= 0) {
+        return { ...t, expiresAt: null, daysRemaining: null, isExpired: false, expiryLabel: null };
+      }
+      if (!t.expiresAt) {
+        // Existing coins without stored expiresAt: display expiry as 15 days
+        return {
+          ...t,
+          expiresAt: new Date(now + COIN_EXPIRY_DAYS * MS_PER_DAY).toISOString(),
+          daysRemaining: COIN_EXPIRY_DAYS,
+          isExpired: false,
+          expiryLabel: `${COIN_EXPIRY_DAYS} days`,
+        };
+      }
+      const expMs = new Date(t.expiresAt).getTime();
+      const diffMs = expMs - now;
+      const isExpired = diffMs <= 0;
+      const daysRemaining = isExpired ? 0 : Math.max(1, Math.ceil(diffMs / MS_PER_DAY));
+      return {
+        ...t,
+        expiresAt: new Date(expMs).toISOString(),
+        daysRemaining,
+        isExpired,
+        expiryLabel: isExpired ? 'Expired' : `${daysRemaining} day${daysRemaining === 1 ? '' : 's'}`,
+      };
+    });
+  }
 
   private loadOfflineCoins(): { transactions: any[] } {
     try {
@@ -54,9 +97,11 @@ export class CoinsService {
       const canRedeem = coinsBalance >= minRedeemCoins;
       const coinsNeeded = canRedeem ? 0 : minRedeemCoins - coinsBalance;
       const minRedeemRupees = Math.floor(minRedeemCoins / coinsPerRupee);
-      const transactions = this.loadOfflineCoins()
-        .transactions.filter((t) => t.userId === userId)
-        .slice(0, 50);
+      const transactions = this.enrichTransactionsWithExpiry(
+        this.loadOfflineCoins()
+          .transactions.filter((t) => t.userId === userId)
+          .slice(0, 50),
+      );
       return {
         userId: user.id,
         coinsBalance,
@@ -116,14 +161,16 @@ export class CoinsService {
       statusMessage: canRedeem
         ? `Congratulations! You can now redeem ₹${minRedeemRupees}.`
         : `Collect ${coinsNeeded.toLocaleString('en-IN')} more coins to unlock redemption.`,
-      transactions,
+      transactions: this.enrichTransactionsWithExpiry(transactions),
     };
   }
 
   async creditOrderCoins(userId: string, orderId: string): Promise<{ credited: boolean; coins: number }> {
     const cfg = await this.settingsService.getConfig();
-    const coinsToCredit = Number(cfg.coinsPerOrder || 50);
-    if (coinsToCredit <= 0) return { credited: false, coins: 0 };
+    const maxAllowed = Number(cfg.coinsPerOrder || 50);
+    if (maxAllowed <= 0) return { credited: false, coins: 0 };
+    const coinsToCredit = this.computeVaryingOrderCoins(maxAllowed);
+    const expiresAt = this.compute15DayExpiry(new Date());
 
     if (!this.prisma.isDbAvailable) {
       const store = this.loadOfflineCoins();
@@ -138,6 +185,7 @@ export class CoinsService {
         amount: coinsToCredit,
         rupeeValuePaise,
         reason: `Completed order reward (+${coinsToCredit} Feedo Coins)`,
+        expiresAt: expiresAt.toISOString(),
         createdAt: new Date().toISOString(),
       };
       store.transactions.unshift(tx);
@@ -168,6 +216,7 @@ export class CoinsService {
           amount: coinsToCredit,
           rupeeValuePaise,
           reason: `Completed order reward (+${coinsToCredit} Feedo Coins)`,
+          expiresAt,
         },
       });
 
