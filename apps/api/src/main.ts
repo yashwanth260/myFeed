@@ -74,8 +74,21 @@ async function bootstrap() {
 
   // 4. CORS Configuration
   const corsOriginsEnv = process.env.CORS_ORIGINS || (envConfig.nodeEnv === 'production' ? '' : '*');
+  const defaultCapacitorOrigins = [
+    'https://localhost',
+    'http://localhost',
+    'capacitor://localhost',
+    'ionic://localhost',
+    'https://52-63-67-62.sslip.io',
+  ];
+  const allowedOriginList = Array.from(
+    new Set([
+      ...defaultCapacitorOrigins,
+      ...corsOriginsEnv.split(',').map((o) => o.trim()).filter(Boolean),
+    ]),
+  );
   app.enableCors({
-    origin: corsOriginsEnv === '*' ? true : corsOriginsEnv.split(',').map((o) => o.trim()).filter(Boolean),
+    origin: corsOriginsEnv === '*' ? true : allowedOriginList,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID', 'X-Requested-With', 'x-razorpay-signature'],
