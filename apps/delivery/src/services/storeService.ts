@@ -125,8 +125,8 @@ class StoreService {
       const res = await fetch(`${getStoreApiBaseUrl()}/delivery/store-products`);
       if (res.ok) {
         const raw = await res.json();
-        const remote: FeedoStoreItem[] = Array.isArray(raw)
-          ? raw.map((item: any) => ({
+        const rows = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+        const remote: FeedoStoreItem[] = rows.map((item: any) => ({
               id: String(item.id),
               name: String(item.name || ''),
               category: String(item.category || 'Official Gear'),
@@ -139,8 +139,7 @@ class StoreService {
               isVisible: item.isVisible !== false,
               createdAt: item.createdAt,
               updatedAt: item.updatedAt,
-            }))
-          : [];
+            }));
         this.memoryCache = remote;
         this.saveToLocalStorage(remote);
         this.notifyListeners(remote);

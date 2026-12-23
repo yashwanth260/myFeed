@@ -2473,7 +2473,8 @@
 
     async function loadStoreProducts() {
       try {
-        const list = await api('/admin/store-products');
+        const res = await api('/admin/store-products');
+        const list = res?.data ?? res;
         cachedStoreProducts = Array.isArray(list) ? list : [];
       } catch {
         cachedStoreProducts = [];
