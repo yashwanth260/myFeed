@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Get, Query, Res, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Post, Body, Get, Query, Req, Res, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { OtpService } from './otp.service';
 import { RegisterDto } from './dto/register.dto';
@@ -70,7 +70,7 @@ function isAllowedRedirectOrigin(rawUrl: string): boolean {
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
     const host = u.hostname.toLowerCase();
     if (host === 'localhost' || host === '127.0.0.1') return true;
-    if (host === 'feedo-core-api.onrender.com' || host.endsWith('.feedo.app') || host.endsWith('.vercel.app') || host.endsWith('.netlify.app')) {
+    if (host === '52-63-67-62.sslip.io' || host.endsWith('.sslip.io') || host === 'feedo-core-api.onrender.com' || host.endsWith('.feedo.app') || host.endsWith('.vercel.app') || host.endsWith('.netlify.app')) {
       return true;
     }
     const extraOrigins = (process.env.CORS_ORIGINS || '')
@@ -83,6 +83,16 @@ function isAllowedRedirectOrigin(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+function resolvePublicOrigin(req: any): string {
+  const fwdHost = String(req?.headers?.['x-forwarded-host'] || req?.get?.('host') || '').split(',')[0].trim();
+  const fwdProto = String(req?.headers?.['x-forwarded-proto'] || req?.protocol || 'https').split(',')[0].trim();
+  if (fwdHost) {
+    const scheme = fwdHost.startsWith('localhost') || fwdHost.startsWith('127.0.0.1') ? fwdProto : 'https';
+    return `${scheme}://${fwdHost}`;
+  }
+  return 'https://52-63-67-62.sslip.io';
 }
 
 @Controller('auth')
@@ -124,6 +134,7 @@ export class AuthController {
 
   @Get('google/start')
   googleStart(
+    @Req() req: any,
     @Query('redirect_to') redirectTo: string | undefined,
     @Query('scheme') scheme: string | undefined,
     @Res() res: any,
@@ -137,9 +148,10 @@ export class AuthController {
       return;
     }
 
+    const publicOrigin = resolvePublicOrigin(req);
     const callbackUrl =
       (process.env.GOOGLE_OAUTH_CALLBACK_URL || '').trim() ||
-      'https://feedo-core-api.onrender.com/api/v1/auth/google/callback';
+      `${publicOrigin}/api/v1/auth/google/callback`;
 
     const safeScheme = scheme && ALLOWED_SCHEMES.has(scheme) ? scheme : '';
     const safeRedirectTo = redirectTo && isAllowedRedirectOrigin(redirectTo) ? redirectTo : '';
@@ -164,15 +176,17 @@ export class AuthController {
 
   @Get('google/callback')
   async googleCallback(
+    @Req() req: any,
     @Query('code') code: string | undefined,
     @Query('state') state: string | undefined,
     @Res() res: any,
   ) {
     const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
     const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    const publicOrigin = resolvePublicOrigin(req);
     const callbackUrl =
       (process.env.GOOGLE_OAUTH_CALLBACK_URL || '').trim() ||
-      'https://feedo-core-api.onrender.com/api/v1/auth/google/callback';
+      `${publicOrigin}/api/v1/auth/google/callback`;
 
     if (!code || !clientId || !clientSecret) {
       res.status(400).send('Google Sign-In configuration missing or authorization code invalid.');
@@ -207,7 +221,7 @@ export class AuthController {
 
       if (scheme && ALLOWED_SCHEMES.has(scheme)) {
         res.redirect(
-          `https://feedo-core-api.onrender.com/api/v1/auth/oauth-callback?scheme=${encodeURIComponent(scheme)}#access_token=${encodeURIComponent(idToken)}`,
+          `${publicOrigin}/api/v1/auth/oauth-callback?scheme=${encodeURIComponent(scheme)}#access_token=${encodeURIComponent(idToken)}`,
         );
         return;
       }
