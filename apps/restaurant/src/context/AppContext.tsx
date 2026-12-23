@@ -676,11 +676,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const norm10 = (v: any) => String(v || '').replace(/\D/g, '').slice(-10);
             const targetPhone10 = norm10(restaurant.ownerPhone);
             const targetName = String(restaurant.restaurantName || '').trim().toLowerCase();
+            const activeCategory = ((restaurant as any).businessCategory || 'FOOD').toUpperCase();
+            const sameCategoryList = list.filter((r: any) => String(r.businessCategory || 'FOOD').toUpperCase() === activeCategory);
             const matched =
-              (targetPhone10 && list.find((r: any) => norm10(r.ownerPhone || r.phone) === targetPhone10)) ||
-              (targetName && list.find((r: any) => String(r.name || '').trim().toLowerCase() === targetName)) ||
-              list.find((r: any) => (r.businessCategory || 'FOOD') === ((restaurant as any).businessCategory || 'FOOD')) ||
-              list[0];
+              (targetPhone10 && sameCategoryList.find((r: any) => norm10(r.ownerPhone || r.phone) === targetPhone10)) ||
+              (targetName && sameCategoryList.find((r: any) => String(r.name || '').trim().toLowerCase() === targetName)) ||
+              null;
             if (matched?.id && matched.id !== restaurant.id) {
               resolvedId = matched.id;
               updateRestaurant({

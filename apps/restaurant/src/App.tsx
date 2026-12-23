@@ -84,7 +84,8 @@ const MainAppContent: React.FC = () => {
       setIsCompletingGoogleLogin(true);
       const gEmail = gUser.email;
       const gName = gUser.name || gEmail.split('@')[0] || '';
-      const nextKey = gEmail.trim().toLowerCase();
+      const selectedCategory = (localStorage.getItem('feedo_selected_business_category') || 'FOOD').toUpperCase();
+      const nextKey = `${gEmail.trim().toLowerCase()}::${selectedCategory}`;
       const prevKey = (localStorage.getItem('feedo_restaurant_active_account_key') || '').trim().toLowerCase();
       if (prevKey && nextKey && prevKey !== nextKey) {
         [
@@ -122,6 +123,7 @@ const MainAppContent: React.FC = () => {
           email: gEmail,
           fullName: gName,
           role: 'RESTAURANT_OWNER',
+          businessCategory: selectedCategory,
         }),
       })
         .then(async (r) => {
@@ -144,6 +146,7 @@ const MainAppContent: React.FC = () => {
               ownerName: data.restaurant.ownerName || '',
               ownerEmail: data.restaurant.ownerEmail || gEmail,
               ownerPhone: data.restaurant.ownerPhone || '',
+              businessCategory: data.restaurant.businessCategory || selectedCategory,
               regStatus: data.restaurant.isApproved ? 'APPROVED' : 'UNDER_REVIEW',
             } as const;
             replaceRestaurant(restPayload);
@@ -160,7 +163,7 @@ const MainAppContent: React.FC = () => {
             const map = JSON.parse(localStorage.getItem('feedo_restaurant_registered_emails') || '{}');
             if (map[nextKey] && map[nextKey].restaurantName && map[nextKey].ownerPhone) {
               sessionStorage.removeItem('feedo_new_registration');
-              replaceRestaurant({ ...map[nextKey], ownerEmail: gEmail });
+              replaceRestaurant({ ...map[nextKey], ownerEmail: gEmail, businessCategory: selectedCategory as any });
               setScreen(map[nextKey].regStatus === 'APPROVED' ? 'dashboard' : 'verification_status');
               setIsCompletingGoogleLogin(false);
               return;
@@ -170,6 +173,7 @@ const MainAppContent: React.FC = () => {
             ownerName: '',
             ownerEmail: gEmail,
             ownerPhone: '',
+            businessCategory: selectedCategory as any,
           });
           localStorage.setItem('feedo_rest_auth_view', 'register');
           sessionStorage.setItem('feedo_new_registration', 'true');

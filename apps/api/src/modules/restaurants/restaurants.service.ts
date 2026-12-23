@@ -73,13 +73,14 @@ export class RestaurantsService {
         const existingEmailRest = await this.prisma.restaurant.findFirst({
           where: {
             id: { not: restId },
+            businessCategory,
             ownerEmail: { equals: cleanEmail, mode: 'insensitive' },
           },
           select: { id: true, ownerPhone: true },
         });
         if (existingEmailRest) {
           throw new ConflictException(
-            `Email already exists (${cleanEmail}) for another restaurant account. Please log in with this email instead.`,
+            `Email already exists (${cleanEmail}) for another ${businessCategory} partner account. Please log in with this email instead.`,
           );
         }
       }
@@ -88,13 +89,14 @@ export class RestaurantsService {
         const existingPhoneRest = await this.prisma.restaurant.findFirst({
           where: {
             id: { not: restId },
+            businessCategory,
             ownerPhone: { endsWith: phone10 },
           },
           select: { id: true, ownerEmail: true },
         });
         if (existingPhoneRest) {
           throw new ConflictException(
-            `Restaurant with mobile number ${ownerPhone} is already registered. Please proceed to login.`,
+            `A ${businessCategory} partner with mobile number ${ownerPhone} is already registered. Please proceed to login.`,
           );
         }
       }

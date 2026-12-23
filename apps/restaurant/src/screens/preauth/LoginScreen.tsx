@@ -18,7 +18,12 @@ import {
 import { BusinessCategory, getPartnerPanelMeta } from '../../types/restaurant';
 
 export const LoginScreen: React.FC = () => {
-  const { setScreen, restaurant, updateRestaurant, showToast, isDemoMode } = useApp();
+  const { setScreen, restaurant, updateRestaurant, replaceRestaurant, showToast, isDemoMode } = useApp();
+  const [selectedPortal, setSelectedPortal] = useState<'select' | BusinessCategory>(() => {
+    const saved = localStorage.getItem('feedo_selected_business_category');
+    if (saved === 'GROCERIES' || saved === 'MEAT' || saved === 'FOOD') return saved;
+    return 'select';
+  });
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -34,8 +39,24 @@ export const LoginScreen: React.FC = () => {
     }
   }, []);
 
+  const enterPortal = (cat: BusinessCategory) => {
+    localStorage.setItem('feedo_selected_business_category', cat);
+    localStorage.removeItem('feedo_restaurant_token');
+    localStorage.removeItem('feedo_restaurant_refresh_token');
+    replaceRestaurant({
+      businessCategory: cat,
+      ownerName: '',
+      ownerEmail: '',
+      ownerPhone: '',
+      restaurantName: '',
+    });
+    setSelectedPortal(cat);
+  };
+
   const handleGoogleLogin = () => {
     setFormError('');
+    const activeCat: BusinessCategory = selectedPortal === 'select' ? (restaurant.businessCategory || 'FOOD') : selectedPortal;
+    localStorage.setItem('feedo_selected_business_category', activeCat);
     startSupabaseGoogleSignIn();
   };
 
@@ -133,7 +154,14 @@ export const LoginScreen: React.FC = () => {
     }
   };
 
-  const panelMeta = getPartnerPanelMeta(restaurant.businessCategory);
+  const activeCategory: BusinessCategory = selectedPortal === 'select' ? (restaurant.businessCategory || 'FOOD') : selectedPortal;
+  const panelMeta = getPartnerPanelMeta(activeCategory);
+
+  const portalCards: { id: BusinessCategory; label: string; subtitle: string; badge: string }[] = [
+    { id: 'FOOD', label: 'Restaurant', subtitle: 'Kitchens, cafes & dine-in restaurants', badge: 'FOOD' },
+    { id: 'GROCERIES', label: 'Feedo Mart', subtitle: 'Supermarkets, kirana & daily groceries', badge: 'MART' },
+    { id: 'MEAT', label: 'Feedo Meat', subtitle: 'Fresh meat, poultry & seafood stores', badge: 'MEAT' },
+  ];
 
   return (
     <div className="min-h-screen bg-[#0A0A0D] flex flex-col justify-center items-center p-3 sm:p-4 pb-20 relative overflow-hidden">
@@ -158,56 +186,78 @@ export const LoginScreen: React.FC = () => {
           </div>
 
           <h2 className="text-lg sm:text-xl font-extrabold text-white mt-3">
-            Restaurant Partner Login &amp; Registration
+            {selectedPortal === 'select'
+              ? 'Choose Partner Portal'
+              : `${panelMeta.portalTitle} — Login & Registration`}
           </h2>
           <p className="text-xs text-gray-400 mt-1">
-            Sign in with Google to log in or register
+            {selectedPortal === 'select'
+              ? 'Select your dedicated business vertical to log in or register separately'
+              : `Separate ${panelMeta.portalTitle} account — sign in with Google to log in or register`}
           </p>
         </div>
 
-        {/* Category Switcher */}
-        <div className="grid grid-cols-3 gap-1.5 bg-black/40 p-1 rounded-2xl border border-white/10">
-          {([
-            { id: 'FOOD', label: 'Restaurant' },
-            { id: 'GROCERIES', label: 'Feedo Mart' },
-            { id: 'MEAT', label: 'Feedo Meat' },
-          ] as { id: BusinessCategory; label: string }[]).map((opt) => {
-            const active = (restaurant.businessCategory || 'FOOD') === opt.id;
-            return (
+        {selectedPortal === 'select' ? (
+          <div className="space-y-3 py-1">
+            {portalCards.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => updateRestaurant({ businessCategory: opt.id })}
-                className={`py-2 px-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
-                  active
-                    ? 'bg-gradient-to-r from-[#D4AF37] to-[#F0D060] text-black shadow-sm'
-                    : 'text-gray-400 hover:text-white'
-                }`}
+                onClick={() => enterPortal(opt.id)}
+                className="w-full p-4 rounded-2xl bg-black/40 hover:bg-[#D4AF37]/10 border border-white/10 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left cursor-pointer group"
               >
-                {opt.label}
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-black text-white group-hover:text-[#F0D060] transition-colors">
+                      {opt.label}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30">
+                      {opt.badge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1">{opt.subtitle}</p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#D4AF37] flex-shrink-0" />
               </button>
-            );
-          })}
-        </div>
-
-        {/* Google Sign-In Box (matches Customer Login Page) */}
-        <div className="space-y-4 py-1">
-          <div className="p-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-center space-y-1.5">
-            <p className="text-xs font-bold text-[#D4AF37]">Fast &amp; Secure Sign-In</p>
-            <p className="text-[11px] text-gray-300">
-              Sign in with your Google account, then enter your basic {panelMeta.storeLabel.toLowerCase()} details.
-            </p>
+            ))}
           </div>
+        ) : (
+          <div className="space-y-4 py-1">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.removeItem('feedo_selected_business_category');
+                  setSelectedPortal('select');
+                }}
+                className="text-xs font-bold text-[#D4AF37] hover:underline cursor-pointer"
+              >
+                ← Switch Partner Portal
+              </button>
+              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 uppercase">
+                {panelMeta.portalTitle}
+              </span>
+            </div>
 
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F0D060] to-[#B8860B] text-black font-black text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <span>Continue with Google</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
+            <div className="p-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-center space-y-1.5">
+              <p className="text-xs font-bold text-[#D4AF37]">
+                {panelMeta.portalTitle} Sign-In &amp; Registration
+              </p>
+              <p className="text-[11px] text-gray-300">
+                Sign in with your Google account, then enter your basic {panelMeta.storeLabel.toLowerCase()} details. This portal is completely separate from other verticals.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F0D060] to-[#B8860B] text-black font-black text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>Continue with Google ({panelMeta.portalTitle})</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

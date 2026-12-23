@@ -809,6 +809,7 @@ export class AuthService {
     fullName?: string;
     phone?: string;
     role?: Role;
+    businessCategory?: string;
   }) {
     let googleSub: string | null = null;
     let emailNorm = '';
@@ -880,11 +881,20 @@ export class AuthService {
           });
         }
 
-        // Strict email-only ownership match — NEVER fall back to OR: [{ phone }] to prevent cross-user leakage
+        // Strict email + vertical ownership match — Restaurant (FOOD), Feedo Mart (GROCERIES), and Feedo Meat (MEAT) never collide
+        const requestedCategory = (() => {
+          const v = String(payload?.businessCategory || '').trim().toUpperCase();
+          if (v === 'GROCERIES' || v === 'GROCERY' || v === 'MART' || v === 'FEEDOMART') return 'GROCERIES';
+          if (v === 'MEAT') return 'MEAT';
+          if (v === 'SEAFOOD') return 'SEAFOOD';
+          return 'FOOD';
+        })();
+
         if (targetRole === Role.RESTAURANT_OWNER) {
           restaurant = await this.prisma.restaurant.findFirst({
             where: {
               ownerEmail: { equals: emailNorm, mode: 'insensitive' },
+              businessCategory: requestedCategory as any,
             },
           });
         } else if (targetRole === Role.DELIVERY_PARTNER) {
@@ -917,12 +927,21 @@ export class AuthService {
       isNewProfile = !hasCompletedReg;
     }
 
-    // Strict email-only fallback for local JSON store too (no phone matching!)
+    // Strict email + vertical fallback for local JSON store too (no phone or cross-vertical matching!)
     if (targetRole === Role.RESTAURANT_OWNER && !restaurant) {
+      const requestedCategory = (() => {
+        const v = String(payload?.businessCategory || '').trim().toUpperCase();
+        if (v === 'GROCERIES' || v === 'GROCERY' || v === 'MART' || v === 'FEEDOMART') return 'GROCERIES';
+        if (v === 'MEAT') return 'MEAT';
+        if (v === 'SEAFOOD') return 'SEAFOOD';
+        return 'FOOD';
+      })();
       const localDb = loadLocalDb();
       restaurant =
         localDb.restaurants.find(
-          (r: any) => (r.ownerEmail || '').toLowerCase() === emailNorm,
+          (r: any) =>
+            (r.ownerEmail || '').toLowerCase() === emailNorm &&
+            String(r.businessCategory || 'FOOD').toUpperCase() === requestedCategory,
         ) || null;
       if (restaurant) isNewProfile = false;
     } else if (targetRole === Role.DELIVERY_PARTNER && !partner) {

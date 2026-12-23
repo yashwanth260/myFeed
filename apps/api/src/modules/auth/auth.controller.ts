@@ -128,7 +128,7 @@ export class AuthController {
 
   @Post('google-session')
   @HttpCode(HttpStatus.OK)
-  async googleSession(@Body() body: { idToken?: string; email?: string; fullName?: string; phone?: string; role?: any }) {
+  async googleSession(@Body() body: { idToken?: string; email?: string; fullName?: string; phone?: string; role?: any; businessCategory?: string }) {
     return this.authService.loginWithGoogle(body);
   }
 
