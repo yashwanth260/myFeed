@@ -12,7 +12,7 @@ class AppConfig {
   );
 
   static const String _stagingApiUrl = 'https://api-staging.feedo.in/api/v1';
-  static const String _prodApiUrl = 'https://feedo-core-api.onrender.com/api/v1';
+  static const String _prodApiUrl = 'https://52-63-67-62.sslip.io/api/v1';
   static const String _devApiUrl = 'http://10.0.2.2:4000/api/v1';
 
   static String get apiBaseUrl {
