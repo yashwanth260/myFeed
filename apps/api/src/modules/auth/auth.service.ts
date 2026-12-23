@@ -356,22 +356,55 @@ export class AuthService {
     const referralCode = String(dto.referralCode || dto.referral_code || '').trim().toUpperCase();
 
     if (this.prisma.isDbAvailable) {
-      let user = await this.prisma.user.findFirst({
-        where: {
-          OR: [
-            ...(cleanPhone ? [{ phone: cleanPhone }] : []),
-            { email: emailNorm },
-          ],
-        },
-        select: { id: true, email: true, phone: true, fullName: true, role: true, createdAt: true },
-      });
+      const phone10 = cleanPhone.replace(/\D/g, '').slice(-10);
+      const existingByPhone = cleanPhone
+        ? await this.prisma.user.findFirst({
+            where: phone10
+              ? { OR: [{ phone: cleanPhone }, { phone: { endsWith: phone10 } }] }
+              : { phone: cleanPhone },
+            select: { id: true, email: true, phone: true, fullName: true, role: true, createdAt: true },
+          })
+        : null;
 
+      if (
+        existingByPhone &&
+        existingByPhone.email &&
+        !existingByPhone.email.endsWith('@feedo.local') &&
+        existingByPhone.email.toLowerCase() !== emailNorm
+      ) {
+        throw new ConflictException(
+          `Customer with mobile number ${cleanPhone} is already registered. Please proceed to direct OTP login.`,
+        );
+      }
+
+      const existingByEmail = emailNorm && !emailNorm.endsWith('@feedo.local')
+        ? await this.prisma.user.findFirst({
+            where: { email: { equals: emailNorm, mode: 'insensitive' } },
+            select: { id: true, email: true, phone: true, fullName: true, role: true, createdAt: true },
+          })
+        : null;
+
+      if (existingByEmail) {
+        const existingPhone10 = String(existingByEmail.phone || '').replace(/\D/g, '').slice(-10);
+        const isPendingGoogle = String(existingByEmail.phone || '').startsWith('g_pending_');
+        if (!isPendingGoogle && phone10 && existingPhone10 && existingPhone10 !== phone10) {
+          throw new ConflictException(
+            `Email already exists (${emailNorm}) with another mobile number. Please log in with this email instead.`,
+          );
+        }
+      }
+
+      let user = existingByEmail || existingByPhone;
       const isNewUser = !user;
 
       if (user) {
+        const isPendingGoogle = String(user.phone || '').startsWith('g_pending_');
         user = await this.prisma.user.update({
           where: { id: user.id },
-          data: { fullName },
+          data: {
+            fullName,
+            ...(isPendingGoogle && cleanPhone ? { phone: cleanPhone } : {}),
+          },
           select: { id: true, email: true, phone: true, fullName: true, role: true, createdAt: true },
         });
       } else {

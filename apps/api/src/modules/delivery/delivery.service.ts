@@ -137,6 +137,43 @@ export class DeliveryService {
     saveLocalDb();
 
     if (this.prisma.isDbAvailable) {
+      const cleanEmail = String(partner.email || '').trim().toLowerCase();
+      const phone10 = String(partner.phone || '').replace(/\D/g, '').slice(-10);
+
+      if (cleanEmail) {
+        const existingByEmail = await this.prisma.deliveryPartner.findFirst({
+          where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+          select: { id: true, phone: true },
+        });
+        if (existingByEmail) {
+          const existingPhone10 = String(existingByEmail.phone || '').replace(/\D/g, '').slice(-10);
+          if (phone10 && existingPhone10 && existingPhone10 !== phone10) {
+            throw new ConflictException(
+              `Email already exists (${cleanEmail}) with another mobile number. Please log in with this email instead.`,
+            );
+          }
+        }
+      }
+
+      if (phone10.length === 10) {
+        const existingByPhone = await this.prisma.deliveryPartner.findFirst({
+          where: {
+            OR: [{ phone: partner.phone }, { phone: { endsWith: phone10 } }],
+          },
+          select: { id: true, email: true },
+        });
+        if (
+          existingByPhone &&
+          existingByPhone.email &&
+          cleanEmail &&
+          existingByPhone.email.trim().toLowerCase() !== cleanEmail
+        ) {
+          throw new ConflictException(
+            `Delivery partner with mobile number ${partner.phone} is already registered. Please proceed to login.`,
+          );
+        }
+      }
+
       try {
         const dbPartner = await this.prisma.deliveryPartner.upsert({
           where: { phone: partner.phone },

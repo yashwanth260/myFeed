@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { BusinessCategory } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -66,6 +66,39 @@ export class RestaurantsService {
     }
 
     if (this.prisma.isDbAvailable) {
+      const cleanEmail = String(ownerEmail || '').trim().toLowerCase();
+      const phone10 = String(ownerPhone || '').replace(/\D/g, '').slice(-10);
+
+      if (cleanEmail) {
+        const existingEmailRest = await this.prisma.restaurant.findFirst({
+          where: {
+            id: { not: restId },
+            ownerEmail: { equals: cleanEmail, mode: 'insensitive' },
+          },
+          select: { id: true, ownerPhone: true },
+        });
+        if (existingEmailRest) {
+          throw new ConflictException(
+            `Email already exists (${cleanEmail}) for another restaurant account. Please log in with this email instead.`,
+          );
+        }
+      }
+
+      if (phone10.length === 10) {
+        const existingPhoneRest = await this.prisma.restaurant.findFirst({
+          where: {
+            id: { not: restId },
+            ownerPhone: { endsWith: phone10 },
+          },
+          select: { id: true, ownerEmail: true },
+        });
+        if (existingPhoneRest) {
+          throw new ConflictException(
+            `Restaurant with mobile number ${ownerPhone} is already registered. Please proceed to login.`,
+          );
+        }
+      }
+
       try {
         await this.prisma.restaurant.upsert({
           where: { id: restId },

@@ -319,11 +319,18 @@ export class AuthService {
       return { success: false, error: 'Please enter a valid 10-digit Indian primary mobile number.' };
     }
 
-    // Strict duplicate check
+    // Strict duplicate check (phone & email)
     if (CustomerDatabase.isCustomerRegistered(cleanPhone)) {
       return {
         success: false,
         error: `Customer with mobile number +91 ${cleanPhone} is already registered. Please proceed to direct OTP login.`
+      };
+    }
+    const cleanEmailNorm = data.email.trim().toLowerCase();
+    if (CustomerDatabase.isEmailRegistered(cleanEmailNorm)) {
+      return {
+        success: false,
+        error: `Email already exists (${cleanEmailNorm}) with another mobile number. Please log in with this email instead.`,
       };
     }
 
@@ -397,11 +404,6 @@ export class AuthService {
       createdAt: new Date().toISOString()
     };
 
-    const saveResult = CustomerDatabase.registerCustomer(newUser);
-    if (!saveResult.success) {
-      return { success: false, error: saveResult.error || 'Failed to save customer account.' };
-    }
-
     // Sync customer + default address to NestJS backend -> AWS RDS PostgreSQL User & Address tables
     try {
       const apiRes = await fetch(`${API_BASE_URL}/auth/customer-register`, {
@@ -415,15 +417,22 @@ export class AuthService {
           referralCode: data.referralCode ? data.referralCode.trim().toUpperCase() : undefined,
         }),
       });
-      if (apiRes.ok) {
-        const json = await apiRes.json();
-        const payload = json?.data ?? json;
-        if (payload?.user?.id) newUser.id = payload.user.id;
-        if (payload?.accessToken) {
-          storeCustomerTokens(payload.accessToken, payload.refreshToken);
-        }
+      const json = await apiRes.json().catch(() => null);
+      if (!apiRes.ok) {
+        const msg = json?.message || (Array.isArray(json?.errors) ? json.errors[0] : '') || `Registration failed (${apiRes.status})`;
+        return { success: false, error: msg };
+      }
+      const payload = json?.data ?? json;
+      if (payload?.user?.id) newUser.id = payload.user.id;
+      if (payload?.accessToken) {
+        storeCustomerTokens(payload.accessToken, payload.refreshToken);
       }
     } catch {}
+
+    const saveResult = CustomerDatabase.registerCustomer(newUser);
+    if (!saveResult.success) {
+      return { success: false, error: saveResult.error || 'Failed to save customer account.' };
+    }
 
     if (typeof window !== 'undefined') {
       try {

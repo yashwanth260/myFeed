@@ -70,6 +70,16 @@ export class CustomerDatabase {
   }
 
   /**
+   * Check if an email address is already registered with a different mobile number.
+   */
+  static isEmailRegistered(email: string): boolean {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || cleanEmail.endsWith('@feedo.local')) return false;
+    const customers = this.loadCustomers();
+    return customers.some((c) => String(c.email || '').trim().toLowerCase() === cleanEmail);
+  }
+
+  /**
    * Retrieve a customer by their unique registered mobile number.
    */
   static getCustomerByPhone(phone: string): UserProfile | null {
@@ -97,6 +107,19 @@ export class CustomerDatabase {
         success: false,
         error: `Customer with mobile number +91 ${clean} is already registered. Please proceed to direct OTP login.`
       };
+    }
+
+    const cleanEmail = String(customer.email || '').trim().toLowerCase();
+    if (cleanEmail && !cleanEmail.endsWith('@feedo.local')) {
+      const existingEmail = customers.find(
+        (c) => String(c.email || '').trim().toLowerCase() === cleanEmail && cleanPhoneNumber(c.phone) !== clean,
+      );
+      if (existingEmail) {
+        return {
+          success: false,
+          error: `Email already exists (${cleanEmail}) with another mobile number. Please log in with this email instead.`,
+        };
+      }
     }
 
     const updated = [customer, ...customers];

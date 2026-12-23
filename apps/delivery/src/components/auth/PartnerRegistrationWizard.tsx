@@ -1048,32 +1048,33 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
       },
     };
 
-    registerNewPartner(partnerPayload);
-
     // Sync full delivery partner registration to backend for Admin inspection & approval
     try {
       const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
       const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
       const apiBase = (import.meta as any)?.env?.VITE_API_BASE_URL || (isHttps ? '/api/v1' : `http://${host}:4000/api/v1`);
-      fetch(`${apiBase}/delivery/register`, {
+      const regRes = await fetch(`${apiBase}/delivery/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(partnerPayload),
-      })
-        .then((r) => r.json())
-        .then((json) => {
-          const payload = json?.data ?? json;
-          const jwt = payload?.accessToken;
-          const refreshJwt = payload?.refreshToken;
-          if (typeof window !== 'undefined') {
-            if (jwt) window.localStorage.setItem('feedo_delivery_token', jwt);
-            if (refreshJwt) window.localStorage.setItem('feedo_delivery_refresh_token', refreshJwt);
-            if (jwt || refreshJwt) window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
-          }
-        })
-        .catch(() => { });
+      });
+      const json = await regRes.json().catch(() => null);
+      if (!regRes.ok) {
+        const msg = json?.message || `Registration failed (${regRes.status}).`;
+        setStep9Error(msg);
+        return;
+      }
+      const payload = json?.data ?? json;
+      const jwt = payload?.accessToken;
+      const refreshJwt = payload?.refreshToken;
+      if (typeof window !== 'undefined') {
+        if (jwt) window.localStorage.setItem('feedo_delivery_token', jwt);
+        if (refreshJwt) window.localStorage.setItem('feedo_delivery_refresh_token', refreshJwt);
+        if (jwt || refreshJwt) window.dispatchEvent(new Event('feedo-delivery-auth-changed'));
+      }
     } catch { }
 
+    registerNewPartner(partnerPayload);
     setIsSubmitted(true);
   };
 
