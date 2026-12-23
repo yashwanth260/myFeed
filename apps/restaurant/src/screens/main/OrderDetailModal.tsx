@@ -186,6 +186,16 @@ export const OrderDetailModal: React.FC = () => {
       </div>
     </body></html>`;
 
+    const androidPrint = (window as any)?.FeedoAndroidPrint;
+    if (androidPrint && typeof androidPrint.printHtml === 'function') {
+      try {
+        androidPrint.printHtml(thermalHtml, `Feedo-Bill-${invNo}`);
+        return;
+      } catch {
+        // Fall through to iframe print fallback
+      }
+    }
+
     // Print via hidden iframe so the app always stays on / returns to this exact Order Detail page
     const oldFrame = document.getElementById('feedo-print-frame');
     if (oldFrame) oldFrame.remove();
