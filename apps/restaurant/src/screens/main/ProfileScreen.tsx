@@ -36,7 +36,7 @@ export const ProfileScreen: React.FC = () => {
     testOrderSound,
   } = useApp();
 
-  const [activeSection, setActiveSection] = useState<'overview' | 'timings' | 'prep' | 'bank' | 'notifications' | null>(null);
+  const [activeSection, setActiveSection] = useState<'overview' | 'timings' | 'prep' | 'bank' | null>(null);
 
   const [form, setForm] = useState({
     name: restaurant.restaurantName,
@@ -311,7 +311,6 @@ export const ProfileScreen: React.FC = () => {
             { id: 'timings',       label: 'Store Timings',         icon: Clock,     desc: 'Daily opening & closing hours' },
             { id: 'prep',          label: 'Prep Time Defaults',    icon: Timer,     desc: 'Kitchen SLA & buffer' },
             { id: 'bank',          label: 'Payout & Bank Details', icon: Wallet,    desc: 'Direct settlement account' },
-            { id: 'notifications', label: 'Sound & Alerts',        icon: Bell,      desc: 'Order chime & notifications' },
           ].map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
@@ -821,40 +820,6 @@ export const ProfileScreen: React.FC = () => {
                   )}
                 </>
               )}
-            </div>
-          )}
-
-          {activeSection === 'notifications' && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-black text-[#1A1A1A] font-heading border-b border-[#EAE4D3] pb-3">
-                Sound & Kitchen Notification Preferences
-              </h3>
-              <p className="text-xs text-[#5C5C5C]">
-                Manage audible alerts when new orders arrive or when riders arrive for pickup.
-              </p>
-
-              <div className="p-4 bg-[#F8F5EC] rounded-xl border border-[#EAE4D3] flex items-center justify-between gap-4">
-                <div>
-                  <h4 className="text-xs font-bold text-[#1A1A1A]">Order Alert Chime</h4>
-                  <p className="text-[11px] text-[#5C5C5C] mt-0.5">Continuous audible ring until kitchen accepts order.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (!isAudioUnlocked) {
-                      await unlockAudio();
-                      showToast('Audio unlocked', 'success');
-                    } else {
-                      testOrderSound();
-                      showToast('Chime tested', 'info');
-                    }
-                  }}
-                  className="px-3.5 py-2 bg-[#D4AF37] hover:bg-[#B8860B] text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
-                >
-                  <Volume2 className="w-4 h-4" />
-                  <span>Test Chime</span>
-                </button>
-              </div>
             </div>
           )}
         </div>
