@@ -6,6 +6,7 @@ interface SplashScreenProps {
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   const [fadeOut, setFadeOut] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const doneRef = useRef(false);
 
   const finishSplash = useCallback(() => {
@@ -28,13 +29,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
     >
       <video
         src="/intro.mp4"
+        poster="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
         autoPlay
         muted
         playsInline
         preload="auto"
+        disablePictureInPicture
+        disableRemotePlayback
+        onPlaying={() => setVideoReady(true)}
         onEnded={finishSplash}
         onError={finishSplash}
-        className="max-w-full max-h-full w-auto h-auto object-contain"
+        className={`max-w-full max-h-full w-auto h-auto object-contain transition-opacity duration-200 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
       />
     </div>
   );
