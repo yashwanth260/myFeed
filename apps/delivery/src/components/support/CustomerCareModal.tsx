@@ -67,28 +67,6 @@ export const CustomerCareModal: React.FC<CustomerCareModalProps> = ({
       action: 'mailto:feedodelivery@gmail.com',
       cta: 'Email',
     },
-    {
-      id: 'roadside',
-      title: 'Roadside Assistance & Towing',
-      subtitle: 'Flat tyre, mechanical breakdown & battery jumpstart',
-      number: '+91 80 4719 2200',
-      icon: LifeBuoy,
-      color: 'text-blue-400',
-      bg: 'bg-blue-500/15 border-blue-500/30',
-      action: 'tel:+918047192200',
-      cta: 'Call',
-    },
-    {
-      id: 'medical',
-      title: 'Accident & Hospital Claims Desk',
-      subtitle: 'Insurance cashless admission & hospital assistance',
-      number: '+91 80 4719 3300',
-      icon: ShieldAlert,
-      color: 'text-rose-400',
-      bg: 'bg-rose-500/15 border-rose-500/30',
-      action: 'tel:+918047193300',
-      cta: 'Call',
-    },
   ];
 
   return (
