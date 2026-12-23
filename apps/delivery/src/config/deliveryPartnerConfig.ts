@@ -81,9 +81,9 @@ export const FEEDO_APP_CONFIG = {
     {
       id: 'banner-4',
       badge: 'Healthcare & Wellness',
-      title: 'Partner Insurance & Care Coverage',
-      description: 'On-duty accident protection and complimentary telehealth consultations for active riders.',
-      ctaText: 'View Care Policy',
+      title: 'Feedo Partner Care & Wellness',
+      description: 'Complimentary telehealth consultations and partner wellness support for active riders.',
+      ctaText: 'View Care Support',
       accentColor: '#f43f5e',
     },
     {

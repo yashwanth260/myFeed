@@ -1,13 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { NavTab } from '../common/BottomNav';
 import { OnlineStatusCard } from '../home/OnlineStatusCard';
 import { ReferFriendCard } from '../home/ReferFriendCard';
 import { FiveBannerCarousel, BannerItem } from '../home/FiveBannerCarousel';
 import { HomeBrandFooter } from '../home/HomeBrandFooter';
-import { InsuranceModal } from '../profile/InsuranceModal';
 import { useDelivery } from '../../context/DeliveryContext';
-import { useAuth } from '../../context/AuthContext';
-import { mockInsuranceDetails } from '../../data/mockProfile';
 import { Navigation, ArrowRight } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -28,26 +25,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenBookSlot,
 }) => {
   const { activeOrder } = useDelivery();
-  const { partner } = useAuth();
-  const [showCareCoverageModal, setShowCareCoverageModal] = useState(false);
 
-  const handleBannerAction = (banner: BannerItem, source: 'card' | 'cta' = 'cta') => {
-    if (banner.id === 'banner-1' || banner.actionDestination === 'care') {
-      if (banner.id === 'banner-4') {
-        if (source === 'cta') {
-          onOpenCare();
-        } else {
-          setShowCareCoverageModal(true);
-        }
-        return;
-      }
+  const handleBannerAction = (banner: BannerItem, _source: 'card' | 'cta' = 'cta') => {
+    if (banner.id === 'banner-1' || banner.actionDestination === 'care' || banner.id === 'banner-4') {
       onOpenCare();
-    } else if (banner.id === 'banner-4') {
-      if (source === 'cta') {
-        onOpenCare();
-      } else {
-        setShowCareCoverageModal(true);
-      }
     } else if (banner.actionDestination === 'help' || banner.id === 'banner-5') {
       onOpenHelp();
     } else if (banner.actionDestination === 'profile') {
@@ -102,17 +83,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Brand Footer: "Eat happy. Live hearty!" */}
       <HomeBrandFooter />
-
-      {showCareCoverageModal && (
-        <InsuranceModal
-          insurance={partner?.insurance || mockInsuranceDetails}
-          onClose={() => setShowCareCoverageModal(false)}
-          onViewCarePolicy={() => {
-            setShowCareCoverageModal(false);
-            onOpenCare();
-          }}
-        />
-      )}
     </div>
   );
 };
