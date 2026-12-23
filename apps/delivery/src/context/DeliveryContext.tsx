@@ -434,6 +434,7 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
               : [{ id: 'i1', name: bo.itemsSummary || 'Order Items', quantity: bo.itemsCount || 1, price: 199 }];
             const mappedOffer: Order = {
               id: offerId,
+              orderNumber: bo.orderNumber || offerId,
               category: mapDeliveryCategory(bo.category || bo.businessCategory),
               store: {
                 name: bo.restaurant?.name || 'Feedo Partner Kitchen',

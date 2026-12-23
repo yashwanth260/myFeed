@@ -59,6 +59,7 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
+  orderNumber?: string;
   category: CategoryType;
   store: StoreInfo;
   customer: CustomerInfo;

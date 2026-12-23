@@ -45,7 +45,7 @@ export const OrdersView: React.FC = () => {
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      const matchId = order.id.toLowerCase().includes(q);
+      const matchId = order.id.toLowerCase().includes(q) || (order.orderNumber || '').toLowerCase().includes(q);
       const matchStore = order.store.name.toLowerCase().includes(q);
       const matchCustomer = order.customer.name.toLowerCase().includes(q);
       if (!matchId && !matchStore && !matchCustomer) return false;
@@ -202,7 +202,7 @@ export const OrdersView: React.FC = () => {
 
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs sm:text-sm font-black text-slate-900 font-mono">{order.id}</span>
+                      <span className="text-xs sm:text-sm font-black text-slate-900 font-mono">#{order.orderNumber || order.id}</span>
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-black border ${
                           order.status === 'COMPLETED'

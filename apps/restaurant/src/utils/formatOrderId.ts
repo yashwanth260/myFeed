@@ -4,8 +4,8 @@
  */
 export function formatFeedoOrderId(rawId?: string | null): string {
   const s = String(rawId || '').trim();
-  if (!s) return 'FEEDO000000';
-  if (/^FEEDO\d+$/i.test(s)) return s.toUpperCase();
+  if (!s) return 'FD-0000';
+  if (/^FD-/i.test(s) || /^FEEDO\d+$/i.test(s)) return s.toUpperCase();
 
   let hash = 0;
   for (let i = 0; i < s.length; i++) {

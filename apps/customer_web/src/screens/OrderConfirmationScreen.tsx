@@ -25,8 +25,14 @@ export const OrderConfirmationScreen: React.FC<OrderConfirmationScreenProps> = (
   onTrackOrder,
   onBackToHome
 }) => {
-  const { getOrderById } = useOrders();
+  const { getOrderById, refreshOrders } = useOrders();
   const order = getOrderById(orderId);
+
+  useEffect(() => {
+    if (!order && refreshOrders) {
+      refreshOrders().catch(() => {});
+    }
+  }, [order, refreshOrders]);
 
   useEffect(() => {
     // Fire festive celebration confetti!

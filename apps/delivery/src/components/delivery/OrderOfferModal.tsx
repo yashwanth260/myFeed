@@ -137,7 +137,7 @@ export const OrderOfferModal: React.FC<OrderOfferModalProps> = ({
             </div>
             <div className="text-right">
               <div className="text-[10px] text-slate-400 uppercase font-bold">Order ID</div>
-              <div className="text-xs font-mono font-bold text-slate-900">{order.id}</div>
+              <div className="text-xs font-mono font-bold text-slate-900">#{order.orderNumber || order.id}</div>
             </div>
           </div>
 

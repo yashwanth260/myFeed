@@ -206,7 +206,7 @@ export const ActiveDeliveryWorkflow: React.FC<ActiveDeliveryWorkflowProps> = ({
           <CategoryBadge category={order.category} size="lg" />
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-black text-slate-900 font-mono">{order.id}</span>
+              <span className="text-sm font-black text-slate-900 font-mono">#{order.orderNumber || order.id}</span>
               {order.isBatched && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
                   <Layers size={11} />
