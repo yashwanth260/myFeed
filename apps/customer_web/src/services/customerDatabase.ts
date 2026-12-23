@@ -15,23 +15,8 @@ export function cleanPhoneNumber(phone: string): string {
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
-// Initial seeded registered customer
-const SEED_CUSTOMERS: UserProfile[] = [
-  {
-    id: 'usr_feedo_harsha',
-    name: 'Harsha Jaggi',
-    phone: '+91 98765 43210',
-    alternatePhone: '+91 91234 56789',
-    email: 'harsha@feedo.app',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-    addresses: INITIAL_ADDRESSES,
-    mobileVerified: true,
-    termsAccepted: true,
-    termsAcceptedAt: '2026-11-01T10:00:00.000Z',
-    policyVersion: 'v2.4_2026',
-    createdAt: '2026-11-01T10:00:00.000Z'
-  }
-];
+// No pre-seeded fake customers on fresh install
+const SEED_CUSTOMERS: UserProfile[] = [];
 
 export class CustomerDatabase {
   private static loadCustomers(): UserProfile[] {
@@ -39,16 +24,14 @@ export class CustomerDatabase {
       const stored = localStorage.getItem(CUSTOMERS_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
       }
     } catch (e) {
       console.error('Failed to load customers from storage', e);
     }
-    // Initialize with seed customer
-    this.persistCustomers(SEED_CUSTOMERS);
-    return SEED_CUSTOMERS;
+    return [];
   }
 
   private static persistCustomers(customers: UserProfile[]): void {

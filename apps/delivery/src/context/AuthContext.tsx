@@ -194,7 +194,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (token && isDeliveryJwtExpired(token)) {
       refreshDeliveryToken().catch(() => {});
     }
-    return hasAuth;
+    return hasAuth && Boolean(token || partner.id || partner.email || partner.phone);
   });
   const [isAdminPortalOpen, setIsAdminPortalOpen] = useState<boolean>(false);
   const [usageLogs, setUsageLogs] = useState<PartnerUsageRecord[]>(() => {

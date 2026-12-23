@@ -9,8 +9,9 @@ export const SplashScreen: React.FC<{ onComplete?: () => void }> = ({ onComplete
   const determineNextScreen = useCallback(async () => {
     const hasLocalToken =
       typeof window !== 'undefined' && !!window.localStorage.getItem('feedo_restaurant_token');
-    const userRes = await authService.getCurrentUser();
-    const isAuthenticated = (userRes.success && !!userRes.data) || (hasLocalToken && !!restaurant.restaurantName);
+    const userRes = hasLocalToken ? await authService.getCurrentUser() : { success: false, data: null };
+    const isAuthenticated =
+      hasLocalToken && ((userRes.success && !!userRes.data) || !!restaurant.restaurantName);
 
     if (isAuthenticated) {
       const regStatus = restaurant.regStatus || 'DRAFT';

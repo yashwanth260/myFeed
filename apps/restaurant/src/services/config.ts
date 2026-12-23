@@ -16,16 +16,11 @@ export const getAppMode = (): AppMode => {
   }
 
   const envDemo = (import.meta as any).env?.VITE_DEMO_MODE;
-  if (envDemo === 'false') {
-    return 'PRODUCTION';
+  if (envDemo === 'true') {
+    return 'DEMO';
   }
 
-  // If Supabase credentials are fully configured and user explicitly chooses production
-  if (isSupabaseConfigured() && (import.meta as any).env?.VITE_PROTOTYPE_MODE === 'false') {
-    return 'PRODUCTION';
-  }
-
-  return 'DEMO';
+  return 'PRODUCTION';
 };
 
 export const isDemoMode = (): boolean => {

@@ -177,7 +177,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({ isOpen, onClose })
       addAddress({
         type: newType,
         label: newType,
-        name: selectedAddress?.name || 'Harsha Jaggi',
+        name: selectedAddress?.name || 'Customer',
         phone: selectedAddress?.phone || '+91 98765 43210',
         flatNumber: newFlat.trim(),
         buildingName: newBuilding.trim() || undefined,

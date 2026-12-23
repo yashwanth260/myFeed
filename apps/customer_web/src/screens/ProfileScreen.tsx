@@ -80,7 +80,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate, onLogo
   }, [user]);
 
   // Edit fields
-  const [name, setName] = useState(user?.name || 'Harsha Jaggi');
+  const [name, setName] = useState(user?.name || '');
   const [alternatePhone, setAlternatePhone] = useState(user?.alternatePhone?.replace(/\+91\s?/, '') || '');
   const [email, setEmail] = useState(user?.email || 'harsha@feedo.app');
   const [editError, setEditError] = useState('');

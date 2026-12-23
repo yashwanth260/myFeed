@@ -55,7 +55,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({ onBack, onPaymentS
   const [cardNumber, setCardNumber] = useState('4532 8901 2345 6789');
   const [cardExpiry, setCardExpiry] = useState('08/28');
   const [cardCvv, setCardCvv] = useState('321');
-  const [cardHolder, setCardHolder] = useState('Harsha Jaggi');
+  const [cardHolder, setCardHolder] = useState('');
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentError, setPaymentError] = useState('');

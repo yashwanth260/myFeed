@@ -258,7 +258,7 @@ export const MyOrdersScreen: React.FC<MyOrdersScreenProps> = ({
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-400">Customer:</span>
-                <span className="text-white">Harsha Jaggi</span>
+                <span className="text-white">Feedo Customer</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-400">Delivered To:</span>

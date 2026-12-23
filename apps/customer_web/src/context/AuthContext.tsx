@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserProfile, Address, CustomerRegistrationData } from '../types';
-import { INITIAL_ADDRESSES } from '../data/mockData';
 import { AuthService } from '../services/api';
 import { getCurrentDeviceGpsLocation } from '../utils/geolocation';
 import { reverseGeocodeCoordinates } from '../utils/geocoding';
@@ -35,17 +34,21 @@ interface AuthContextType {
   setSelectedAddress: (address: Address) => void;
 }
 
-const DEFAULT_USER: UserProfile = {
-  id: 'usr_feedo_guest',
-  name: 'Harsha Jaggi',
-  phone: '+91 98765 43210',
-  email: 'harsha@feedo.app',
-  avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-  addresses: INITIAL_ADDRESSES,
-  mobileVerified: true,
-  termsAccepted: true,
-  termsAcceptedAt: '2026-11-01T10:00:00.000Z',
-  policyVersion: 'v2.4_2026'
+const EMPTY_ADDRESS: Address = {
+  id: '',
+  type: 'Home',
+  label: 'Set Location',
+  name: '',
+  phone: '',
+  flatNumber: '',
+  street: '',
+  areaLocality: '',
+  city: '',
+  state: '',
+  pincode: '',
+  latitude: 12.9716,
+  longitude: 77.5946,
+  isDefault: true,
 };
 
 const clearAccountScopedStorage = () => {
@@ -91,9 +94,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const saved = localStorage.getItem('feedo_addresses');
       const parsed = saved ? JSON.parse(saved) : null;
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_ADDRESSES;
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return INITIAL_ADDRESSES;
+      return [];
     }
   });
 
@@ -102,7 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const savedSel = localStorage.getItem('feedo_selected_address');
       if (savedSel) return JSON.parse(savedSel);
     } catch {}
-    return addresses.find(a => a.isDefault) || addresses[0] || INITIAL_ADDRESSES[0];
+    return addresses.find(a => a.isDefault) || addresses[0] || EMPTY_ADDRESS;
   });
 
   useEffect(() => {
@@ -111,9 +114,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const prevKey = localStorage.getItem('feedo_active_account_key') || '';
       if (prevKey && nextKey && prevKey !== nextKey) {
         clearAccountScopedStorage();
-        const nextAddresses = user.addresses && user.addresses.length > 0 ? user.addresses : INITIAL_ADDRESSES;
+        const nextAddresses = user.addresses && user.addresses.length > 0 ? user.addresses : [];
         setAddresses(nextAddresses);
-        setSelectedAddress(nextAddresses.find((a) => a.isDefault) || nextAddresses[0] || INITIAL_ADDRESSES[0]);
+        setSelectedAddress(nextAddresses.find((a) => a.isDefault) || nextAddresses[0] || EMPTY_ADDRESS);
         window.dispatchEvent(new Event('feedo-customer-account-reset'));
       }
       if (nextKey) {
@@ -256,8 +259,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const deleteAccount = () => {
     setUser(null);
-    setAddresses(INITIAL_ADDRESSES);
-    setSelectedAddress(INITIAL_ADDRESSES[0]);
+    setAddresses([]);
+    setSelectedAddress(EMPTY_ADDRESS);
     clearAccountScopedStorage();
     localStorage.removeItem('feedo_user');
     localStorage.removeItem('feedo_customer_session');
@@ -276,14 +279,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const guestLogin = () => {
-    setUser(DEFAULT_USER);
-    syncCustomerActivity(DEFAULT_USER, 'CUSTOMER_GUEST_LOGIN', 'GUEST');
+    const guestUser: UserProfile = {
+      id: 'usr_feedo_guest',
+      name: 'Guest User',
+      phone: '',
+      email: '',
+      avatarUrl: '',
+      addresses: [],
+      mobileVerified: false,
+      termsAccepted: false,
+    };
+    setUser(guestUser);
+    syncCustomerActivity(guestUser, 'CUSTOMER_GUEST_LOGIN', 'GUEST');
   };
 
   const logout = () => {
     setUser(null);
     setAddresses([]);
-    setSelectedAddress(INITIAL_ADDRESSES[0]);
+    setSelectedAddress(EMPTY_ADDRESS);
     clearAccountScopedStorage();
     localStorage.removeItem('feedo_user');
     localStorage.removeItem('feedo_customer_session');

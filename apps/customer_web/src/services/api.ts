@@ -467,7 +467,7 @@ export class AuthService {
       success: true,
       user: {
         id: 'user_google_002',
-        name: 'Harsha Jaggi (Google)',
+        name: 'Feedo Customer',
         phone: '+91 98765 43210',
         email: 'harsha.jaggi@gmail.com',
         avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',

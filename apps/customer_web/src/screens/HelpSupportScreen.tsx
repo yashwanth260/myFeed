@@ -26,7 +26,7 @@ export const HelpSupportScreen: React.FC<HelpSupportScreenProps> = ({ onBack }) 
   >([
     {
       sender: 'bot',
-      text: 'Hello Harsha! I am your Feedo Support Concierge. How can I assist you today?',
+      text: 'Hello! I am your Feedo Support Concierge. How can I assist you today?',
       time: 'Just now'
     }
   ]);
