@@ -209,4 +209,9 @@ export class DeliveryController {
   async getWeeklySlots(@Query('partnerId') partnerId?: string) {
     return this.deliveryService.getWeeklySlots(partnerId || 'usr-delivery-01');
   }
+
+  @Get('store-products')
+  async getStoreProducts() {
+    return this.deliveryService.getVisibleStoreProducts();
+  }
 }

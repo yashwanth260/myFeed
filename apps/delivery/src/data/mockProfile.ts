@@ -165,40 +165,7 @@ export const mockSpecialBenefits: SpecialBenefitItem[] = [
   },
 ];
 
-export const mockFeedoStoreItems: FeedoStoreItem[] = [
-  {
-    id: 'store-1',
-    name: 'Feedo Insulated Delivery Backpack (Thermal 45L)',
-    category: 'Official Gear',
-    price: 699,
-    description: 'Heavy-duty water-repellent bag with thermal foil lining to keep hot food piping hot and cold orders chilled.',
-    inStock: true,
-  },
-  {
-    id: 'store-2',
-    name: 'Feedo Quick-Dry Partner Dry-Fit T-Shirt (Pack of 2)',
-    category: 'Apparel',
-    price: 349,
-    description: 'Breathable, sweat-wicking fabric with reflective safety strips for day and night visibility.',
-    inStock: true,
-  },
-  {
-    id: 'store-3',
-    name: 'Heavy Monsoon Raincoat & Pant Set',
-    category: 'Weather Protection',
-    price: 549,
-    description: '100% waterproof seam-sealed rain suit with hood and high-visibility neon reflective piping.',
-    inStock: true,
-  },
-  {
-    id: 'store-4',
-    name: 'Waterproof Handlebar Phone Mount & Charger',
-    category: 'Accessories',
-    price: 299,
-    description: 'Shock-absorbing silicone mount with 360-degree rotation and fast USB charging pass-through.',
-    inStock: true,
-  },
-];
+export const mockFeedoStoreItems: FeedoStoreItem[] = [];
 
 export const mockSkillLessons: FeedoSkillLesson[] = [
   {

@@ -2017,4 +2017,16 @@ export class DeliveryService {
 
     return record;
   }
+
+  async getVisibleStoreProducts() {
+    if (!this.prisma.isDbAvailable) return [];
+    try {
+      return await this.prisma.partnerStoreProduct.findMany({
+        where: { isVisible: true },
+        orderBy: { createdAt: 'desc' },
+      });
+    } catch {
+      return [];
+    }
+  }
 }

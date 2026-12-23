@@ -713,4 +713,99 @@ export class AdminService {
       return { slotBookings: [], incentiveRecords: [], driverEarnings: [] };
     }
   }
+
+  // ==========================================
+  // FEEDO PARTNER STORE PRODUCTS (ADMIN CRUD)
+  // ==========================================
+
+  async getStoreProducts() {
+    if (!this.prisma.isDbAvailable) return [];
+    return this.prisma.partnerStoreProduct.findMany({
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createStoreProduct(
+    body: {
+      name: string;
+      category?: string;
+      description?: string;
+      price: number;
+      pickupHub?: string;
+      imageUrl?: string | null;
+      inStock?: boolean;
+      isVisible?: boolean;
+    },
+    adminId: string,
+  ) {
+    const created = await this.prisma.partnerStoreProduct.create({
+      data: {
+        name: String(body.name || '').trim(),
+        category: String(body.category || 'Official Gear').trim(),
+        description: String(body.description || '').trim(),
+        price: Math.max(1, Math.round(Number(body.price) || 0)),
+        pickupHub: String(body.pickupHub || 'Indiranagar Partner Hub').trim(),
+        imageUrl: body.imageUrl ? String(body.imageUrl).trim() : null,
+        inStock: body.inStock !== false,
+        isVisible: body.isVisible !== false,
+      },
+    });
+    await this.auditService.log({
+      actorId: adminId,
+      action: 'CREATE_STORE_PRODUCT',
+      targetType: 'DELIVERY',
+      targetId: created.id,
+      details: { name: created.name, price: created.price },
+    });
+    return created;
+  }
+
+  async updateStoreProduct(
+    id: string,
+    body: {
+      name?: string;
+      category?: string;
+      description?: string;
+      price?: number;
+      pickupHub?: string;
+      imageUrl?: string | null;
+      inStock?: boolean;
+      isVisible?: boolean;
+    },
+    adminId: string,
+  ) {
+    const data: Record<string, unknown> = {};
+    if (body.name !== undefined) data.name = String(body.name).trim();
+    if (body.category !== undefined) data.category = String(body.category).trim();
+    if (body.description !== undefined) data.description = String(body.description).trim();
+    if (body.price !== undefined) data.price = Math.max(1, Math.round(Number(body.price) || 0));
+    if (body.pickupHub !== undefined) data.pickupHub = String(body.pickupHub).trim();
+    if (body.imageUrl !== undefined) data.imageUrl = body.imageUrl ? String(body.imageUrl).trim() : null;
+    if (body.inStock !== undefined) data.inStock = Boolean(body.inStock);
+    if (body.isVisible !== undefined) data.isVisible = Boolean(body.isVisible);
+
+    const updated = await this.prisma.partnerStoreProduct.update({
+      where: { id },
+      data,
+    });
+    await this.auditService.log({
+      actorId: adminId,
+      action: 'UPDATE_STORE_PRODUCT',
+      targetType: 'DELIVERY',
+      targetId: id,
+      details: data,
+    });
+    return updated;
+  }
+
+  async deleteStoreProduct(id: string, adminId: string) {
+    await this.prisma.partnerStoreProduct.delete({ where: { id } });
+    await this.auditService.log({
+      actorId: adminId,
+      action: 'DELETE_STORE_PRODUCT',
+      targetType: 'DELIVERY',
+      targetId: id,
+    });
+    return { success: true, id };
+  }
 }

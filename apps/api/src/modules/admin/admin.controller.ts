@@ -54,6 +54,56 @@ export class AdminController {
     return this.adminService.getSlotsAndIncentives();
   }
 
+  @Get('store-products')
+  async getStoreProducts() {
+    return this.adminService.getStoreProducts();
+  }
+
+  @Post('store-products')
+  async createStoreProduct(
+    @Body()
+    body: {
+      name: string;
+      category?: string;
+      description?: string;
+      price: number;
+      pickupHub?: string;
+      imageUrl?: string | null;
+      inStock?: boolean;
+      isVisible?: boolean;
+    },
+    @CurrentUser() admin: AuthenticatedUser,
+  ) {
+    return this.adminService.createStoreProduct(body, admin.id);
+  }
+
+  @Patch('store-products/:id')
+  async updateStoreProduct(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      name?: string;
+      category?: string;
+      description?: string;
+      price?: number;
+      pickupHub?: string;
+      imageUrl?: string | null;
+      inStock?: boolean;
+      isVisible?: boolean;
+    },
+    @CurrentUser() admin: AuthenticatedUser,
+  ) {
+    return this.adminService.updateStoreProduct(id, body, admin.id);
+  }
+
+  @Delete('store-products/:id')
+  async deleteStoreProduct(
+    @Param('id') id: string,
+    @CurrentUser() admin: AuthenticatedUser,
+  ) {
+    return this.adminService.deleteStoreProduct(id, admin.id);
+  }
+
   @Patch('delivery-partners/:id/status')
   async updateDeliveryPartnerStatus(
     @Param('id') id: string,

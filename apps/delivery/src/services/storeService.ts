@@ -1,10 +1,25 @@
 import { FeedoStoreItem } from '../types';
 import { mockFeedoStoreItems } from '../data/mockProfile';
 
-const STORAGE_KEY_PRODUCTS = 'feedo_partner_store_products_v2';
+const STORAGE_KEY_PRODUCTS = 'feedo_partner_store_products_v3';
+const LEGACY_STORAGE_KEY_PRODUCTS = 'feedo_partner_store_products_v2';
 const DB_NAME = 'FeedoPartnerStoreDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'products';
+
+const getStoreApiBaseUrl = (): string => {
+  const viteUrl = (import.meta as any)?.env?.VITE_API_BASE_URL;
+  if (viteUrl) return viteUrl;
+  const gProcess = (globalThis as any)?.process;
+  if (gProcess?.env?.REACT_APP_API_URL) return gProcess.env.REACT_APP_API_URL;
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    if (window.location.protocol === 'https:') return '/api/v1';
+    const host = window.location.hostname;
+    if (host === '10.0.2.2') return 'http://10.0.2.2:4000/api/v1';
+    return `http://${host}:4000/api/v1`;
+  }
+  return 'http://localhost:4000/api/v1';
+};
 
 export const STORE_CATEGORIES = [
   'Official Gear',
@@ -59,9 +74,10 @@ class StoreService {
 
       request.onupgradeneeded = (event: any) => {
         const db = event.target.result as IDBDatabase;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        if (db.objectStoreNames.contains(STORE_NAME)) {
+          db.deleteObjectStore(STORE_NAME);
         }
+        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       };
 
       request.onsuccess = (event: any) => {
@@ -84,10 +100,11 @@ class StoreService {
     if (this.memoryCache) return this.memoryCache;
 
     try {
+      localStorage.removeItem(LEGACY_STORAGE_KEY_PRODUCTS);
       const stored = localStorage.getItem(STORAGE_KEY_PRODUCTS);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           this.memoryCache = parsed;
           return parsed;
         }
@@ -96,14 +113,43 @@ class StoreService {
       console.warn('Failed to parse cached store products from localStorage', e);
     }
 
-    this.memoryCache = [...INITIAL_STORE_PRODUCTS];
+    this.memoryCache = [];
     return this.memoryCache;
   }
 
   /**
-   * Asynchronously retrieves all products from IndexedDB or LocalStorage
+   * Asynchronously retrieves all products from the AWS backend API (with local fallback)
    */
   public async getProducts(): Promise<FeedoStoreItem[]> {
+    try {
+      const res = await fetch(`${getStoreApiBaseUrl()}/delivery/store-products`);
+      if (res.ok) {
+        const raw = await res.json();
+        const remote: FeedoStoreItem[] = Array.isArray(raw)
+          ? raw.map((item: any) => ({
+              id: String(item.id),
+              name: String(item.name || ''),
+              category: String(item.category || 'Official Gear'),
+              description: String(item.description || ''),
+              price: Number(item.price) || 0,
+              pickupHub: String(item.pickupHub || 'Indiranagar Partner Hub'),
+              imageUrl: item.imageUrl || undefined,
+              images: item.imageUrl ? [item.imageUrl] : [],
+              inStock: item.inStock !== false,
+              isVisible: item.isVisible !== false,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+            }))
+          : [];
+        this.memoryCache = remote;
+        this.saveToLocalStorage(remote);
+        this.notifyListeners(remote);
+        return remote;
+      }
+    } catch (err) {
+      console.warn('Remote store products fetch failed, falling back to local cache', err);
+    }
+
     try {
       const db = await this.initDB();
       const products = await new Promise<FeedoStoreItem[]>((resolve, reject) => {
@@ -128,11 +174,7 @@ class StoreService {
       console.warn('IndexedDB read failed, falling back to localStorage', err);
     }
 
-    // Fallback to localStorage / initial products
-    const cached = this.getProductsSync();
-    // Seed to IndexedDB in background
-    this.seedInitialProducts(cached).catch(() => {});
-    return cached;
+    return this.getProductsSync();
   }
 
   /**

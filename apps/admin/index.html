@@ -886,7 +886,7 @@
               <input id="prdPrice" type="number" min="1" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
             </div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div>
               <label class="block text-yellow-200/70 mb-1">Description</label>
               <input id="prdDesc" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
@@ -894,6 +894,10 @@
             <div>
               <label class="block text-yellow-200/70 mb-1">Pickup Hub</label>
               <input id="prdHub" value="Indiranagar Partner Hub" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Product Image URL (Optional)</label>
+              <input id="prdImageUrl" placeholder="https://..." class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
             </div>
           </div>
           <div class="flex justify-end gap-2">
@@ -2286,12 +2290,12 @@
       { id: 'banner-5', badge: 'Refer & Earn', title: 'Earn ₹2,500 Per Rider Referral', description: 'Invite friends to join the Feedo fleet and earn bonus payouts on milestone trips.', ctaText: 'Invite Riders', actionDestination: 'profile', isVisible: true },
     ];
 
-    const DEFAULT_STORE_PRODUCTS = [
-      { id: 'store-1', name: 'Feedo Insulated Delivery Backpack (Thermal 45L)', category: 'Official Gear', description: 'Heavy-duty water-repellent bag with thermal foil lining to keep hot food piping hot and cold orders chilled.', price: 699, inStock: true, isVisible: true, pickupHub: 'Indiranagar Partner Hub' },
-      { id: 'store-2', name: 'Feedo Quick-Dry Partner Dry-Fit T-Shirt (Pack of 2)', category: 'Apparel', description: 'Breathable, sweat-wicking fabric with reflective safety strips for day and night visibility.', price: 349, inStock: true, isVisible: true, pickupHub: 'Indiranagar Partner Hub' },
-      { id: 'store-3', name: 'Heavy Monsoon Raincoat & Pant Set', category: 'Weather Protection', description: '100% waterproof seam-sealed rain suit with hood and high-visibility neon reflective piping.', price: 549, inStock: true, isVisible: true, pickupHub: 'Indiranagar Partner Hub' },
-      { id: 'store-4', name: 'Waterproof Handlebar Phone Mount & Charger', category: 'Accessories', description: 'Shock-absorbing silicone mount with 360-degree rotation and fast USB charging pass-through.', price: 299, inStock: true, isVisible: true, pickupHub: 'Indiranagar Partner Hub' },
-    ];
+    let cachedStoreProducts = [];
+    try { localStorage.removeItem('feedo_admin_store_products_v1'); } catch {}
+
+    function getStoredStoreProducts() {
+      return cachedStoreProducts;
+    }
 
     function getStoredBanners() {
       try {
@@ -2305,16 +2309,8 @@
       localStorage.setItem('feedo_admin_fleet_banners_v1', JSON.stringify(list));
     }
 
-    function getStoredStoreProducts() {
-      try {
-        const raw = localStorage.getItem('feedo_admin_store_products_v1');
-        if (raw) return JSON.parse(raw);
-      } catch {}
-      return DEFAULT_STORE_PRODUCTS.slice();
-    }
-
     function saveStoredStoreProducts(list) {
-      localStorage.setItem('feedo_admin_store_products_v1', JSON.stringify(list));
+      cachedStoreProducts = Array.isArray(list) ? list : [];
     }
 
     async function loadFleetOverview() {
@@ -2475,7 +2471,13 @@
       showToast('Restored 5 default banners');
     }
 
-    function loadStoreProducts() {
+    async function loadStoreProducts() {
+      try {
+        const list = await api('/admin/store-products');
+        cachedStoreProducts = Array.isArray(list) ? list : [];
+      } catch {
+        cachedStoreProducts = [];
+      }
       renderStoreProducts();
     }
 
@@ -2484,11 +2486,15 @@
       if (!container) return;
       const q = (document.getElementById('storeSearchInput')?.value || '').trim().toLowerCase();
       const cat = document.getElementById('storeCatFilter')?.value || 'ALL';
-      const list = getStoredStoreProducts().filter((p) => {
+      const list = cachedStoreProducts.filter((p) => {
         if (cat !== 'ALL' && p.category !== cat) return false;
         if (!q) return true;
-        return p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
+        return (p.name || '').toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q);
       });
+      if (list.length === 0) {
+        container.innerHTML = `<div class="col-span-full card-surface p-8 rounded-2xl text-center text-xs text-yellow-100/50">No products in Feedo Partner Store yet. Click <span class="text-yellow-300 font-semibold">+ Add Product</span> to showcase Feedo products.</div>`;
+        return;
+      }
       container.innerHTML = list.map((p) => `
         <div class="card-surface p-4 rounded-2xl flex flex-col justify-between space-y-3">
           <div>
@@ -2496,6 +2502,7 @@
               <span class="text-[10px] px-2 py-0.5 rounded bg-yellow-500/15 text-yellow-300 border border-yellow-500/30">${esc(p.category)}</span>
               <span class="text-[10px] px-2 py-0.5 rounded ${p.inStock ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}">${p.inStock ? 'In Stock' : 'Out of Stock'}</span>
             </div>
+            ${p.imageUrl ? `<img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" class="w-full h-32 object-cover rounded-xl mt-2 border border-yellow-700/20" />` : ''}
             <h3 class="font-heading font-bold text-sm text-white mt-2">${esc(p.name)}</h3>
             <p class="text-xs text-yellow-100/60 mt-1">${esc(p.description)}</p>
             <div class="text-xs text-yellow-300 font-bold mt-2">₹${Number(p.price).toFixed(0)} • <span class="font-normal text-yellow-100/50">${esc(p.pickupHub || 'Main Hub')}</span></div>
@@ -2514,7 +2521,7 @@
       const card = document.getElementById('storeEditorCard');
       card.classList.remove('hidden');
       if (id) {
-        const p = getStoredStoreProducts().find((x) => x.id === id);
+        const p = cachedStoreProducts.find((x) => x.id === id);
         if (p) {
           document.getElementById('storeEditorTitle').innerText = 'Edit Store Product';
           document.getElementById('prdId').value = p.id;
@@ -2523,6 +2530,7 @@
           document.getElementById('prdPrice').value = p.price;
           document.getElementById('prdDesc').value = p.description;
           document.getElementById('prdHub').value = p.pickupHub || 'Indiranagar Partner Hub';
+          document.getElementById('prdImageUrl').value = p.imageUrl || '';
           return;
         }
       }
@@ -2533,52 +2541,81 @@
       document.getElementById('prdPrice').value = '499';
       document.getElementById('prdDesc').value = '';
       document.getElementById('prdHub').value = 'Indiranagar Partner Hub';
+      document.getElementById('prdImageUrl').value = '';
     }
 
     function closeStoreModal() {
       document.getElementById('storeEditorCard').classList.add('hidden');
     }
 
-    function saveStoreProduct(e) {
+    async function saveStoreProduct(e) {
       e.preventDefault();
       const id = document.getElementById('prdId').value.trim();
-      const list = getStoredStoreProducts();
-      const entry = {
-        id: id || `prd-${Date.now()}`,
+      const payload = {
         name: document.getElementById('prdName').value.trim(),
         category: document.getElementById('prdCategory').value,
         price: Number(document.getElementById('prdPrice').value) || 0,
         description: document.getElementById('prdDesc').value.trim(),
         pickupHub: document.getElementById('prdHub').value.trim(),
-        inStock: true,
-        isVisible: true,
+        imageUrl: document.getElementById('prdImageUrl').value.trim() || null,
       };
-      const idx = list.findIndex((x) => x.id === entry.id);
-      if (idx >= 0) list[idx] = { ...list[idx], ...entry };
-      else list.unshift(entry);
-      saveStoredStoreProducts(list);
-      closeStoreModal();
-      renderStoreProducts();
-      showToast('Store product saved');
+      try {
+        if (id) {
+          await api(`/admin/store-products/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+          });
+        } else {
+          await api('/admin/store-products', {
+            method: 'POST',
+            body: JSON.stringify({ ...payload, inStock: true, isVisible: true }),
+          });
+        }
+        closeStoreModal();
+        await loadStoreProducts();
+        showToast('Store product saved');
+      } catch (err) {
+        showToast(err.message || 'Failed to save product');
+      }
     }
 
-    function toggleProductStock(id) {
-      const list = getStoredStoreProducts().map((p) => (p.id === id ? { ...p, inStock: !p.inStock } : p));
-      saveStoredStoreProducts(list);
-      renderStoreProducts();
+    async function toggleProductStock(id) {
+      const target = cachedStoreProducts.find((p) => p.id === id);
+      if (!target) return;
+      try {
+        await api(`/admin/store-products/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ inStock: !target.inStock }),
+        });
+        await loadStoreProducts();
+      } catch (err) {
+        showToast(err.message || 'Failed to update stock');
+      }
     }
 
-    function toggleProductVisible(id) {
-      const list = getStoredStoreProducts().map((p) => (p.id === id ? { ...p, isVisible: p.isVisible === false } : p));
-      saveStoredStoreProducts(list);
-      renderStoreProducts();
+    async function toggleProductVisible(id) {
+      const target = cachedStoreProducts.find((p) => p.id === id);
+      if (!target) return;
+      try {
+        await api(`/admin/store-products/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isVisible: target.isVisible === false }),
+        });
+        await loadStoreProducts();
+      } catch (err) {
+        showToast(err.message || 'Failed to update visibility');
+      }
     }
 
-    function deleteStoreProduct(id) {
+    async function deleteStoreProduct(id) {
       if (!confirm('Remove this item from the Feedo Partner Store?')) return;
-      saveStoredStoreProducts(getStoredStoreProducts().filter((p) => p.id !== id));
-      renderStoreProducts();
-      showToast('Product removed');
+      try {
+        await api(`/admin/store-products/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        await loadStoreProducts();
+        showToast('Product removed');
+      } catch (err) {
+        showToast(err.message || 'Failed to delete product');
+      }
     }
 
     function exportStoreJson() {
