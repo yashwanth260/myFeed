@@ -733,15 +733,7 @@ export class OrderService {
         { stage: 'ON_THE_WAY', label: 'On The Way', description: 'Rider is speeding towards your location', completed: false, active: false },
         { stage: 'DELIVERED', label: 'Delivered', description: 'Package handed over safely. Enjoy!', completed: false, active: false }
       ],
-      deliveryPartner: {
-        id: 'dp-771',
-        name: 'Rajesh Kumar',
-        phone: '+91 98450 12345',
-        photo: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-        rating: 4.9,
-        vehicleNumber: 'KA 03 HY 8821',
-        vehicleType: 'Electric Scooter (EV)'
-      },
+      deliveryPartner: undefined,
       estimatedDeliveryTime: '20-25 mins',
       createdAt: new Date().toISOString()
     };

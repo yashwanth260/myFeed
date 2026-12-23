@@ -74,9 +74,19 @@ export class DeliveryController {
   @Roles(Role.DELIVERY_PARTNER, Role.ADMIN)
   async getOffers(
     @Query('driverId') driverId?: string,
+    @Query('lat') lat?: string,
+    @Query('lng') lng?: string,
     @CurrentUser() user?: AuthenticatedUser,
   ) {
-    return this.deliveryService.fetchAvailableOffers(driverId || user?.id, user?.id, user?.phone);
+    const parsedLat = lat !== undefined ? Number(lat) : undefined;
+    const parsedLng = lng !== undefined ? Number(lng) : undefined;
+    return this.deliveryService.fetchAvailableOffers(
+      driverId || user?.id,
+      user?.id,
+      user?.phone,
+      Number.isFinite(parsedLat) ? parsedLat : undefined,
+      Number.isFinite(parsedLng) ? parsedLng : undefined,
+    );
   }
 
   @Post('offers/:orderId/accept')
@@ -106,8 +116,11 @@ export class DeliveryController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.DELIVERY_PARTNER, Role.ADMIN)
   @HttpCode(HttpStatus.OK)
-  async recordLocation(@Body() dto: RecordLocationDto) {
-    return this.deliveryService.recordLocation(dto);
+  async recordLocation(
+    @Body() dto: RecordLocationDto,
+    @CurrentUser() user?: AuthenticatedUser,
+  ) {
+    return this.deliveryService.recordLocation(dto, user?.id);
   }
 
   @Get('slots')

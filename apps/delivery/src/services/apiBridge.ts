@@ -116,9 +116,13 @@ export const deliveryApiBridge = {
   /**
    * Fetch Active Backend Offers for Driver
    */
-  async fetchAvailableOffers(driverId: string = 'usr-delivery-01'): Promise<any[]> {
+  async fetchAvailableOffers(driverId: string = 'usr-delivery-01', lat?: number, lng?: number): Promise<any[]> {
     try {
-      const res = await fetchWithDeliveryAuth(`${API_BASE_URL}/delivery/offers?driverId=${encodeURIComponent(driverId)}`);
+      const coordsQs =
+        typeof lat === 'number' && Number.isFinite(lat) && typeof lng === 'number' && Number.isFinite(lng)
+          ? `&lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`
+          : '';
+      const res = await fetchWithDeliveryAuth(`${API_BASE_URL}/delivery/offers?driverId=${encodeURIComponent(driverId)}${coordsQs}`);
       if (!res.ok) return [];
       const json = await res.json();
       const payload = json?.data ?? json;
@@ -162,16 +166,25 @@ export const deliveryApiBridge = {
   /**
    * Concurrency-safe atomic offer acceptance
    */
-  async acceptOffer(orderId: string, driverId: string = 'usr-delivery-01'): Promise<boolean> {
+  async acceptOffer(
+    orderId: string,
+    driverId: string = 'usr-delivery-01',
+  ): Promise<{ ok: boolean; conflict?: boolean; error?: string }> {
     try {
       const res = await fetchWithDeliveryAuth(`${API_BASE_URL}/delivery/offers/${encodeURIComponent(orderId)}/accept`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ driverId }),
       });
-      return res.ok;
+      if (res.ok) return { ok: true };
+      const json = await res.json().catch(() => null);
+      return {
+        ok: false,
+        conflict: res.status === 409,
+        error: json?.message || `Failed to accept order (${res.status})`,
+      };
     } catch {
-      return false;
+      return { ok: false, error: 'Network error while accepting order.' };
     }
   },
 

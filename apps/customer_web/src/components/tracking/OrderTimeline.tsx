@@ -82,40 +82,8 @@ export const OrderTimeline: React.FC<OrderTimelineProps> = ({
 
   return (
     <div className="space-y-6">
-      
-      {/* Simulation Controls for testing/demo (as requested in prompt) */}
-      <div className="p-3.5 rounded-2xl bg-feedo-card border border-feedo-gold/30 flex items-center justify-between gap-3 shadow-gold-sm">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-feedo-gold" />
-          <div>
-            <p className="text-xs font-bold text-white">Live Tracking Simulator</p>
-            <p className="text-[10px] text-gray-400">Step through all 8 backend order stages</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {!isDelivered ? (
-            <button
-              onClick={onAdvanceStage}
-              className="px-3 py-1.5 rounded-xl bg-gold-gradient text-black font-extrabold text-xs shadow hover:opacity-95 flex items-center gap-1.5 transition-all"
-            >
-              <Play className="w-3.5 h-3.5 fill-black" />
-              <span>Next Stage ▶</span>
-            </button>
-          ) : (
-            <button
-              onClick={onResetOrder}
-              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20 flex items-center gap-1.5 transition-all"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Demo</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Delivery Partner Card (if partner assigned or on the way) */}
-      {deliveryPartner && (
+      {/* Delivery Partner Card (only shown once a real nearby partner accepts) */}
+      {deliveryPartner ? (
         <div className="p-4 rounded-3xl bg-[#14141B] border border-feedo-gold/30 flex items-center justify-between gap-3 shadow-lg">
           <div className="flex items-center gap-3">
             <div className="relative">
@@ -161,6 +129,16 @@ export const OrderTimeline: React.FC<OrderTimelineProps> = ({
             >
               <MessageSquare className="w-4 h-4" />
             </button>
+          </div>
+        </div>
+      ) : (
+        <div className="p-4 rounded-3xl bg-[#14141B] border border-white/10 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-feedo-gold/15 border border-feedo-gold/30 flex items-center justify-center shrink-0">
+            <Sparkles className="w-5 h-5 text-feedo-gold animate-pulse" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-white">Finding nearest delivery partner</p>
+            <p className="text-[11px] text-gray-400">Assigning to an available rider closest to the restaurant...</p>
           </div>
         </div>
       )}

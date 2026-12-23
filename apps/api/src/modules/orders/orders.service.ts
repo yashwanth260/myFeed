@@ -498,6 +498,7 @@ export class OrdersService {
       orderId: newOrder.id,
       status: OrderStatus.PENDING,
     }).catch(() => { });
+    this.dispatchOrderTiered(newOrder.id).catch(() => { });
 
     // 9. Enqueue background verification task into BullMQ (non-blocking when Redis is offline)
     this.queuesService.addOrderJob('process-order-placement', {

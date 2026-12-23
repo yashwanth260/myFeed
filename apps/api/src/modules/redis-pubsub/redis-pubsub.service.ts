@@ -192,6 +192,14 @@ export class RedisPubSubService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  getRiderGeo(riderId?: string): { lat: number; lng: number; updatedAt: number } | null {
+    if (!riderId) return null;
+    const pos = this.inMemoryRiderGeo.get(riderId);
+    if (!pos) return null;
+    if (Date.now() - pos.updatedAt > 15 * 60 * 1000) return null;
+    return pos;
+  }
+
   async removeRiderGeo(riderId: string): Promise<void> {
     if (!riderId) return;
     this.inMemoryRiderGeo.delete(riderId);

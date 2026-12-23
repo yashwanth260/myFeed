@@ -406,7 +406,16 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
       }
 
       try {
-        const backendOffers = await deliveryApiBridge.fetchAvailableOffers(driverId);
+        let riderLat: number | undefined;
+        let riderLng: number | undefined;
+        try {
+          const cachedLoc = (window as any).__feedoLastRiderCoords;
+          if (cachedLoc && Number.isFinite(cachedLoc.lat) && Number.isFinite(cachedLoc.lng)) {
+            riderLat = cachedLoc.lat;
+            riderLng = cachedLoc.lng;
+          }
+        } catch {}
+        const backendOffers = await deliveryApiBridge.fetchAvailableOffers(driverId, riderLat, riderLng);
         if (!isCancelled && backendOffers && backendOffers.length > 0) {
           // Find first backend offer that has NOT already been accepted, declined or expired
           const bo = backendOffers.find(
@@ -442,9 +451,9 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
                 lng: bo.customer?.lng || 77.7126,
                 instructions: 'Leave at doorstep if bell not answered',
               },
-              distanceToPickup: 1.2,
+              distanceToPickup: Number((bo.distanceToPickupKm ?? 1.2).toFixed(1)),
               deliveryDistance: Number((bo.estimatedDistanceKm || 2.6).toFixed(1)),
-              totalDistance: Number(((bo.estimatedDistanceKm || 2.6) + 1.2).toFixed(1)),
+              totalDistance: Number(((bo.estimatedDistanceKm || 2.6) + (bo.distanceToPickupKm ?? 1.2)).toFixed(1)),
               estimatedEarnings: bo.payoutInr || (bo.payoutAmountPaise ? bo.payoutAmountPaise / 100 : 40.0),
               earningsBreakdown: {
                 deliveryEarning: bo.payoutInr || (bo.payoutAmountPaise ? bo.payoutAmountPaise / 100 : 25.0),
@@ -492,6 +501,17 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
       socket.on('order:status_updated', () => { checkOffers(); });
       socket.on('kitchen:ready_for_pickup', () => { checkOffers(); });
       socket.on('courier:dispatch_offered', () => { checkOffers(); });
+      socket.on('delivery:offer_claimed', (data: { orderId?: string }) => {
+        if (!data?.orderId) return;
+        markOfferHandled(data.orderId);
+        setOfferedOrder((prev) => {
+          if (prev?.id === data.orderId) {
+            orderAlertService.stopAlert();
+            return null;
+          }
+          return prev;
+        });
+      });
     };
 
     connectSocket();
@@ -639,7 +659,16 @@ export const DeliveryProvider: React.FC<{ children: ReactNode }> = ({ children }
 
     if (offeredOrder.id) {
       markOfferHandled(offeredOrder.id);
-      deliveryApiBridge.acceptOffer(offeredOrder.id, driverId);
+      const acceptRes = await deliveryApiBridge.acceptOffer(offeredOrder.id, driverId);
+      if (!acceptRes.ok) {
+        setOfferedOrder(null);
+        setRouteIncompatibleError(
+          acceptRes.conflict
+            ? 'This order was just accepted by another nearby delivery partner.'
+            : acceptRes.error || 'Could not accept this order. Please try another.',
+        );
+        return;
+      }
     }
 
     setActiveOrders((prev) => [...prev, accepted]);

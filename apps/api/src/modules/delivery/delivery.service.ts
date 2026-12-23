@@ -375,7 +375,13 @@ export class DeliveryService {
     return { success: true, driverId, isOnline: dto.isOnline };
   }
 
-  async fetchAvailableOffers(driverId: string = 'usr-delivery-01', authUserId?: string, authUserPhone?: string) {
+  async fetchAvailableOffers(
+    driverId: string = 'usr-delivery-01',
+    authUserId?: string,
+    authUserPhone?: string,
+    riderLat?: number,
+    riderLng?: number,
+  ) {
     const approval = await this.isPartnerApproved(driverId, authUserId, authUserPhone);
     if (!approval.approved) {
       return [];
@@ -385,8 +391,24 @@ export class DeliveryService {
       return this.getMockOffers();
     }
 
+    // Resolve this rider's live GPS position (from query params or latest telemetry)
+    const cachedGeo =
+      this.redisPubSub.getRiderGeo(driverId) ||
+      this.redisPubSub.getRiderGeo(authUserId);
+    const hasRiderGps =
+      (Number.isFinite(riderLat) && Number.isFinite(riderLng)) || Boolean(cachedGeo);
+    const activeRiderLat = Number.isFinite(riderLat) ? Number(riderLat) : cachedGeo?.lat;
+    const activeRiderLng = Number.isFinite(riderLng) ? Number(riderLng) : cachedGeo?.lng;
+
+    if (Number.isFinite(riderLat) && Number.isFinite(riderLng)) {
+      if (driverId) await this.redisPubSub.addRiderGeo(driverId, Number(riderLat), Number(riderLng));
+      if (authUserId && authUserId !== driverId) {
+        await this.redisPubSub.addRiderGeo(authUserId, Number(riderLat), Number(riderLng));
+      }
+    }
+
     try {
-      // Notify online riders immediately when an order is placed or being prepared/ready
+      // Notify online nearby riders immediately when an order is placed or being prepared/ready
       // Exclude stale/abandoned orders older than 2 hours so old test orders don't pop up on login
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
       const orders = await this.prisma.order.findMany({
@@ -415,25 +437,68 @@ export class DeliveryService {
           items: true,
         },
         orderBy: { createdAt: 'desc' },
-        take: 20,
+        take: 25,
       });
 
-      const sharedOffers = this.getMockOffers();
-      if (orders && orders.length > 0) {
-        const cfg = await this.settingsService.getConfig();
-        const dbOffers = orders.map((order) => {
-          const addr = order.addressSnapshot as any;
-          const distKm =
-            order.distanceKm && order.distanceKm > 0
-              ? order.distanceKm
-              : this.settingsService.calculateDistanceKm(
-                order.restaurant.latitude,
-                order.restaurant.longitude,
+      if (!orders || orders.length === 0) {
+        return [];
+      }
+
+      const cfg = await this.settingsService.getConfig();
+      const nowMs = Date.now();
+      const enrichedOffers: Array<{ offer: any; pickupDistKm: number }> = [];
+
+      for (const order of orders) {
+        const restLat = order.restaurant.latitude || 13.4355;
+        const restLng = order.restaurant.longitude || 77.7270;
+        let pickupDistKm = 0;
+
+        if (hasRiderGps && activeRiderLat !== undefined && activeRiderLng !== undefined) {
+          pickupDistKm = Number(
+            this.settingsService
+              .calculateDistanceKm(activeRiderLat, activeRiderLng, restLat, restLng)
+              .toFixed(2),
+          );
+
+          // Priority-wise wave gating: nearest riders (<= 3 km) get priority in first 25s,
+          // then <= 6 km (25-50s), then <= 10 km (> 50s). Riders > 10 km away are excluded.
+          const maxOfferRadiusKm = 10;
+          if (pickupDistKm > maxOfferRadiusKm) {
+            continue;
+          }
+
+          const orderAgeSec = (nowMs - new Date(order.createdAt).getTime()) / 1000;
+          const wave1Nearby = await this.redisPubSub.searchRidersGeo(restLat, restLng, 3);
+          let allowedRadiusKm = maxOfferRadiusKm;
+          if (orderAgeSec < 25 && wave1Nearby.length > 0) {
+            allowedRadiusKm = 3;
+          } else if (orderAgeSec < 50) {
+            const wave2Nearby = await this.redisPubSub.searchRidersGeo(restLat, restLng, 6);
+            if (wave2Nearby.length > 0) {
+              allowedRadiusKm = 6;
+            }
+          }
+
+          if (pickupDistKm > allowedRadiusKm) {
+            continue;
+          }
+        }
+
+        const addr = order.addressSnapshot as any;
+        const distKm =
+          order.distanceKm && order.distanceKm > 0
+            ? order.distanceKm
+            : this.settingsService.calculateDistanceKm(
+                restLat,
+                restLng,
                 addr?.latitude || 12.9716,
                 addr?.longitude || 77.5946,
               );
-          const payoutPaise = this.settingsService.calculateDriverPayoutPaise(cfg, distKm);
-          return {
+        const payoutPaise = this.settingsService.calculateDriverPayoutPaise(cfg, distKm);
+
+        enrichedOffers.push({
+          pickupDistKm,
+          offer: {
             id: order.id,
             orderId: order.id,
             orderNumber: order.orderNumber,
@@ -441,13 +506,14 @@ export class DeliveryService {
             status: order.orderStatus,
             payoutPaise,
             payoutInr: Number((payoutPaise / 100).toFixed(2)),
+            distanceToPickupKm: pickupDistKm,
             estimatedDistanceKm: distKm,
             estimatedDurationMin: Math.max(10, Math.round(distKm * 4)),
             restaurant: {
               name: order.restaurant.name,
               address: order.restaurant.address,
-              lat: order.restaurant.latitude || 13.4355,
-              lng: order.restaurant.longitude || 77.7270,
+              lat: restLat,
+              lng: restLng,
               phone: '+91 98765 43210',
             },
             customer: {
@@ -466,17 +532,16 @@ export class DeliveryService {
             pickupCode: order.pickupCode || '4821',
             deliveryOtp: order.deliveryOtp || '9102',
             placedAt: order.createdAt,
-          };
+          },
         });
-        const seen = new Set(dbOffers.map((o) => o.orderId));
-        return [...dbOffers, ...sharedOffers.filter((o) => !seen.has(o.orderId))];
       }
-      return sharedOffers;
-    } catch {
-      // Offline / dev fallback when DB container is booting
-    }
 
-    return this.getMockOffers();
+      return enrichedOffers
+        .sort((a, b) => a.pickupDistKm - b.pickupDistKm)
+        .map((e) => e.offer);
+    } catch {
+      return [];
+    }
   }
 
   private getMockOffers() {
@@ -633,7 +698,8 @@ export class DeliveryService {
       return createdAssignment;
     }, { timeout: 20000, maxWait: 10000 });
 
-    // 2. Broadcast courier assigned event to Customer & Restaurant room
+    // 2. Broadcast courier assigned event to Customer & Restaurant room,
+    // AND immediately notify all other couriers that this offer was claimed so it vanishes from their phones
     await this.wsGateway.broadcastToRoom(`order:${orderId}`, WsOrderEvent.COURIER_ASSIGNED, {
       orderId,
       courierId: assignment.driverId,
@@ -642,6 +708,18 @@ export class DeliveryService {
       payoutAmountPaise: assignment.payoutAmountPaise,
       assignedAt: new Date().toISOString(),
     });
+    this.wsGateway
+      .broadcastToRoom('couriers:all', 'delivery:offer_claimed', {
+        orderId,
+        acceptedByDriverId: assignment.driverId,
+      })
+      .catch(() => {});
+    this.wsGateway
+      .broadcastToRoom('couriers:all', 'delivery:offers_updated', {
+        orderId,
+        status: 'ASSIGNED',
+      })
+      .catch(() => {});
 
     await this.auditService.log({
       actorId: assignment.driverId,
@@ -878,6 +956,9 @@ export class DeliveryService {
       bearing: dto.coords.heading,
     });
     await this.redisPubSub.addRiderGeo(driverId, dto.coords.lat, dto.coords.lng);
+    if (dto.driverId && dto.driverId !== driverId) {
+      await this.redisPubSub.addRiderGeo(dto.driverId, dto.coords.lat, dto.coords.lng);
+    }
 
     // 2. Real-time broadcast to active order room & customer's private room
     if (dto.orderId) {
