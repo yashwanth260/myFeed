@@ -133,55 +133,168 @@ export const OrderDetailModal: React.FC = () => {
 
   const handlePrintBill = () => {
     if (!selectedOrder) return;
-    const logoUrl = `${window.location.origin}/feedo-logo.png`;
     const invNo = formatFeedoOrderId(selectedOrder.orderNumber || selectedOrder.id);
+    const ordAny = selectedOrder as any;
+    const restAny = restaurant as any;
 
-    const itemsRows = (selectedOrder.items || [])
+    const restName = (restaurant.restaurantName || 'Feedo Partner Kitchen').toUpperCase();
+    const restAddr = [restaurant.address, restaurant.city, restaurant.pincode].filter(Boolean).join(', ') || 'Bengaluru';
+    const restPhone = restAny.ownerPhone || restAny.phone || '—';
+    const restEmail = restAny.ownerEmail || 'feedodelivery@gmail.com';
+
+    const custName = ordAny.customer?.name || ordAny.customerName || 'Customer';
+    const custPhone = ordAny.customer?.phoneMasked || ordAny.customerPhone || '—';
+    const custAddr = ordAny.customer?.address || 'Delivery Order';
+    const riderName = ordAny.rider?.name || ordAny.deliveryPartnerName || '';
+    const riderPhone = ordAny.rider?.phone || ordAny.deliveryPartnerPhone || '';
+
+    const invoiceDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const invoiceTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+    const items = selectedOrder.items || [];
+    const computedItemSum = items.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 1), 0);
+    const subtotal = Number(selectedOrder.subtotal ?? computedItemSum) || computedItemSum;
+    const deliveryFee = Number(selectedOrder.deliveryFee ?? 0);
+    const platformFee = Number(selectedOrder.platformFee ?? 0);
+    const taxAmount = Number(ordAny.taxAmount ?? ordAny.gstAmount ?? 0);
+    const discount = Number(selectedOrder.discount ?? 0);
+    const totalAdjustments = Number((deliveryFee + platformFee + taxAmount - discount).toFixed(2));
+    const grandTotal = Number(selectedOrder.total ?? (subtotal + totalAdjustments));
+
+    const itemsRows = items
       .map(
         (it) =>
-          `<tr><td style="padding:5px 0;">${it.quantity} ${it.name} (₹${it.price})</td><td style="text-align:right;padding:5px 0;font-variant-numeric:tabular-nums;">₹${it.price * it.quantity}</td></tr>`,
+          `<tr>
+            <td style="padding:5px 0;color:#111827;">${it.quantity} ${it.name} (₹${Number(it.price).toFixed(2)})</td>
+            <td style="text-align:right;padding:5px 0;font-weight:600;color:#111827;font-variant-numeric:tabular-nums;">₹${(Number(it.price) * Number(it.quantity)).toFixed(2)}</td>
+          </tr>`,
       )
       .join('');
 
-    const thermalHtml = `<!doctype html><html><head><title>Bill ${invNo}</title>
+    const feeRows = [
+      `<tr><td style="padding:5px 0;color:#111827;">Delivery Fee</td><td style="text-align:right;padding:5px 0;font-weight:600;font-variant-numeric:tabular-nums;">₹${deliveryFee.toFixed(2)}</td></tr>`,
+      `<tr><td style="padding:5px 0;color:#111827;">Platform Fee</td><td style="text-align:right;padding:5px 0;font-weight:600;font-variant-numeric:tabular-nums;">₹${platformFee.toFixed(2)}</td></tr>`,
+      taxAmount > 0
+        ? `<tr><td style="padding:5px 0;color:#111827;">Taxes &amp; Packaging</td><td style="text-align:right;padding:5px 0;font-weight:600;font-variant-numeric:tabular-nums;">₹${taxAmount.toFixed(2)}</td></tr>`
+        : '',
+      discount > 0
+        ? `<tr><td style="padding:5px 0;color:#047857;">Promo / Coin Discount</td><td style="text-align:right;padding:5px 0;font-weight:600;color:#047857;font-variant-numeric:tabular-nums;">-₹${discount.toFixed(2)}</td></tr>`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('');
+
+    const thermalHtml = `<!doctype html><html><head><title>Invoice ${invNo}</title>
       <style>
-        @page { size: 80mm auto; margin: 4mm; }
-        body { font-family: monospace; width: 72mm; margin: 0 auto; color: #111; font-size: 12px; position: relative; background: #fff; }
-        .bill-wrap { position: relative; overflow: hidden; padding: 4px 0; }
+        @page { size: A4; margin: 16mm; }
+        * { box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 24px; color: #111827; background: #fff; font-size: 13px; line-height: 1.45; }
+        .page { max-width: 760px; margin: 0 auto; position: relative; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 22px; }
+        .rest-name { font-size: 17px; font-weight: 800; letter-spacing: 0.02em; margin: 0 0 4px 0; color: #111827; }
+        .muted { color: #374151; font-size: 12px; margin: 1px 0; }
+        .meta-right { text-align: right; font-size: 12px; color: #111827; }
+        .meta-right div { margin: 2px 0; }
+        .title-wrap { text-align: center; padding: 10px 0 14px 0; border-bottom: 1.5px solid #111827; margin-bottom: 18px; }
+        .title { font-size: 24px; font-weight: 800; margin: 0; color: #111827; }
+        .info-card { background: #f1f3f5; border-radius: 10px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 26px; }
+        .info-left { flex: 1; }
+        .info-name { font-size: 15px; font-weight: 800; color: #111827; margin-bottom: 2px; }
+        .info-divider { width: 1px; align-self: stretch; background: #9ca3af; }
+        .info-right { text-align: right; font-size: 12px; color: #1f2937; min-width: 210px; }
+        .info-right div { margin: 2px 0; }
+        .columns-wrap { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 22px; padding: 6px 0; }
         .watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0; }
-        .watermark img { width: 52mm; max-width: 85%; height: auto; object-fit: contain; opacity: 0.14; filter: grayscale(100%); }
-        .bill-content { position: relative; z-index: 1; }
-        h2, p { margin: 2px 0; }
-        table { width: 100%; border-collapse: collapse; margin: 8px 0; }
-        .line { border-top: 1px dashed #666; margin: 8px 0; }
-        .pickup { background: #fef3c7; border: 1px solid #d97706; padding: 6px; text-align: center; font-weight: bold; font-size: 15px; margin: 8px 0; }
+        .col { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; }
+        .col-head { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; padding-bottom: 8px; border-bottom: 1.5px solid #111827; margin-bottom: 8px; color: #111827; }
+        table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        .col-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; margin-top: 12px; border-top: 1.5px solid #111827; font-weight: 800; font-size: 13px; color: #111827; }
+        .total-bar { background: #f1f3f5; border-radius: 10px; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+        .total-label { font-size: 17px; font-weight: 800; color: #111827; }
+        .total-value { font-size: 26px; font-weight: 900; color: #111827; font-variant-numeric: tabular-nums; }
+        .routing { margin-bottom: 24px; font-size: 12px; color: #1f2937; }
+        .routing-title { font-weight: 800; font-size: 12.5px; margin-bottom: 4px; color: #111827; }
+        .footer { border-top: 1.5px solid #111827; padding-top: 14px; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 11px; color: #374151; }
+        .footer-divider { width: 1px; height: 32px; background: #9ca3af; }
       </style></head><body>
-      <div class="bill-wrap">
-        <div class="watermark"><img src="${logoUrl}" alt="Feedo Watermark" /></div>
-        <div class="bill-content">
-          <div style="text-align:center;margin-bottom:6px;">
-            <img src="${logoUrl}" alt="Feedo" style="height:40px;width:auto;max-width:140px;object-fit:contain;display:inline-block;" />
+      <div class="page">
+        <div class="header">
+          <div>
+            <h1 class="rest-name">${restName}</h1>
+            <p class="muted">${restAddr}</p>
+            <p class="muted">Phone: ${restPhone} | ${restEmail}</p>
           </div>
-          <h2 style="text-align:center;">${restaurant.restaurantName || 'Feedo Partner Kitchen'}</h2>
-          <p style="text-align:center;font-size:11px;">${restaurant.address || ''} ${restaurant.city || ''}</p>
-          <p style="text-align:center;font-size:11px;">Ph: ${restaurant.phone || ''}</p>
-          <div class="line"></div>
-          <p><strong>Order ID:</strong> ${invNo}</p>
-          <p><strong>Status:</strong> ${selectedOrder.status}</p>
-          <p><strong>Date:</strong> ${new Date().toLocaleString()}</p>
-          <p><strong>Customer:</strong> ${selectedOrder.customerName || 'Customer'} (${selectedOrder.customerPhone || ''})</p>
-          ${selectedOrder.deliveryPartnerName ? `<p><strong>Delivery Partner:</strong> ${selectedOrder.deliveryPartnerName} (${selectedOrder.deliveryPartnerPhone || ''})</p>` : ''}
-          ${selectedOrder.pickupCode ? `<div class="pickup">PICKUP CODE: ${selectedOrder.pickupCode}</div>` : ''}
-          <div class="line"></div>
-          <table>${itemsRows}</table>
-          <div class="line"></div>
-          <table>
-            <tr><td>Item Subtotal</td><td style="text-align:right;">₹${selectedOrder.subtotal}</td></tr>
-            <tr><td>Delivery Fee</td><td style="text-align:right;">₹${selectedOrder.deliveryFee}</td></tr>
-            <tr><td>Platform Fee</td><td style="text-align:right;">₹${selectedOrder.platformFee}</td></tr>
-            ${selectedOrder.discount > 0 ? `<tr><td>Discount</td><td style="text-align:right;">-₹${selectedOrder.discount}</td></tr>` : ''}
-            <tr><td style="font-weight:bold;font-size:14px;padding-top:6px;">TOTAL</td><td style="text-align:right;font-weight:bold;font-size:14px;padding-top:6px;">₹${selectedOrder.total}</td></tr>
-          </table>
+          <div class="meta-right">
+            <div><strong>Invoice date:</strong> ${invoiceDate} (${invoiceTime})</div>
+            <div><strong>Order status:</strong> ${selectedOrder.status}</div>
+            <div><strong>Invoice no:</strong> #${invNo}</div>
+          </div>
+        </div>
+
+        <div class="title-wrap">
+          <h2 class="title">Restaurant Payment Slip Invoice</h2>
+        </div>
+
+        <div class="info-card">
+          <div class="info-left">
+            <div class="info-name">${custName}</div>
+            <div class="muted">${custAddr}</div>
+            <div class="muted">Phone: ${custPhone}</div>
+          </div>
+          <div class="info-divider"></div>
+          <div class="info-right">
+            <div>Order ID: <strong>#${invNo}</strong></div>
+            <div>Payment: <strong>${selectedOrder.paymentMethod || 'ONLINE'}</strong> (${selectedOrder.paymentStatus || 'PAID'})</div>
+            ${selectedOrder.pickupCode ? `<div>Pickup Code: <strong>${selectedOrder.pickupCode}</strong></div>` : ''}
+          </div>
+        </div>
+
+        <div class="columns-wrap">
+          <div class="watermark">
+            <svg width="210" height="210" viewBox="0 0 100 120" fill="none" xmlns="http://www.w3.org/2000/svg" style="opacity:0.12;">
+              <path d="M50 5C25.15 5 5 25.15 5 50C5 80 50 115 50 115C50 115 95 80 95 50C95 25.15 74.85 5 50 5Z" fill="#9CA3AF" stroke="#6B7280" stroke-width="3"/>
+              <circle cx="50" cy="48" r="28" fill="#E5E7EB"/>
+              <path d="M41 28V48C41 51.5 43.5 54 47 54.8V74H53V54.8C56.5 54 59 51.5 59 48V28H55.5V43H52V28H48V43H44.5V28H41Z" fill="#6B7280"/>
+            </svg>
+          </div>
+
+          <div class="col">
+            <div>
+              <div class="col-head">Items Ordered</div>
+              <table>${itemsRows}</table>
+            </div>
+            <div class="col-foot">
+              <span>Item subtotal</span>
+              <span>₹${subtotal.toFixed(2)}</span>
+            </div>
+          </div>
+
+          <div class="col">
+            <div>
+              <div class="col-head">Adjustments, Taxes &amp; Fees</div>
+              <table>${feeRows}</table>
+            </div>
+            <div class="col-foot">
+              <span>Total adjustments</span>
+              <span>${totalAdjustments >= 0 ? `₹${totalAdjustments.toFixed(2)}` : `-₹${Math.abs(totalAdjustments).toFixed(2)}`}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="total-bar">
+          <span class="total-label">Net total amount</span>
+          <span class="total-value">₹${grandTotal.toFixed(2)}</span>
+        </div>
+
+        <div class="routing">
+          <div class="routing-title">Order &amp; fulfillment summary</div>
+          <div>Order: #${invNo} | Method: ${selectedOrder.paymentMethod || 'ONLINE'} | Placed: ${selectedOrder.createdAt || invoiceDate}${riderName ? ` | Rider: ${riderName}${riderPhone ? ` (${riderPhone})` : ''}` : ''}</div>
+        </div>
+
+        <div class="footer">
+          <div>Billing support: feedodelivery@gmail.com</div>
+          <div class="footer-divider"></div>
+          <div style="text-align:right;">Feedo Partner Kitchen Invoice • All amounts are in INR (₹) inclusive of applicable platform charges.</div>
         </div>
       </div>
     </body></html>`;
