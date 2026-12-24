@@ -122,18 +122,18 @@ export const CustomerCareModal: React.FC<CustomerCareModalProps> = ({
                 <a
                   key={contact.id}
                   href={contact.action}
-                  className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-amber-300 hover:bg-slate-100/70 transition-all group cursor-pointer shadow-xs"
+                  className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-amber-300 hover:bg-slate-100/70 transition-all group cursor-pointer shadow-xs overflow-hidden"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div className={`w-9 h-9 rounded-2xl ${contact.bg} ${contact.color} flex items-center justify-center flex-shrink-0 border shadow-xs`}>
                       <Icon size={18} />
                     </div>
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="text-xs sm:text-sm font-extrabold text-slate-900 group-hover:text-amber-800 transition-colors">
                         {contact.title}
                       </div>
-                      <div className="text-[11px] text-slate-500">{contact.subtitle}</div>
-                      <div className="text-xs font-mono font-bold text-slate-700 mt-0.5">{contact.number}</div>
+                      <div className="text-[11px] text-slate-500 leading-snug">{contact.subtitle}</div>
+                      <div className="text-xs font-mono font-bold text-slate-700 mt-0.5 break-all">{contact.number}</div>
                     </div>
                   </div>
 
