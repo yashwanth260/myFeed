@@ -17,8 +17,8 @@ export async function getCurrentDeviceGpsLocation(): Promise<{
         try {
           const pos = await Geolocation.getCurrentPosition({
             enableHighAccuracy: true,
-            timeout: 10000,
-            maximumAge: 5000,
+            timeout: 15000,
+            maximumAge: 0,
           });
           return {
             latitude: Number(pos.coords.latitude.toFixed(6)),

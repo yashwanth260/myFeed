@@ -18,6 +18,7 @@ import {
 import { PartnerProfile } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { deliveryApiBridge } from '../../services/apiBridge';
+import { getCurrentDeviceGpsLocation } from '../../utils/geolocation';
 import { BankDetailsModal } from './BankDetailsModal';
 
 interface DetailedMyProfileViewProps {
@@ -31,8 +32,8 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
 
   // Location Editing State
   const [isEditingLocation, setIsEditingLocation] = useState<boolean>(false);
-  const [editCity, setEditCity] = useState<string>(partner.city || 'Bengaluru');
-  const [editZone, setEditZone] = useState<string>(partner.currentZone || 'Indiranagar Zone');
+  const [editCity, setEditCity] = useState<string>(partner.city || '');
+  const [editZone, setEditZone] = useState<string>(partner.currentZone || '');
   const [editAddress, setEditAddress] = useState<string>(partner.address || '');
   const [editCoords, setEditCoords] = useState<{ lat: number; lng: number } | null>(
     typeof partner.latitude === 'number' && typeof partner.longitude === 'number'
@@ -44,8 +45,8 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
   const [locationSavedMsg, setLocationSavedMsg] = useState<string | null>(null);
 
   const openLocationEditor = () => {
-    setEditCity(partner.city || 'Bengaluru');
-    setEditZone(partner.currentZone || 'Indiranagar Zone');
+    setEditCity(partner.city || '');
+    setEditZone(partner.currentZone || '');
     setEditAddress(partner.address || '');
     setEditCoords(
       typeof partner.latitude === 'number' && typeof partner.longitude === 'number'
@@ -57,74 +58,66 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
     setIsEditingLocation(true);
   };
 
-  const handleDetectCurrentLocation = () => {
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      setLocationError('GPS is not supported in this browser. Please enter your city and zone manually.');
-      return;
-    }
+  const handleDetectCurrentLocation = async () => {
     setIsDetectingGps(true);
     setLocationError(null);
 
-    const onSuccess = async (pos: GeolocationPosition) => {
-      const lat = Number(pos.coords.latitude.toFixed(6));
-      const lng = Number(pos.coords.longitude.toFixed(6));
+    try {
+      const gps = await getCurrentDeviceGpsLocation();
+      const lat = Number(gps.latitude.toFixed(6));
+      const lng = Number(gps.longitude.toFixed(6));
       setEditCoords({ lat, lng });
 
-      try {
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`
-        );
-        if (res.ok) {
-          const data = await res.json();
-          const addr = data?.address || {};
-          const detectedCity = addr.city || addr.town || addr.state_district || addr.county || editCity;
-          const detectedArea =
-            addr.suburb || addr.neighbourhood || addr.quarter || addr.village || addr.road || '';
-          if (detectedCity) setEditCity(detectedCity);
-          if (detectedArea) setEditZone(detectedArea.includes('Zone') ? detectedArea : `${detectedArea} Zone`);
-          if (data?.display_name) setEditAddress(data.display_name);
-        }
-      } catch {
-        // Coordinates captured even if reverse geocoding is offline
-      } finally {
-        setIsDetectingGps(false);
-      }
-    };
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+      const isCapLocal = isHttps && (host === 'localhost' || host === '127.0.0.1');
+      const apiBase =
+        (import.meta as any)?.env?.VITE_API_BASE_URL ||
+        (isCapLocal
+          ? 'https://52-63-67-62.sslip.io/api/v1'
+          : isHttps
+            ? `${window.location.origin}/api/v1`
+            : `http://${host}:4000/api/v1`);
 
-    const tryIpFallback = async () => {
+      let resolved = false;
       try {
-        const ipRes = await fetch('https://ipwho.is/');
-        if (ipRes.ok) {
-          const ipData = await ipRes.json();
-          if (ipData?.success && typeof ipData.latitude === 'number' && typeof ipData.longitude === 'number') {
-            await onSuccess({ coords: { latitude: ipData.latitude, longitude: ipData.longitude } } as GeolocationPosition);
-            return;
+        const revRes = await fetch(`${apiBase}/maps/reverse-geocode?lat=${lat}&lng=${lng}`);
+        if (revRes.ok) {
+          const revJson = await revRes.json();
+          const rev = revJson?.data ?? revJson;
+          if (rev?.city) { setEditCity(rev.city); resolved = true; }
+          if (rev?.area || rev?.suburb || rev?.locality) {
+            const z = rev.area || rev.suburb || rev.locality;
+            setEditZone(z.includes('Zone') ? z : `${z} Zone`);
+          }
+          if (rev?.formattedAddress || rev?.displayName) {
+            setEditAddress(rev.formattedAddress || rev.displayName);
           }
         }
       } catch {}
+
+      if (!resolved) {
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`
+          );
+          if (res.ok) {
+            const data = await res.json();
+            const addr = data?.address || {};
+            const detectedCity = addr.city || addr.town || addr.state_district || addr.county || '';
+            const detectedArea =
+              addr.suburb || addr.neighbourhood || addr.quarter || addr.village || addr.road || '';
+            if (detectedCity) setEditCity(detectedCity);
+            if (detectedArea) setEditZone(detectedArea.includes('Zone') ? detectedArea : `${detectedArea} Zone`);
+            if (data?.display_name) setEditAddress(data.display_name);
+          }
+        } catch {}
+      }
+    } catch {
+      setLocationError('Unable to detect GPS location. Please enable device Location/GPS permission and retry.');
+    } finally {
       setIsDetectingGps(false);
-      setLocationError('Unable to detect GPS location. Please allow location permission or type your city & zone.');
-    };
-
-    if (!('geolocation' in navigator)) {
-      tryIpFallback();
-      return;
     }
-
-    navigator.geolocation.getCurrentPosition(
-      onSuccess,
-      () => {
-        // Fallback without high accuracy, then IP geolocation fallback
-        navigator.geolocation.getCurrentPosition(
-          onSuccess,
-          () => {
-            tryIpFallback();
-          },
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
-        );
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
-    );
   };
 
   const handleSaveLocation = async () => {
@@ -248,7 +241,7 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
               <Phone size={15} className="text-amber-600" />
               <span>Mobile Number</span>
             </div>
-            <span className="font-mono font-bold text-slate-900">{partner.phone || '+91 99999 99999'}</span>
+            <span className="font-mono font-bold text-slate-900">{partner.phone || '—'}</span>
           </div>
 
           {/* Joining Date */}
@@ -257,7 +250,7 @@ export const DetailedMyProfileView: React.FC<DetailedMyProfileViewProps> = ({ on
               <Calendar size={15} className="text-blue-500" />
               <span>Joining Date</span>
             </div>
-            <span className="font-bold text-slate-900">{partner.joiningDate || partner.partnerSince || '15 March 2025'}</span>
+            <span className="font-bold text-slate-900">{partner.joiningDate || partner.partnerSince || '—'}</span>
           </div>
 
           {/* Order Category */}

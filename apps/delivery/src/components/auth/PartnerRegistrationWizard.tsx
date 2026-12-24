@@ -1243,29 +1243,11 @@ export const PartnerRegistrationWizard: React.FC<PartnerRegistrationWizardProps>
                   onClick={async () => {
                     setIsDetectingLocation(true);
                     setLocationNotice('');
-                    const getCoords = (): Promise<{ lat: number; lng: number }> =>
-                      new Promise((resolve, reject) => {
-                        const ipFallback = async () => {
-                          try {
-                            const r = await fetch('https://ipwho.is/');
-                            const j = await r.json();
-                            if (j?.success && typeof j.latitude === 'number' && typeof j.longitude === 'number') {
-                              resolve({ lat: j.latitude, lng: j.longitude });
-                              return;
-                            }
-                          } catch { }
-                          reject(new Error('Location unavailable'));
-                        };
-                        if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
-                          navigator.geolocation.getCurrentPosition(
-                            (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-                            () => { ipFallback(); },
-                            { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
-                          );
-                        } else {
-                          ipFallback();
-                        }
-                      });
+                    const getCoords = async (): Promise<{ lat: number; lng: number }> => {
+                      const { getCurrentDeviceGpsLocation } = await import('../../utils/geolocation');
+                      const gps = await getCurrentDeviceGpsLocation();
+                      return { lat: gps.latitude, lng: gps.longitude };
+                    };
                     try {
                       const { lat, lng } = await getCoords();
                       const rev = await fetch(

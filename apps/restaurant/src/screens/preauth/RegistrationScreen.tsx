@@ -748,71 +748,11 @@ export const RegistrationScreen: React.FC = () => {
                       };
 
                       try {
-                        if (!('geolocation' in navigator)) {
-                          await tryIp();
-                          return;
-                        }
-                        const coords = await new Promise<{ lat: number; lng: number } | null>((resolve) => {
-                          let best: GeolocationPosition | null = null;
-                          let settled = false;
-                          let watchId: number | null = null;
-
-                          const finish = (pos: GeolocationPosition | null) => {
-                            if (settled) return;
-                            settled = true;
-                            if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-                            if (pos) {
-                              resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-                            } else {
-                              resolve(null);
-                            }
-                          };
-
-                          const timer = setTimeout(() => {
-                            if (best) {
-                              finish(best);
-                            } else {
-                              navigator.geolocation.getCurrentPosition(
-                                (p) => finish(p),
-                                () => finish(null),
-                                { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
-                              );
-                            }
-                          }, 3500);
-
-                          watchId = navigator.geolocation.watchPosition(
-                            (pos) => {
-                              if (!best || pos.coords.accuracy < best.coords.accuracy) {
-                                best = pos;
-                              }
-                              if (pos.coords.accuracy <= 50) {
-                                clearTimeout(timer);
-                                finish(pos);
-                              }
-                            },
-                            () => {
-                              clearTimeout(timer);
-                              navigator.geolocation.getCurrentPosition(
-                                (p) => finish(p),
-                                () => finish(null),
-                                { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
-                              );
-                            },
-                            { enableHighAccuracy: true, maximumAge: 10000 }
-                          );
-                        });
-
-                        if (coords) {
-                          await applyStoreCoords(coords.lat, coords.lng);
-                        } else {
-                          try {
-                            const { getCurrentDeviceGpsLocation } = await import('../../utils/geolocation');
-                            const fallback = await getCurrentDeviceGpsLocation();
-                            await applyStoreCoords(fallback.latitude, fallback.longitude);
-                          } catch {
-                            await tryIp();
-                          }
-                        }
+                        const { getCurrentDeviceGpsLocation } = await import('../../utils/geolocation');
+                        const gps = await getCurrentDeviceGpsLocation();
+                        await applyStoreCoords(gps.latitude, gps.longitude);
+                      } catch {
+                        await tryIp();
                       } finally {
                         setIsDetectingGps(false);
                       }
