@@ -171,7 +171,28 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             </div>
 
-            <div className="p-5 max-h-[60vh] overflow-y-auto space-y-4">
+            <div className="p-5 max-h-[65vh] overflow-y-auto space-y-4">
+              {/* Complete Coins Logic Guide */}
+              <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/10 via-white/5 to-transparent border border-feedo-gold/25 space-y-2">
+                <p className="text-[11px] font-black uppercase tracking-wider text-feedo-gold">
+                  How Feedo Coins Work
+                </p>
+                <ul className="space-y-1.5 text-[11px] text-gray-300 leading-relaxed">
+                  <li>
+                    <strong className="text-white">• Earn on Every Order:</strong> Get up to <strong className="text-feedo-gold">50 varying coins</strong> on every delivered Food, Feedo Mart, or Feedo Meat order.
+                  </li>
+                  <li>
+                    <strong className="text-white">• 15-Day Validity:</strong> Each order&apos;s gained coins remain valid for <strong className="text-amber-300">15 days</strong> from the date earned (today&apos;s order expires 15 days from today; tomorrow&apos;s expires 15 days from tomorrow).
+                  </li>
+                  <li>
+                    <strong className="text-white">• Oldest Used First (FIFO):</strong> At checkout, your earliest-expiring coins are automatically redeemed first so you never lose older coins.
+                  </li>
+                  <li>
+                    <strong className="text-white">• Coin Value:</strong> <strong className="text-feedo-gold">{coinsPerRupee} Feedo Coins = ₹1</strong> instant discount on orders.
+                  </li>
+                </ul>
+              </div>
+
               {nextExpiring && (
                 <div className={`p-3 rounded-2xl border flex items-center gap-2.5 text-xs font-semibold ${
                   nextExpiring.daysLeft <= 3
