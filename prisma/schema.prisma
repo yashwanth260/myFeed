@@ -115,6 +115,7 @@ model User {
   auditLogs             AuditLog[]
   driverEarnings        DriverEarning[]
   coinTransactions      CoinTransaction[]
+  coinBatches           CoinBatch[]
   disputes              DisputeTicket[]        @relation("CustomerDisputes")
   assignedDisputes      DisputeTicket[]        @relation("AdminAssignedDisputes")
   disputeMessages       DisputeMessage[]
@@ -701,12 +702,29 @@ model PlatformConfig {
   updatedAt                  DateTime @updatedAt
 }
 
+model CoinBatch {
+  id           String   @id @default(uuid())
+  userId       String
+  orderId      String?  @unique
+  earnedAmount Int
+  remaining    Int
+  earnedDate   DateTime @db.Date
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, earnedDate, createdAt])
+  @@index([userId, expiresAt])
+}
+
 model CoinTransaction {
   id              String    @id @default(uuid())
   userId          String
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   orderId         String?
-  type            String    // EARN | REDEEM | ADMIN_ADD | ADMIN_DEDUCT
+  batchId         String?
+  type            String    // EARN | REDEEM | EXPIRE | REVERSAL | ADMIN_ADD | ADMIN_DEDUCT
   amount          Int       // positive for credit, negative for debit
   rupeeValuePaise Int       @default(0)
   reason          String    @default("")

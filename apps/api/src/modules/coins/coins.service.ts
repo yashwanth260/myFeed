@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,12 +12,31 @@ const COIN_EXPIRY_DAYS = 15;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 @Injectable()
-export class CoinsService {
+export class CoinsService implements OnModuleInit, OnModuleDestroy {
+  private expiryTimer: NodeJS.Timeout | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
     private readonly auditService: AuditService,
   ) {}
+
+  onModuleInit() {
+    setTimeout(() => {
+      this.expireStaleBatches().catch(() => {});
+    }, 8000);
+    // Re-check every 6 hours so expired batches are cleaned up automatically
+    this.expiryTimer = setInterval(() => {
+      this.expireStaleBatches().catch(() => {});
+    }, 6 * 60 * 60 * 1000);
+  }
+
+  onModuleDestroy() {
+    if (this.expiryTimer) {
+      clearInterval(this.expiryTimer);
+      this.expiryTimer = null;
+    }
+  }
 
   private computeVaryingOrderCoins(configuredMax: number): number {
     const maxCap = Math.min(50, Math.max(5, Math.round(Number(configuredMax) || 50)));
@@ -146,6 +165,8 @@ export class CoinsService {
     const coinsNeeded = canRedeem ? 0 : minRedeemCoins - user.coinsBalance;
     const minRedeemRupees = Math.floor(minRedeemCoins / coinsPerRupee);
 
+    const { dailyBreakdown, nextExpiring } = await this.buildDailyBreakdown(userId, coinsPerRupee);
+
     return {
       userId: user.id,
       coinsBalance: user.coinsBalance,
@@ -161,6 +182,8 @@ export class CoinsService {
       statusMessage: canRedeem
         ? `Congratulations! You can now redeem ₹${minRedeemRupees}.`
         : `Collect ${coinsNeeded.toLocaleString('en-IN')} more coins to unlock redemption.`,
+      dailyBreakdown,
+      nextExpiring,
       transactions: this.enrichTransactionsWithExpiry(transactions),
     };
   }
@@ -208,10 +231,22 @@ export class CoinsService {
       }
 
       const rupeeValuePaise = Math.round((coinsToCredit / Number(cfg.coinsPerRupee || 100)) * 100);
+      const batch = await tx.coinBatch.create({
+        data: {
+          userId,
+          orderId,
+          earnedAmount: coinsToCredit,
+          remaining: coinsToCredit,
+          earnedDate: new Date(),
+          expiresAt,
+        },
+      });
+
       await tx.coinTransaction.create({
         data: {
           userId,
           orderId,
+          batchId: batch.id,
           type: 'EARN',
           amount: coinsToCredit,
           rupeeValuePaise,
@@ -348,6 +383,23 @@ export class CoinsService {
 
     const rupeeDiscount = Math.floor(requestedCoins / coinsPerRupee);
     const coinDiscountPaise = rupeeDiscount * 100;
+
+    // FIFO deduction from active CoinBatch records
+    const now = new Date();
+    const activeBatches = await tx.coinBatch.findMany({
+      where: { userId, remaining: { gt: 0 }, expiresAt: { gt: now } },
+      orderBy: [{ earnedDate: 'asc' }, { createdAt: 'asc' }],
+    });
+    let toDeduct = requestedCoins;
+    for (const batch of activeBatches) {
+      if (toDeduct <= 0) break;
+      const take = Math.min(batch.remaining, toDeduct);
+      await tx.coinBatch.updateMany({
+        where: { id: batch.id, remaining: { gte: take } },
+        data: { remaining: { decrement: take } },
+      });
+      toDeduct -= take;
+    }
 
     await tx.user.update({
       where: { id: userId },
@@ -528,5 +580,120 @@ export class CoinsService {
 
       return { user: updatedUser, transaction: txRecord };
     });
+  }
+
+  private async buildDailyBreakdown(userId: string, coinsPerRupee: number) {
+    if (!this.prisma.isDbAvailable) return { dailyBreakdown: [], nextExpiring: null };
+    const now = new Date();
+    try {
+      const activeBatches = await this.prisma.coinBatch.findMany({
+        where: { userId, remaining: { gt: 0 }, expiresAt: { gt: now } },
+        orderBy: [{ earnedDate: 'asc' }, { createdAt: 'asc' }],
+      });
+      const dailyMap = new Map<
+        string,
+        { date: string; earnedTotal: number; remaining: number; valueInr: number; expiresAt: string; daysLeft: number }
+      >();
+      for (const batch of activeBatches) {
+        const dateKey = batch.earnedDate.toISOString().split('T')[0];
+        const daysLeft = Math.max(1, Math.ceil((batch.expiresAt.getTime() - now.getTime()) / MS_PER_DAY));
+        if (!dailyMap.has(dateKey)) {
+          dailyMap.set(dateKey, {
+            date: dateKey,
+            earnedTotal: batch.earnedAmount,
+            remaining: batch.remaining,
+            valueInr: Number((batch.remaining / coinsPerRupee).toFixed(2)),
+            expiresAt: batch.expiresAt.toISOString(),
+            daysLeft,
+          });
+        } else {
+          const entry = dailyMap.get(dateKey)!;
+          entry.earnedTotal += batch.earnedAmount;
+          entry.remaining += batch.remaining;
+          entry.valueInr = Number((entry.remaining / coinsPerRupee).toFixed(2));
+        }
+      }
+      const orderedDays = Array.from(dailyMap.values());
+      return {
+        dailyBreakdown: orderedDays.slice().reverse(),
+        nextExpiring: orderedDays.length > 0 ? orderedDays[0] : null,
+      };
+    } catch {
+      return { dailyBreakdown: [], nextExpiring: null };
+    }
+  }
+
+  async previewRedemption(userId: string, orderSubtotalInr: number, requestedCoins?: number) {
+    const cfg = await this.settingsService.getConfig();
+    const coinsPerRupee = Number(cfg.coinsPerRupee || 100);
+    if (!this.prisma.isDbAvailable) {
+      return { available: 0, maxUsable: 0, willUse: 0, discountInr: 0, fifoBreakdown: [] };
+    }
+    const now = new Date();
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { coinsBalance: true } });
+    const available = Number(user?.coinsBalance || 0);
+    const maxForSubtotal = Math.floor(Math.max(0, orderSubtotalInr) * coinsPerRupee);
+    const maxUsable = Math.max(0, Math.min(available, maxForSubtotal));
+    const willUse =
+      requestedCoins === undefined ? maxUsable : Math.min(maxUsable, Math.max(0, Math.floor(requestedCoins)));
+
+    const activeBatches = await this.prisma.coinBatch.findMany({
+      where: { userId, remaining: { gt: 0 }, expiresAt: { gt: now } },
+      orderBy: [{ earnedDate: 'asc' }, { createdAt: 'asc' }],
+    });
+    let rem = willUse;
+    const fifoBreakdown: { date: string; used: number; expiresAt: string }[] = [];
+    for (const batch of activeBatches) {
+      if (rem <= 0) break;
+      const take = Math.min(batch.remaining, rem);
+      fifoBreakdown.push({
+        date: batch.earnedDate.toISOString().split('T')[0],
+        used: take,
+        expiresAt: batch.expiresAt.toISOString(),
+      });
+      rem -= take;
+    }
+
+    return {
+      available,
+      maxUsable,
+      willUse,
+      discountInr: Number((willUse / coinsPerRupee).toFixed(2)),
+      remainingAfterOrder: available - willUse,
+      fifoBreakdown,
+    };
+  }
+
+  async expireStaleBatches() {
+    if (!this.prisma.isDbAvailable) return { expiredCount: 0 };
+    const now = new Date();
+    const expiredBatches = await this.prisma.coinBatch.findMany({
+      where: { remaining: { gt: 0 }, expiresAt: { lte: now } },
+    });
+    for (const batch of expiredBatches) {
+      await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.coinBatch.updateMany({
+          where: { id: batch.id, remaining: { gt: 0 } },
+          data: { remaining: 0 },
+        });
+        if (updated.count > 0) {
+          await tx.coinTransaction.create({
+            data: {
+              userId: batch.userId,
+              batchId: batch.id,
+              type: 'EXPIRE',
+              amount: -batch.remaining,
+              rupeeValuePaise: 0,
+              reason: `Expired after 15 days (earned on ${batch.earnedDate.toISOString().split('T')[0]})`,
+            },
+          });
+          await tx.user.updateMany({
+            where: { id: batch.userId, coinsBalance: { gte: batch.remaining } },
+            data: { coinsBalance: { decrement: batch.remaining } },
+          });
+        }
+      });
+    }
+    return { expiredCount: expiredBatches.length };
   }
 }

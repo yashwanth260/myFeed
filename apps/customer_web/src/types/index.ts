@@ -328,9 +328,20 @@ export interface FeedoCoinConfig {
   updated_by?: string;
 }
 
+export interface CoinDailyEntry {
+  date: string;
+  earnedTotal: number;
+  remaining: number;
+  valueInr: number;
+  expiresAt: string;
+  daysLeft: number;
+}
+
 export interface CoinWalletResponse {
   wallet: FeedoCoinWallet;
   transactions: FeedoCoinTransaction[];
+  daily_breakdown?: CoinDailyEntry[];
+  next_expiring?: CoinDailyEntry | null;
   conversion_rate: {
     coins: number;
     rupees: number;

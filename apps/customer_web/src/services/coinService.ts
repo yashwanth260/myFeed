@@ -162,6 +162,8 @@ class CoinService {
           return {
             wallet: mappedWallet,
             transactions: mappedTxs,
+            daily_breakdown: Array.isArray(d.dailyBreakdown) ? d.dailyBreakdown : [],
+            next_expiring: d.nextExpiring || null,
             conversion_rate: {
               coins: Number(d.coinsPerRupee || 100),
               rupees: 1,

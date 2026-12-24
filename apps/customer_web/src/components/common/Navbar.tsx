@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { coinService, coinsToRupees } from '../../services/coinService';
-import { FeedoCoinTransaction } from '../../types';
+import { CoinDailyEntry, FeedoCoinTransaction } from '../../types';
 import { FeedoLogo } from './FeedoLogo';
 import { FeedoCoinIcon } from './FeedoCoinIcon';
 import { Bell, Clock, Search, Sparkles, X } from 'lucide-react';
@@ -25,6 +25,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [coinBalance, setCoinBalance] = useState<number>(0);
   const [coinsPerRupee, setCoinsPerRupee] = useState<number>(100);
   const [coinTransactions, setCoinTransactions] = useState<FeedoCoinTransaction[]>([]);
+  const [dailyBreakdown, setDailyBreakdown] = useState<CoinDailyEntry[]>([]);
+  const [nextExpiring, setNextExpiring] = useState<CoinDailyEntry | null>(null);
   const [isCoinsModalOpen, setIsCoinsModalOpen] = useState<boolean>(false);
 
   const refreshCoinsWallet = useCallback(() => {
@@ -38,6 +40,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       if (Array.isArray(res?.transactions)) {
         setCoinTransactions(res.transactions);
       }
+      setDailyBreakdown(Array.isArray(res?.daily_breakdown) ? res.daily_breakdown : []);
+      setNextExpiring(res?.next_expiring || null);
     });
   }, [user]);
 
@@ -167,10 +171,57 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             </div>
 
-            <div className="p-5 max-h-[60vh] overflow-y-auto space-y-3">
+            <div className="p-5 max-h-[60vh] overflow-y-auto space-y-4">
+              {nextExpiring && (
+                <div className={`p-3 rounded-2xl border flex items-center gap-2.5 text-xs font-semibold ${
+                  nextExpiring.daysLeft <= 3
+                    ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                }`}>
+                  <Clock className="w-4 h-4 flex-shrink-0" />
+                  <span>
+                    {nextExpiring.remaining} coins (₹{nextExpiring.valueInr.toFixed(2)}) expiring in {nextExpiring.daysLeft}{' '}
+                    {nextExpiring.daysLeft === 1 ? 'day' : 'days'}
+                  </span>
+                </div>
+              )}
+
+              {dailyBreakdown.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Daily Coin Breakdown (FIFO)</p>
+                    <span className="text-[10px] text-gray-500">Oldest used first</span>
+                  </div>
+                  {dailyBreakdown.map((entry) => {
+                    const pct = entry.earnedTotal > 0 ? Math.min(100, Math.max(0, (entry.remaining / entry.earnedTotal) * 100)) : 0;
+                    return (
+                      <div key={entry.date} className="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-white">
+                            {new Date(entry.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                          </span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            entry.daysLeft <= 3 ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'
+                          }`}>
+                            {entry.daysLeft}d left
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-gray-300">
+                          <span>{entry.remaining} / {entry.earnedTotal} coins left</span>
+                          <span className="font-bold text-feedo-gold">₹{entry.valueInr.toFixed(2)}</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                          <div className="h-full rounded-full bg-feedo-gold" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               {(() => {
                 const gainedTxs = coinTransactions.filter((t) => Number(t.coins || 0) > 0 && t.transaction_type !== 'REDEEMED_ORDER');
-                if (gainedTxs.length === 0) {
+                if (gainedTxs.length === 0 && dailyBreakdown.length === 0) {
                   return (
                     <div className="text-center py-8 space-y-2">
                       <Sparkles className="w-8 h-8 text-feedo-gold/70 mx-auto" />

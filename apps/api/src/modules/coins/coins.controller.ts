@@ -18,6 +18,18 @@ export class CoinsController {
     return this.coinsService.getWallet(user.id);
   }
 
+  @Get('coins/preview')
+  @Roles(Role.CUSTOMER, Role.ADMIN)
+  async previewRedemption(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('subtotal') subtotalRaw: string,
+    @Query('coins') coinsRaw?: string,
+  ) {
+    const subtotal = Number(subtotalRaw || 0);
+    const requestedCoins = coinsRaw !== undefined ? Number(coinsRaw) : undefined;
+    return this.coinsService.previewRedemption(user.id, subtotal, requestedCoins);
+  }
+
   @Get('admin/coins')
   @Roles(Role.ADMIN)
   async adminGetCoins(@Query('search') search?: string) {
