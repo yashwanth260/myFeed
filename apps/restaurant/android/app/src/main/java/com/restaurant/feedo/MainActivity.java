@@ -29,6 +29,10 @@ public class MainActivity extends BridgeActivity {
             controller.setAppearanceLightNavigationBars(false);
         }
         if (this.bridge != null && this.bridge.getWebView() != null) {
+            android.webkit.WebSettings ws = this.bridge.getWebView().getSettings();
+            ws.setSupportZoom(false);
+            ws.setBuiltInZoomControls(false);
+            ws.setDisplayZoomControls(false);
             this.bridge.getWebView().addJavascriptInterface(new AndroidPrintBridge(), "FeedoAndroidPrint");
         }
     }
