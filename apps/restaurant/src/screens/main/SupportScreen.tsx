@@ -22,12 +22,52 @@ export const SupportScreen: React.FC = () => {
   const [activeFaqCat, setActiveFaqCat] = useState('ALL');
   const [isChatModalOpen, setIsChatModalOpen] = useState(false);
   const [activeOrderIdForChat, setActiveOrderIdForChat] = useState<string | undefined>(undefined);
+  const [isCreateTicketOpen, setIsCreateTicketOpen] = useState(false);
+  const [ticketSubject, setTicketSubject] = useState('');
+  const [ticketPriority, setTicketPriority] = useState<'High' | 'Medium' | 'Low'>('Medium');
+  const [ticketDetails, setTicketDetails] = useState('');
 
-  const tickets = [
+  const defaultTickets = [
     { id: 'TKT-9912', subject: 'Rider ETA Delay on Koramangala 4th Block Signal', priority: 'High', status: 'In Progress', time: '10 mins ago', agent: 'Sandeep (FEEDO Dispatch)' },
     { id: 'TKT-9884', subject: 'Payout Statement Tax Deduction Reconciliation', priority: 'Medium', status: 'Resolved', time: 'Yesterday', agent: 'Divya (Finance Support)' },
     { id: 'TKT-9850', subject: 'Menu Item Photo Watermark Update Request', priority: 'Low', status: 'Resolved', time: '16 Sep', agent: 'Merchant Catalog Ops' },
   ];
+
+  const [tickets, setTickets] = useState(() => {
+    try {
+      const saved = localStorage.getItem('feedo_restaurant_support_tickets_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return defaultTickets;
+  });
+
+  const handleCreateTicket = (e: React.FormEvent) => {
+    e.preventDefault();
+    const subject = ticketSubject.trim();
+    if (!subject) return;
+    const newTicket = {
+      id: `TKT-${Math.floor(1000 + Math.random() * 9000)}`,
+      subject,
+      priority: ticketPriority,
+      status: 'In Progress',
+      time: 'Just now',
+      agent: 'FEEDO Partner Desk',
+      details: ticketDetails.trim(),
+    };
+    const updated = [newTicket, ...tickets];
+    setTickets(updated);
+    try {
+      localStorage.setItem('feedo_restaurant_support_tickets_v1', JSON.stringify(updated));
+    } catch {}
+    setTicketSubject('');
+    setTicketPriority('Medium');
+    setTicketDetails('');
+    setIsCreateTicketOpen(false);
+    showToast(`Support ticket ${newTicket.id} created`, 'success');
+  };
 
   const faqs = [
     { cat: 'Orders', q: 'How do I handle an order if a menu item suddenly goes out of stock?', a: 'You can reject the incoming order within 30 seconds by selecting "Item Unavailable", or toggle the dish to "Out of Stock" immediately in the Menu tab to pause new customer orders.' },
@@ -111,8 +151,9 @@ export const SupportScreen: React.FC = () => {
             <p className="text-xs text-slate-500">Track inquiries escalated to dispatch or finance</p>
           </div>
           <button
-            onClick={() => showToast('New support ticket form opened', 'info')}
-            className="text-xs font-bold text-feedo-600 hover:underline"
+            type="button"
+            onClick={() => setIsCreateTicketOpen(true)}
+            className="text-xs font-bold text-feedo-600 hover:underline cursor-pointer"
           >
             + Create Ticket
           </button>
@@ -209,6 +250,85 @@ export const SupportScreen: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* Create Support Ticket Modal */}
+      {isCreateTicketOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
+          onClick={() => setIsCreateTicketOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateTicket}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">Create Support Ticket</h3>
+              <button
+                type="button"
+                onClick={() => setIsCreateTicketOpen(false)}
+                className="text-xs font-bold text-slate-400 hover:text-slate-800 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Subject *</label>
+                <input
+                  type="text"
+                  required
+                  value={ticketSubject}
+                  onChange={(e) => setTicketSubject(e.target.value)}
+                  placeholder="e.g. Settlement delay or order issue"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-none focus:border-feedo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Priority</label>
+                <select
+                  value={ticketPriority}
+                  onChange={(e) => setTicketPriority(e.target.value as 'High' | 'Medium' | 'Low')}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-none focus:border-feedo-500"
+                >
+                  <option value="High">High Priority</option>
+                  <option value="Medium">Medium Priority</option>
+                  <option value="Low">Low Priority</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Details (Optional)</label>
+                <textarea
+                  rows={3}
+                  value={ticketDetails}
+                  onChange={(e) => setTicketDetails(e.target.value)}
+                  placeholder="Describe your issue..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-none focus:border-feedo-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsCreateTicketOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#B8860B] text-white text-xs font-bold shadow-sm cursor-pointer"
+              >
+                Submit Ticket
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Live AI Dispatch Agent Modal */}
       <FeedoDispatchAgentModal
