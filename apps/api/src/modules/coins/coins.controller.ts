@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { CoinsService } from './coins.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -43,6 +43,30 @@ export class CoinsController {
     @CurrentUser() admin: AuthenticatedUser,
     @Body() body: any,
   ) {
-    return this.coinsService.adminAdjustCoins(admin.id, body.userId, body.amount, body.reason);
+    return this.coinsService.adminAdjustCoins(admin.id, body.userId, body.amount, body.reason, body.expiryDays);
+  }
+
+  @Get('admin/coins/:userId/batches')
+  @Roles(Role.ADMIN)
+  async adminGetUserBatches(@Param('userId') userId: string) {
+    return this.coinsService.adminGetUserBatches(userId);
+  }
+
+  @Patch('admin/coins/batches/:batchId')
+  @UseGuards(AdminWriteGuard)
+  @Roles(Role.ADMIN)
+  async adminUpdateBatch(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param('batchId') batchId: string,
+    @Body() body: { remaining?: number; expiryDays?: number; expireNow?: boolean },
+  ) {
+    return this.coinsService.adminUpdateBatch(admin.id, batchId, body);
+  }
+
+  @Post('admin/coins/expire-stale')
+  @UseGuards(AdminWriteGuard)
+  @Roles(Role.ADMIN)
+  async adminExpireStale(@CurrentUser() admin: AuthenticatedUser) {
+    return this.coinsService.expireStaleBatches(admin.id);
   }
 }

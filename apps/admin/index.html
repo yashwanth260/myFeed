@@ -510,12 +510,29 @@
             <h2 class="font-heading font-bold text-lg gold-text">Feedo Coins Management</h2>
             <p class="text-xs text-yellow-100/50">Search customers, inspect coin balances, manually credit/deduct coins with audit reasons, and review coin transactions</p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <input type="text" id="coinSearchInput" placeholder="Search name, phone, email..."
               class="bg-[#1E1B14] border border-yellow-700/40 rounded-lg px-3 py-1.5 text-xs text-white" />
             <button onclick="loadCoins()"
-              class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition">Search / Refresh</button>
+              class="text-xs bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-3 py-1.5 rounded-lg hover:bg-yellow-500/20 transition cursor-pointer">Search / Refresh</button>
+            <button onclick="expireStaleCoinBatches()"
+              class="edit-only text-xs bg-red-500/10 border border-red-500/30 text-red-300 px-3 py-1.5 rounded-lg hover:bg-red-500/20 transition cursor-pointer">Expire Stale Batches</button>
           </div>
+        </div>
+        <div class="edit-only card-surface rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end text-xs">
+          <div>
+            <label class="block text-yellow-200/70 mb-1">Max Coins / Order (Cap ≤ 50)</label>
+            <input id="coinCfgPerOrder" type="number" min="1" max="50" value="50" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-yellow-200/70 mb-1">Coins per ₹1</label>
+            <input id="coinCfgPerRupee" type="number" min="1" value="100" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-yellow-200/70 mb-1">Min Redeem Coins</label>
+            <input id="coinCfgMinRedeem" type="number" min="0" value="5000" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <button onclick="saveCoinSettingsQuick()" class="gold-gradient text-black font-semibold px-4 py-2 rounded-xl text-xs shadow cursor-pointer">Save Coin Rules</button>
         </div>
         <div class="card-surface rounded-2xl overflow-x-auto">
           <table class="w-full text-left text-xs min-w-[700px]">
@@ -2019,8 +2036,9 @@
             <td class="p-3 font-bold gold-text">${c.coinsBalance ?? 0}</td>
             <td class="p-3 text-emerald-400">${c.totalCoinsEarned ?? 0}</td>
             <td class="p-3 text-amber-400">${c.totalCoinsRedeemed ?? 0}</td>
-            <td class="p-3 text-right">
-              <button onclick="adjustCustomerCoins('${esc(c.id)}', '${esc(c.fullName)}')" class="px-3 py-1 rounded-lg bg-yellow-500/15 border border-yellow-500/30 text-yellow-300 text-[11px]">Adjust Coins</button>
+            <td class="p-3 text-right space-x-1.5">
+              <button onclick="openCustomerCoinBatches('${esc(c.id)}', '${esc(c.fullName)}')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[11px] cursor-pointer">Batches</button>
+              <button onclick="adjustCustomerCoins('${esc(c.id)}', '${esc(c.fullName)}')" class="edit-only px-3 py-1 rounded-lg bg-yellow-500/15 border border-yellow-500/30 text-yellow-300 text-[11px] cursor-pointer">Adjust Coins</button>
             </td>
           </tr>
         `).join('') || '<tr><td colspan="6" class="p-4 text-center text-yellow-100/40">No customers found</td></tr>';
@@ -2034,8 +2052,124 @@
             <td class="p-3 text-yellow-100/70">${esc(t.reason)}</td>
           </tr>
         `).join('') || '<tr><td colspan="5" class="p-4 text-center text-yellow-100/40">No coin transactions yet</td></tr>';
+
+        try {
+          const sRes = await api('/admin/settings');
+          const cfg = sRes.data || sRes;
+          if (cfg) {
+            document.getElementById('coinCfgPerOrder').value = cfg.coinsPerOrder ?? 50;
+            document.getElementById('coinCfgPerRupee').value = cfg.coinsPerRupee ?? 100;
+            document.getElementById('coinCfgMinRedeem').value = cfg.minRedeemCoins ?? 5000;
+          }
+        } catch {}
       } catch (err) {
         showToast(err.message);
+      }
+    }
+
+    async function saveCoinSettingsQuick() {
+      try {
+        await api('/admin/settings', {
+          method: 'PATCH',
+          body: JSON.stringify({
+            coinsPerOrder: parseInt(document.getElementById('coinCfgPerOrder').value, 10) || 50,
+            coinsPerRupee: parseInt(document.getElementById('coinCfgPerRupee').value, 10) || 100,
+            minRedeemCoins: parseInt(document.getElementById('coinCfgMinRedeem').value, 10) || 5000,
+          }),
+        });
+        showToast('Feedo Coin rules updated');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function expireStaleCoinBatches() {
+      try {
+        const res = await api('/admin/coins/expire-stale', { method: 'POST' });
+        const d = res.data || res;
+        showToast(`Expired ${d?.expiredCount ?? 0} stale coin batch(es)`);
+        loadCoins();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function openCustomerCoinBatches(userId, name) {
+      document.getElementById('inspectorTitle').innerText = `Coin Batches — ${name}`;
+      document.getElementById('inspectorBody').innerHTML = '<div class="text-yellow-100/50">Loading coin batches...</div>';
+      document.getElementById('inspectorModal').classList.remove('hidden');
+      try {
+        const res = await api(`/admin/coins/${encodeURIComponent(userId)}/batches`);
+        const batches = res.data || res || [];
+        if (!Array.isArray(batches) || batches.length === 0) {
+          document.getElementById('inspectorBody').innerHTML = '<div class="text-yellow-100/50 py-4 text-center">No coin batches recorded yet for this customer.</div>';
+          return;
+        }
+        document.getElementById('inspectorBody').innerHTML = batches.map((b) => `
+          <div class="p-3 rounded-xl bg-black/40 border border-yellow-700/20 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-white">${b.remaining} / ${b.earnedAmount} coins remaining</div>
+              <div class="text-[11px] text-yellow-100/50">Earned: ${fmtDate(b.earnedDate)} • Expires: ${fmtDate(b.expiresAt)}</div>
+            </div>
+            <div class="edit-only flex items-center gap-1.5">
+              <button onclick="editCoinBatch('${esc(b.id)}', ${b.remaining}, '${esc(userId)}', '${esc(name)}')" class="px-2.5 py-1 rounded-lg bg-yellow-500/15 text-yellow-300 text-[11px] cursor-pointer">Edit Coins</button>
+              <button onclick="extendCoinBatchExpiry('${esc(b.id)}', '${esc(userId)}', '${esc(name)}')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 text-[11px] cursor-pointer">Set Expiry</button>
+              <button onclick="expireCoinBatchNow('${esc(b.id)}', '${esc(userId)}', '${esc(name)}')" class="px-2.5 py-1 rounded-lg bg-red-500/15 text-red-300 text-[11px] cursor-pointer">Expire</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        document.getElementById('inspectorBody').innerHTML = `<div class="text-red-400">${esc(err.message)}</div>`;
+      }
+    }
+
+    async function editCoinBatch(batchId, currentRemaining, userId, name) {
+      const val = prompt('Enter new remaining coins for this batch:', String(currentRemaining));
+      if (val === null) return;
+      const remaining = parseInt(val, 10);
+      if (Number.isNaN(remaining) || remaining < 0) return alert('Invalid coin count');
+      try {
+        await api(`/admin/coins/batches/${encodeURIComponent(batchId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ remaining }),
+        });
+        showToast('Batch coins updated');
+        openCustomerCoinBatches(userId, name);
+        loadCoins();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function extendCoinBatchExpiry(batchId, userId, name) {
+      const val = prompt('Set validity in days from today (e.g. 15 or 30):', '15');
+      if (!val) return;
+      const expiryDays = parseInt(val, 10);
+      if (!expiryDays || Number.isNaN(expiryDays) || expiryDays < 1) return alert('Invalid days');
+      try {
+        await api(`/admin/coins/batches/${encodeURIComponent(batchId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ expiryDays }),
+        });
+        showToast(`Batch expiry set to ${expiryDays} days`);
+        openCustomerCoinBatches(userId, name);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function expireCoinBatchNow(batchId, userId, name) {
+      if (!confirm('Expire this coin batch immediately?')) return;
+      try {
+        await api(`/admin/coins/batches/${encodeURIComponent(batchId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ expireNow: true }),
+        });
+        showToast('Batch expired');
+        openCustomerCoinBatches(userId, name);
+        loadCoins();
+      } catch (err) {
+        alert(err.message);
       }
     }
 
@@ -2046,8 +2180,13 @@
       if (!amount || Number.isNaN(amount)) return alert('Invalid coin amount');
       const reason = prompt('Enter reason for manual adjustment (logged in audit trail):', 'Admin goodwill credit');
       if (!reason) return;
+      let expiryDays = 15;
+      if (amount > 0) {
+        const expStr = prompt('Expiry validity in days from today:', '15');
+        if (expStr) expiryDays = Math.max(1, parseInt(expStr, 10) || 15);
+      }
       try {
-        await api('/admin/coins/adjust', { method: 'POST', body: JSON.stringify({ userId, amount, reason }) });
+        await api('/admin/coins/adjust', { method: 'POST', body: JSON.stringify({ userId, amount, reason, expiryDays }) });
         showToast('Customer coins updated');
         loadCoins();
         loadOverview();

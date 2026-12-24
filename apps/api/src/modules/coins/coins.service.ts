@@ -483,7 +483,7 @@ export class CoinsService implements OnModuleInit, OnModuleDestroy {
     return { customers, transactions };
   }
 
-  async adminAdjustCoins(adminId: string, userId: string, amount: number, reason: string) {
+  async adminAdjustCoins(adminId: string, userId: string, amount: number, reason: string, expiryDays: number = COIN_EXPIRY_DAYS) {
     const numAmount = Math.trunc(Number(amount));
     if (!numAmount || Number.isNaN(numAmount)) {
       throw new BadRequestException('Coin adjustment amount must be a non-zero integer.');
@@ -559,14 +559,47 @@ export class CoinsService implements OnModuleInit, OnModuleDestroy {
         select: { id: true, fullName: true, email: true, coinsBalance: true, totalCoinsEarned: true, totalCoinsRedeemed: true },
       });
 
+      const safeExpiryDays = Math.max(1, Math.min(365, Math.round(Number(expiryDays) || COIN_EXPIRY_DAYS)));
+      const expiresAt = numAmount > 0 ? new Date(Date.now() + safeExpiryDays * MS_PER_DAY) : null;
+      let createdBatchId: string | null = null;
+      if (numAmount > 0 && expiresAt) {
+        const batch = await tx.coinBatch.create({
+          data: {
+            userId,
+            earnedAmount: numAmount,
+            remaining: numAmount,
+            earnedDate: new Date(),
+            expiresAt,
+          },
+        });
+        createdBatchId = batch.id;
+      } else if (numAmount < 0) {
+        const activeBatches = await tx.coinBatch.findMany({
+          where: { userId, remaining: { gt: 0 }, expiresAt: { gt: new Date() } },
+          orderBy: [{ earnedDate: 'asc' }, { createdAt: 'asc' }],
+        });
+        let rem = Math.abs(numAmount);
+        for (const b of activeBatches) {
+          if (rem <= 0) break;
+          const take = Math.min(b.remaining, rem);
+          await tx.coinBatch.updateMany({
+            where: { id: b.id, remaining: { gte: take } },
+            data: { remaining: { decrement: take } },
+          });
+          rem -= take;
+        }
+      }
+
       const txRecord = await tx.coinTransaction.create({
         data: {
           userId,
+          batchId: createdBatchId,
           type: numAmount > 0 ? 'ADMIN_ADD' : 'ADMIN_DEDUCT',
           amount: numAmount,
           rupeeValuePaise: Math.round((Math.abs(numAmount) / coinsPerRupee) * 100),
           reason: reason.trim(),
           adminId,
+          expiresAt,
         },
       });
 
@@ -664,7 +697,78 @@ export class CoinsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  async expireStaleBatches() {
+  async adminGetUserBatches(userId: string) {
+    if (!this.prisma.isDbAvailable) return [];
+    return this.prisma.coinBatch.findMany({
+      where: { userId },
+      orderBy: [{ earnedDate: 'desc' }, { createdAt: 'desc' }],
+      take: 50,
+    });
+  }
+
+  async adminUpdateBatch(
+    adminId: string,
+    batchId: string,
+    body: { remaining?: number; expiryDays?: number; expireNow?: boolean },
+  ) {
+    if (!this.prisma.isDbAvailable) {
+      throw new BadRequestException('Database not available');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.coinBatch.findUnique({ where: { id: batchId } });
+      if (!batch) throw new NotFoundException('Coin batch not found');
+
+      const nextRemaining = body.expireNow
+        ? 0
+        : body.remaining !== undefined
+          ? Math.max(0, Math.round(Number(body.remaining)))
+          : batch.remaining;
+      const diff = nextRemaining - batch.remaining;
+
+      const nextExpiresAt = body.expireNow
+        ? new Date()
+        : body.expiryDays !== undefined
+          ? new Date(Date.now() + Math.max(1, Math.min(365, Math.round(Number(body.expiryDays)))) * MS_PER_DAY)
+          : batch.expiresAt;
+
+      const updated = await tx.coinBatch.update({
+        where: { id: batchId },
+        data: { remaining: nextRemaining, expiresAt: nextExpiresAt },
+      });
+
+      if (diff !== 0) {
+        await tx.user.update({
+          where: { id: batch.userId },
+          data: { coinsBalance: { increment: diff } },
+        });
+        await tx.coinTransaction.create({
+          data: {
+            userId: batch.userId,
+            batchId: batch.id,
+            type: body.expireNow ? 'EXPIRE' : diff > 0 ? 'ADMIN_ADD' : 'ADMIN_DEDUCT',
+            amount: diff,
+            rupeeValuePaise: 0,
+            reason: body.expireNow
+              ? `Admin expired batch (${batch.earnedDate.toISOString().split('T')[0]})`
+              : `Admin updated batch remaining coins (${diff > 0 ? '+' : ''}${diff})`,
+            adminId,
+          },
+        });
+      }
+
+      await this.auditService.log({
+        actorId: adminId,
+        action: 'ADMIN_COIN_BATCH_UPDATED',
+        targetType: 'USER',
+        targetId: batch.userId,
+        details: { batchId, nextRemaining, nextExpiresAt },
+      });
+
+      return updated;
+    });
+  }
+
+  async expireStaleBatches(adminId?: string) {
     if (!this.prisma.isDbAvailable) return { expiredCount: 0 };
     const now = new Date();
     const expiredBatches = await this.prisma.coinBatch.findMany({
@@ -685,6 +789,7 @@ export class CoinsService implements OnModuleInit, OnModuleDestroy {
               amount: -batch.remaining,
               rupeeValuePaise: 0,
               reason: `Expired after 15 days (earned on ${batch.earnedDate.toISOString().split('T')[0]})`,
+              adminId: adminId || null,
             },
           });
           await tx.user.updateMany({
