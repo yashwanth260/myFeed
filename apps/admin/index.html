@@ -792,15 +792,20 @@
         </div>
       </section>
 
-      <!-- TAB: HOME PAGE BANNER MANAGEMENT -->
+      <!-- TAB: HOME PAGE BANNER MANAGEMENT (ALL APPS) -->
       <section id="tab-banners" class="space-y-4 hidden">
         <div class="flex flex-wrap justify-between items-center gap-3">
           <div>
-            <h2 class="font-heading font-bold text-lg gold-text">Home Page Banner Management</h2>
-            <p class="text-xs text-yellow-100/50">Manage the promotional banners displayed on the Delivery Partner home screen</p>
+            <h2 class="font-heading font-bold text-lg gold-text">All-App Banner Management</h2>
+            <p class="text-xs text-yellow-100/50">Control promotional &amp; home banners across Customer, Delivery Partner, and Restaurant Partner apps directly from AWS RDS</p>
           </div>
-          <div class="flex items-center gap-2">
-            <button onclick="resetDefaultBanners()" class="edit-only text-xs border border-yellow-600/40 text-yellow-300 px-3 py-1.5 rounded-lg hover:bg-yellow-500/10 transition cursor-pointer">Reset 5 Defaults</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="bannerAppFilter" onchange="renderBanners()" class="bg-[#1E1B14] border border-yellow-700/40 rounded-lg px-3 py-1.5 text-xs text-yellow-100">
+              <option value="ALL">All Apps</option>
+              <option value="CUSTOMER">Customer App</option>
+              <option value="DELIVERY">Delivery Partner App</option>
+              <option value="RESTAURANT">Restaurant Partner App</option>
+            </select>
             <button onclick="openBannerModal()" class="edit-only text-xs gold-gradient text-black font-semibold px-3 py-1.5 rounded-lg shadow cursor-pointer">+ Add Banner</button>
           </div>
         </div>
@@ -809,11 +814,19 @@
         <!-- Banner Editor Panel -->
         <form id="bannerEditorCard" onsubmit="saveBannerForm(event)" class="edit-only card-surface rounded-2xl p-5 space-y-3 hidden">
           <div class="flex items-center justify-between">
-            <h3 id="bannerEditorTitle" class="font-heading font-bold text-sm gold-text">Edit Banner</h3>
+            <h3 id="bannerEditorTitle" class="font-heading font-bold text-sm gold-text">Add / Edit Banner</h3>
             <button type="button" onclick="closeBannerModal()" class="text-xs text-yellow-100/50 hover:text-white cursor-pointer">✕ Close</button>
           </div>
           <input type="hidden" id="bnrId" />
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Target App</label>
+              <select id="bnrApp" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white">
+                <option value="CUSTOMER">Customer App</option>
+                <option value="DELIVERY">Delivery Partner App</option>
+                <option value="RESTAURANT">Restaurant Partner App</option>
+              </select>
+            </div>
             <div>
               <label class="block text-yellow-200/70 mb-1">Badge</label>
               <input id="bnrBadge" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
@@ -824,23 +837,40 @@
             </div>
             <div>
               <label class="block text-yellow-200/70 mb-1">CTA Text</label>
-              <input id="bnrCta" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+              <input id="bnrCta" value="Explore" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
             </div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div>
-              <label class="block text-yellow-200/70 mb-1">Description</label>
+              <label class="block text-yellow-200/70 mb-1">Description / Subtitle</label>
               <input id="bnrDesc" required class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
             </div>
             <div>
-              <label class="block text-yellow-200/70 mb-1">Destination</label>
+              <label class="block text-yellow-200/70 mb-1">Destination / Category</label>
               <select id="bnrDest" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white">
-                <option value="care">care (Safety / Support)</option>
-                <option value="orders">orders (Service Hub / Orders)</option>
+                <option value="FOOD">FOOD (Customer Food)</option>
+                <option value="GROCERIES">GROCERIES (Feedo Mart)</option>
+                <option value="MEAT">MEAT (Feedo Meat)</option>
+                <option value="care">care (Delivery Safety / Support)</option>
+                <option value="orders">orders (Orders / Service Hub)</option>
                 <option value="store">store (Feedo Partner Store)</option>
                 <option value="help">help (Help Center)</option>
-                <option value="profile">profile (Partner Profile)</option>
+                <option value="profile">profile (Profile)</option>
               </select>
+            </div>
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Coupon Code (Optional)</label>
+              <input id="bnrCoupon" placeholder="e.g. MARTFREE" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white uppercase" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+            <div class="sm:col-span-3">
+              <label class="block text-yellow-200/70 mb-1">Banner Image URL (Optional)</label>
+              <input id="bnrImageUrl" placeholder="https://..." class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-yellow-200/70 mb-1">Sort Order</label>
+              <input id="bnrOrder" type="number" value="0" class="w-full bg-[#121212] border border-yellow-700/40 rounded-xl px-3 py-2 text-white" />
             </div>
           </div>
           <div class="flex justify-end gap-2">
@@ -2436,16 +2466,11 @@
       return cachedStoreProducts;
     }
 
-    function getStoredBanners() {
-      try {
-        const raw = localStorage.getItem('feedo_admin_fleet_banners_v1');
-        if (raw) return JSON.parse(raw);
-      } catch {}
-      return DEFAULT_FLEET_BANNERS.slice();
-    }
+    let cachedBanners = [];
+    try { localStorage.removeItem('feedo_admin_fleet_banners_v1'); } catch {}
 
-    function saveStoredBanners(list) {
-      localStorage.setItem('feedo_admin_fleet_banners_v1', JSON.stringify(list));
+    function getStoredBanners() {
+      return cachedBanners;
     }
 
     function saveStoredStoreProducts(list) {
@@ -2520,27 +2545,49 @@
       } catch {}
     }
 
-    function loadBanners() {
-      const list = getStoredBanners();
+    async function loadBanners() {
+      try {
+        const res = await api('/admin/banners');
+        const list = res?.data ?? res;
+        cachedBanners = Array.isArray(list) ? list : [];
+      } catch {
+        cachedBanners = [];
+      }
+      renderBanners();
+    }
+
+    function renderBanners() {
       const container = document.getElementById('bannersList');
       if (!container) return;
+      const appFilter = document.getElementById('bannerAppFilter')?.value || 'ALL';
+      const list = cachedBanners.filter((b) => appFilter === 'ALL' || b.targetApp === appFilter);
+      if (list.length === 0) {
+        container.innerHTML = `<div class="col-span-full card-surface p-8 rounded-2xl text-center text-xs text-yellow-100/50">No banners configured yet for this app. Click <span class="text-yellow-300 font-semibold">+ Add Banner</span> to publish one live.</div>`;
+        return;
+      }
       container.innerHTML = list.map((b) => `
         <div class="card-surface p-4 rounded-2xl space-y-2">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <span class="text-[10px] px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/30 font-bold">${esc(b.badge)}</span>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">${esc(b.targetApp || 'CUSTOMER')}</span>
+                ${b.badge ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/30 font-bold">${esc(b.badge)}</span>` : ''}
+                ${b.couponCode ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono font-bold">${esc(b.couponCode)}</span>` : ''}
+              </div>
               <h3 class="font-heading font-bold text-sm text-white mt-1.5">${esc(b.title)}</h3>
             </div>
             <span class="text-[10px] px-2 py-0.5 rounded ${b.isVisible ? 'bg-emerald-500/15 text-emerald-400' : 'bg-zinc-500/20 text-zinc-400'}">
               ${b.isVisible ? 'Visible' : 'Hidden'}
             </span>
           </div>
-          <p class="text-xs text-yellow-100/60">${esc(b.description)}</p>
+          ${b.imageUrl ? `<img src="${esc(b.imageUrl)}" alt="${esc(b.title)}" class="w-full h-24 object-cover rounded-xl border border-yellow-700/20" />` : ''}
+          <p class="text-xs text-yellow-100/60">${esc(b.subtitle || b.description || '')}</p>
           <div class="flex items-center justify-between pt-2 border-t border-yellow-700/20 text-xs">
             <span class="text-yellow-300">CTA: ${esc(b.ctaText)} → ${esc(b.actionDestination)}</span>
             <div class="edit-only flex items-center gap-2">
               <button onclick="toggleBannerVisible('${esc(b.id)}')" class="px-2.5 py-1 rounded-lg border border-yellow-600/30 text-yellow-200 hover:bg-yellow-500/10 cursor-pointer">${b.isVisible ? 'Hide' : 'Show'}</button>
               <button onclick="openBannerModal('${esc(b.id)}')" class="px-2.5 py-1 rounded-lg bg-yellow-500/15 text-yellow-300 hover:bg-yellow-500/25 cursor-pointer">Edit</button>
+              <button onclick="deleteBanner('${esc(b.id)}')" class="px-2.5 py-1 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 cursor-pointer">Delete</button>
             </div>
           </div>
         </div>
@@ -2551,63 +2598,97 @@
       const card = document.getElementById('bannerEditorCard');
       card.classList.remove('hidden');
       if (id) {
-        const b = getStoredBanners().find((x) => x.id === id);
+        const b = cachedBanners.find((x) => x.id === id);
         if (b) {
-          document.getElementById('bannerEditorTitle').innerText = 'Edit Home Banner';
+          document.getElementById('bannerEditorTitle').innerText = 'Edit App Banner';
           document.getElementById('bnrId').value = b.id;
-          document.getElementById('bnrBadge').value = b.badge;
-          document.getElementById('bnrTitle').value = b.title;
-          document.getElementById('bnrDesc').value = b.description;
-          document.getElementById('bnrCta').value = b.ctaText;
-          document.getElementById('bnrDest').value = b.actionDestination || 'care';
+          document.getElementById('bnrApp').value = b.targetApp || 'CUSTOMER';
+          document.getElementById('bnrBadge').value = b.badge || '';
+          document.getElementById('bnrTitle').value = b.title || '';
+          document.getElementById('bnrDesc').value = b.subtitle || b.description || '';
+          document.getElementById('bnrCta').value = b.ctaText || 'Explore';
+          document.getElementById('bnrDest').value = b.actionDestination || 'FOOD';
+          document.getElementById('bnrCoupon').value = b.couponCode || '';
+          document.getElementById('bnrImageUrl').value = b.imageUrl || '';
+          document.getElementById('bnrOrder').value = b.sortOrder ?? 0;
           return;
         }
       }
-      document.getElementById('bannerEditorTitle').innerText = 'Add Home Banner';
+      const curFilter = document.getElementById('bannerAppFilter')?.value;
+      document.getElementById('bannerEditorTitle').innerText = 'Add App Banner';
       document.getElementById('bnrId').value = '';
+      document.getElementById('bnrApp').value = curFilter && curFilter !== 'ALL' ? curFilter : 'CUSTOMER';
       document.getElementById('bnrBadge').value = '';
       document.getElementById('bnrTitle').value = '';
       document.getElementById('bnrDesc').value = '';
-      document.getElementById('bnrCta').value = '';
-      document.getElementById('bnrDest').value = 'care';
+      document.getElementById('bnrCta').value = 'Explore';
+      document.getElementById('bnrDest').value = 'FOOD';
+      document.getElementById('bnrCoupon').value = '';
+      document.getElementById('bnrImageUrl').value = '';
+      document.getElementById('bnrOrder').value = '0';
     }
 
     function closeBannerModal() {
       document.getElementById('bannerEditorCard').classList.add('hidden');
     }
 
-    function saveBannerForm(e) {
+    async function saveBannerForm(e) {
       e.preventDefault();
       const id = document.getElementById('bnrId').value.trim();
-      const list = getStoredBanners();
-      const entry = {
-        id: id || `banner-${Date.now()}`,
+      const payload = {
+        targetApp: document.getElementById('bnrApp').value,
         badge: document.getElementById('bnrBadge').value.trim(),
         title: document.getElementById('bnrTitle').value.trim(),
-        description: document.getElementById('bnrDesc').value.trim(),
+        subtitle: document.getElementById('bnrDesc').value.trim(),
         ctaText: document.getElementById('bnrCta').value.trim(),
         actionDestination: document.getElementById('bnrDest').value,
-        isVisible: true,
+        couponCode: document.getElementById('bnrCoupon').value.trim().toUpperCase() || null,
+        imageUrl: document.getElementById('bnrImageUrl').value.trim() || null,
+        sortOrder: parseInt(document.getElementById('bnrOrder').value, 10) || 0,
       };
-      const idx = list.findIndex((x) => x.id === entry.id);
-      if (idx >= 0) list[idx] = { ...list[idx], ...entry };
-      else list.push(entry);
-      saveStoredBanners(list);
-      closeBannerModal();
-      loadBanners();
-      showToast('Banner saved');
+      try {
+        if (id) {
+          await api(`/admin/banners/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+          });
+        } else {
+          await api('/admin/banners', {
+            method: 'POST',
+            body: JSON.stringify({ ...payload, isVisible: true }),
+          });
+        }
+        closeBannerModal();
+        await loadBanners();
+        showToast('Banner saved to AWS RDS');
+      } catch (err) {
+        showToast(err.message || 'Failed to save banner');
+      }
     }
 
-    function toggleBannerVisible(id) {
-      const list = getStoredBanners().map((b) => (b.id === id ? { ...b, isVisible: !b.isVisible } : b));
-      saveStoredBanners(list);
-      loadBanners();
+    async function toggleBannerVisible(id) {
+      const b = cachedBanners.find((x) => x.id === id);
+      if (!b) return;
+      try {
+        await api(`/admin/banners/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isVisible: !b.isVisible }),
+        });
+        await loadBanners();
+      } catch (err) {
+        showToast(err.message || 'Failed to update banner');
+      }
     }
 
-    function resetDefaultBanners() {
-      saveStoredBanners(DEFAULT_FLEET_BANNERS.slice());
-      loadBanners();
-      showToast('Restored 5 default banners');
+    async function deleteBanner(id) {
+      if (!confirm('Delete this banner?')) return;
+      try {
+        await api(`/admin/banners/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        await loadBanners();
+        showToast('Banner deleted');
+      } catch (err) {
+        showToast(err.message || 'Failed to delete banner');
+      }
     }
 
     async function loadStoreProducts() {

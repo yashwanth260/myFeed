@@ -830,3 +830,21 @@ model PartnerStoreProduct {
   @@index([isVisible, createdAt])
 }
 
+model AppBanner {
+  id                String   @id @default(uuid())
+  targetApp         String   @default("CUSTOMER") // CUSTOMER | DELIVERY | RESTAURANT
+  badge             String   @default("")
+  title             String
+  subtitle          String   @default("")
+  imageUrl          String?
+  ctaText           String   @default("Explore")
+  actionDestination String   @default("FOOD")
+  couponCode        String?
+  isVisible         Boolean  @default(true)
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([targetApp, isVisible, sortOrder])
+}
+

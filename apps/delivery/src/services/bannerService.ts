@@ -160,6 +160,42 @@ class BannerService {
    */
   public async getBanners(): Promise<BannerItemData[]> {
     try {
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+      const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+      const isCapLocal = isHttps && (host === 'localhost' || host === '127.0.0.1');
+      const apiBase =
+        (import.meta as any)?.env?.VITE_API_BASE_URL ||
+        (isCapLocal
+          ? 'https://52-63-67-62.sslip.io/api/v1'
+          : isHttps
+            ? `${window.location.origin}/api/v1`
+            : `http://${host}:4000/api/v1`);
+      const res = await fetch(`${apiBase}/banners?app=DELIVERY`);
+      if (res.ok) {
+        const json = await res.json();
+        const rows = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+        if (rows.length > 0) {
+          const remote: BannerItemData[] = rows.map((b: any, idx: number) => ({
+            id: String(b.id),
+            order: idx + 1,
+            badge: String(b.badge || 'Feedo'),
+            title: String(b.title || ''),
+            description: String(b.subtitle || ''),
+            ctaText: String(b.ctaText || 'Explore'),
+            actionDestination: (b.actionDestination || 'care') as any,
+            imageUrl: b.imageUrl || undefined,
+            isVisible: b.isVisible !== false,
+            updatedAt: b.updatedAt || new Date().toISOString(),
+          }));
+          this.memoryCache = remote;
+          this.saveToLocalStorage(remote);
+          this.notifyListeners(remote);
+          return remote;
+        }
+      }
+    } catch {}
+
+    try {
       const db = await this.initDB();
       const banners = await new Promise<BannerItemData[]>((resolve, reject) => {
         const transaction = db.transaction(STORE_NAME, 'readonly');

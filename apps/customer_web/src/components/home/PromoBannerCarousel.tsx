@@ -36,7 +36,44 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({ onSele
     }
   };
 
-  const banners = PROMO_BANNERS.length > 0 ? PROMO_BANNERS : [];
+  const [remoteBanners, setRemoteBanners] = useState<PromoBanner[] | null>(null);
+
+  useEffect(() => {
+    const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+    const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+    const isCapLocal = isHttps && (host === 'localhost' || host === '127.0.0.1');
+    const apiBase =
+      (import.meta as any)?.env?.VITE_API_BASE_URL ||
+      (isCapLocal
+        ? 'https://52-63-67-62.sslip.io/api/v1'
+        : isHttps
+          ? `${window.location.origin}/api/v1`
+          : `http://${host}:4000/api/v1`);
+
+    fetch(`${apiBase}/banners?app=CUSTOMER`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        const rows = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+        if (rows.length > 0) {
+          setRemoteBanners(
+            rows.map((b: any) => ({
+              id: String(b.id),
+              title: String(b.title || ''),
+              subtitle: String(b.subtitle || ''),
+              badge: b.badge || '',
+              imageUrl: b.imageUrl || 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80',
+              couponCode: b.couponCode || undefined,
+              targetCategory: (['FOOD', 'GROCERIES', 'MEAT'].includes(String(b.actionDestination).toUpperCase())
+                ? String(b.actionDestination).toUpperCase()
+                : 'FOOD') as MainCategory,
+            })),
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const banners = remoteBanners && remoteBanners.length > 0 ? remoteBanners : PROMO_BANNERS.length > 0 ? PROMO_BANNERS : [];
   const bannerCount = banners.length;
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);

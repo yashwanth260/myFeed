@@ -314,4 +314,20 @@ export class SettingsService {
       restaurantPayablePaise,
     };
   }
+
+  async getPublicBanners(app?: string) {
+    if (!this.prisma.isDbAvailable) return [];
+    const targetApp = String(app || 'CUSTOMER').trim().toUpperCase();
+    try {
+      return await this.prisma.appBanner.findMany({
+        where: {
+          targetApp: ['CUSTOMER', 'DELIVERY', 'RESTAURANT'].includes(targetApp) ? targetApp : 'CUSTOMER',
+          isVisible: true,
+        },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      });
+    } catch {
+      return [];
+    }
+  }
 }

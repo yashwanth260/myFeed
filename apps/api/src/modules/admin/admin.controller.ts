@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { UpdateRestaurantStatusDto, CreateCouponDto, UpdateCouponDto, RefundOrderDto } from './admin.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -102,6 +102,30 @@ export class AdminController {
     @CurrentUser() admin: AuthenticatedUser,
   ) {
     return this.adminService.deleteStoreProduct(id, admin.id);
+  }
+
+  @Get('banners')
+  async getBanners(@Query('app') app?: string) {
+    return this.adminService.getAppBanners(app);
+  }
+
+  @Post('banners')
+  async createBanner(@Body() body: any, @CurrentUser() admin: AuthenticatedUser) {
+    return this.adminService.createAppBanner(body, admin.id);
+  }
+
+  @Patch('banners/:id')
+  async updateBanner(
+    @Param('id') id: string,
+    @Body() body: any,
+    @CurrentUser() admin: AuthenticatedUser,
+  ) {
+    return this.adminService.updateAppBanner(id, body, admin.id);
+  }
+
+  @Delete('banners/:id')
+  async deleteBanner(@Param('id') id: string, @CurrentUser() admin: AuthenticatedUser) {
+    return this.adminService.deleteAppBanner(id, admin.id);
   }
 
   @Patch('delivery-partners/:id/status')

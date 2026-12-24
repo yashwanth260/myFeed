@@ -808,4 +808,119 @@ export class AdminService {
     });
     return { success: true, id };
   }
+
+  // ==========================================
+  // UNIFIED APP BANNERS (CUSTOMER / DELIVERY / RESTAURANT)
+  // ==========================================
+
+  async getAppBanners(targetApp?: string) {
+    if (!this.prisma.isDbAvailable) return [];
+    const where: Record<string, unknown> = {};
+    if (targetApp && ['CUSTOMER', 'DELIVERY', 'RESTAURANT'].includes(targetApp.toUpperCase())) {
+      where.targetApp = targetApp.toUpperCase();
+    }
+    return this.prisma.appBanner.findMany({
+      where,
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async createAppBanner(
+    body: {
+      targetApp?: string;
+      badge?: string;
+      title: string;
+      subtitle?: string;
+      description?: string;
+      imageUrl?: string | null;
+      ctaText?: string;
+      actionDestination?: string;
+      couponCode?: string | null;
+      isVisible?: boolean;
+      sortOrder?: number;
+    },
+    adminId: string,
+  ) {
+    const app = String(body.targetApp || 'CUSTOMER').trim().toUpperCase();
+    const created = await this.prisma.appBanner.create({
+      data: {
+        targetApp: ['CUSTOMER', 'DELIVERY', 'RESTAURANT'].includes(app) ? app : 'CUSTOMER',
+        badge: String(body.badge || '').trim(),
+        title: String(body.title || '').trim(),
+        subtitle: String(body.subtitle ?? body.description ?? '').trim(),
+        imageUrl: body.imageUrl ? String(body.imageUrl).trim() : null,
+        ctaText: String(body.ctaText || 'Explore').trim(),
+        actionDestination: String(body.actionDestination || 'FOOD').trim(),
+        couponCode: body.couponCode ? String(body.couponCode).trim().toUpperCase() : null,
+        isVisible: body.isVisible !== false,
+        sortOrder: Number.isFinite(Number(body.sortOrder)) ? Math.round(Number(body.sortOrder)) : 0,
+      },
+    });
+    await this.auditService.log({
+      actorId: adminId,
+      action: 'CREATE_APP_BANNER',
+      targetType: app === 'DELIVERY' ? 'DELIVERY' : app === 'RESTAURANT' ? 'RESTAURANT' : 'USER',
+      targetId: created.id,
+      details: { targetApp: created.targetApp, title: created.title },
+    });
+    return created;
+  }
+
+  async updateAppBanner(
+    id: string,
+    body: {
+      targetApp?: string;
+      badge?: string;
+      title?: string;
+      subtitle?: string;
+      description?: string;
+      imageUrl?: string | null;
+      ctaText?: string;
+      actionDestination?: string;
+      couponCode?: string | null;
+      isVisible?: boolean;
+      sortOrder?: number;
+    },
+    adminId: string,
+  ) {
+    const data: Record<string, unknown> = {};
+    if (body.targetApp !== undefined) {
+      const app = String(body.targetApp).trim().toUpperCase();
+      if (['CUSTOMER', 'DELIVERY', 'RESTAURANT'].includes(app)) data.targetApp = app;
+    }
+    if (body.badge !== undefined) data.badge = String(body.badge).trim();
+    if (body.title !== undefined) data.title = String(body.title).trim();
+    if (body.subtitle !== undefined || body.description !== undefined) {
+      data.subtitle = String(body.subtitle ?? body.description ?? '').trim();
+    }
+    if (body.imageUrl !== undefined) data.imageUrl = body.imageUrl ? String(body.imageUrl).trim() : null;
+    if (body.ctaText !== undefined) data.ctaText = String(body.ctaText).trim();
+    if (body.actionDestination !== undefined) data.actionDestination = String(body.actionDestination).trim();
+    if (body.couponCode !== undefined) {
+      data.couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : null;
+    }
+    if (body.isVisible !== undefined) data.isVisible = Boolean(body.isVisible);
+    if (body.sortOrder !== undefined) data.sortOrder = Math.round(Number(body.sortOrder) || 0);
+
+    const updated = await this.prisma.appBanner.update({ where: { id }, data });
+    await this.auditService.log({
+      actorId: adminId,
+      action: 'UPDATE_APP_BANNER',
+      targetType: 'USER',
+      targetId: id,
+      details: data,
+    });
+    return updated;
+  }
+
+  async deleteAppBanner(id: string, adminId: string) {
+    await this.prisma.appBanner.delete({ where: { id } });
+    await this.auditService.log({
+      actorId: adminId,
+      action: 'DELETE_APP_BANNER',
+      targetType: 'USER',
+      targetId: id,
+    });
+    return { success: true, id };
+  }
 }

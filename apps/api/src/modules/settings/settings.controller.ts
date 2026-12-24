@@ -17,6 +17,11 @@ export class SettingsController {
     return this.settingsService.getConfig();
   }
 
+  @Get('banners')
+  async getPublicBanners(@Query('app') app?: string) {
+    return this.settingsService.getPublicBanners(app);
+  }
+
   @Get('settings/delivery-quote')
   async getDeliveryQuote(
     @Query('category') category: BusinessCategory = BusinessCategory.FOOD,
