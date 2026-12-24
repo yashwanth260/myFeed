@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { PromoBanner, MainCategory } from '../../types';
 import { PROMO_BANNERS } from '../../data/mockData';
-import { ChevronLeft, ChevronRight, Sparkles, Tag } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Sparkles, Tag } from 'lucide-react';
 
 interface PromoBannerCarouselProps {
   onSelectCategory: (category: MainCategory) => void;
@@ -11,6 +11,30 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({ onSele
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isTouching, setIsTouching] = useState(false);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const handleCopyCode = async (e: React.MouseEvent, code: string) => {
+    e.stopPropagation();
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode((prev) => (prev === code ? null : prev)), 2000);
+    } catch {
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode((prev) => (prev === code ? null : prev)), 2000);
+    }
+  };
 
   const banners = PROMO_BANNERS.length > 0 ? PROMO_BANNERS : [];
   const bannerCount = banners.length;
@@ -160,12 +184,26 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({ onSele
                   {banner.subtitle}
                 </p>
 
-                {/* Coupon Code Pill */}
+                {/* Coupon Code Pill (Click to Copy) */}
                 {banner.couponCode && (
-                  <div className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-black bg-gold-gradient px-3 py-1 rounded-xl shadow-md">
+                  <button
+                    type="button"
+                    onClick={(e) => handleCopyCode(e, banner.couponCode!)}
+                    aria-label={`Copy promo code ${banner.couponCode}`}
+                    className="pointer-events-auto mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-black bg-gold-gradient hover:opacity-95 active:scale-95 px-3 py-1.5 rounded-xl shadow-md transition-all cursor-pointer"
+                  >
                     <Tag className="w-3 h-3" />
-                    <span>Use code: {banner.couponCode}</span>
-                  </div>
+                    <span>
+                      {copiedCode === banner.couponCode
+                        ? `Copied: ${banner.couponCode}`
+                        : `Use code: ${banner.couponCode}`}
+                    </span>
+                    {copiedCode === banner.couponCode ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-800" />
+                    ) : (
+                      <Copy className="w-3 h-3 opacity-80" />
+                    )}
+                  </button>
                 )}
               </div>
             </div>
