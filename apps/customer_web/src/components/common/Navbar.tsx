@@ -62,6 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [refreshCoinsWallet]);
 
   return (
+    <>
     <header className="sticky top-0 z-40 bg-[#0B0B0E]/95 backdrop-blur-md border-b border-white/5 transition-all pt-[env(safe-area-inset-top,0px)]">
       <div className="max-w-6xl mx-auto px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
         {/* Left: Feedo Logo + Feedo Text */}
@@ -140,11 +141,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </div>
       </div>
+    </header>
 
       {/* Feedo Coins Gained & Validity Modal */}
       {isCoinsModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
           onClick={() => setIsCoinsModalOpen(false)}
         >
           <div
@@ -295,6 +297,6 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 };
