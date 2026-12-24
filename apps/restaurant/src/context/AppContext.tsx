@@ -10,6 +10,7 @@ import { initialMenuItems } from '../data/initialMenu';
 import { initialOrders } from '../data/initialOrders';
 import { initialReviews, initialOffers, initialSettlements } from '../data/initialExtras';
 import { soundEffects } from '../utils/audio';
+import { formatFeedoOrderId } from '../utils/formatOrderId';
 
 import {
   AppMode,
@@ -1302,9 +1303,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (selectedOrder?.id === orderId) setSelectedOrder(null);
 
+    const targetOrder = orders.find(o => o.id === orderId);
+    const displayOrderId = formatFeedoOrderId((targetOrder as any)?.orderNumber || orderId);
     soundEffects.playRejectTone();
-    showToast(`Order #${orderId} rejected: ${reason}`, 'warning');
-    addNotification('Order Rejected', `Order #${orderId} rejected (${reason})`, 'ALERT');
+    showToast(`Order #${displayOrderId} rejected: ${reason}`, 'warning');
+    addNotification('Order Rejected', `Order #${displayOrderId} rejected (${reason})`, 'ALERT');
 
     await restaurantApiBridge.updateOrderStatus(orderId, 'REJECTED', reason);
     await orderService.updateOrderStatus(orderId, restaurant.id || '', 'REJECTED', undefined, reason);
