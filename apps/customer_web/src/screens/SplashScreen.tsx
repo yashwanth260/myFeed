@@ -17,8 +17,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
   }, [onComplete]);
 
   useEffect(() => {
-    // Fallback timeout in case video autoplay is blocked or stalls
-    const fallbackTimer = setTimeout(handleFinish, 6500);
+    // Cap splash screen at 3 seconds
+    const fallbackTimer = setTimeout(handleFinish, 3000);
     return () => clearTimeout(fallbackTimer);
   }, [handleFinish]);
 

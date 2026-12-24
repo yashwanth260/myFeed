@@ -44,7 +44,7 @@ export const SplashScreen: React.FC<{ onComplete?: () => void }> = ({ onComplete
   useEffect(() => {
     const timer = setTimeout(() => {
       finishSplash();
-    }, 6500);
+    }, 3000);
 
     return () => clearTimeout(timer);
   }, [finishSplash]);

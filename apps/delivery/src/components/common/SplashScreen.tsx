@@ -17,7 +17,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   }, [onFinish]);
 
   useEffect(() => {
-    const fallbackTimer = setTimeout(finishSplash, 6500);
+    const fallbackTimer = setTimeout(finishSplash, 3000);
     return () => clearTimeout(fallbackTimer);
   }, [finishSplash]);
 
