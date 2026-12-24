@@ -957,6 +957,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess, onSkip }) => 
                 </div>
                 <input
                   type="tel"
+                  inputMode="numeric"
                   maxLength={10}
                   required
                   placeholder="Enter 10-digit mobile number"
