@@ -216,16 +216,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (!detail) return;
       const emailKey = String(detail.email || getStoredGoogleEmail()).trim().toLowerCase();
       const remotePartner = detail.partner || {};
+      const baseEmpty = createEmptyPartner(emailKey);
+      const nextBank = remotePartner.bankDetails && typeof remotePartner.bankDetails === 'object'
+        ? { ...baseEmpty.bankDetails, ...remotePartner.bankDetails, isVerified: true }
+        : baseEmpty.bankDetails;
+      const nextVehicle = remotePartner.vehicle && typeof remotePartner.vehicle === 'object'
+        ? { ...baseEmpty.vehicle, ...remotePartner.vehicle }
+        : baseEmpty.vehicle;
+      const joinedStr = remotePartner.createdAt
+        ? new Date(remotePartner.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+        : '';
       // Atomic partner construction: NEVER spread previous `...partner` state across account switches
       const nextPartner: PartnerProfile = {
-        ...createEmptyPartner(emailKey),
+        ...baseEmpty,
         id: remotePartner.id || '',
         applicationId: remotePartner.applicationId || '',
         name: remotePartner.fullName || remotePartner.name || detail.name || 'Delivery Partner',
         phone: remotePartner.phone || '',
         email: emailKey || remotePartner.email || '',
         city: remotePartner.city || '',
-        currentZone: remotePartner.currentZone || remotePartner.zone || '',
+        currentZone: remotePartner.currentZone || remotePartner.zone || (remotePartner.city ? `${remotePartner.city} Zone` : ''),
+        joiningDate: joinedStr || baseEmpty.joiningDate,
+        partnerSince: joinedStr || baseEmpty.partnerSince,
+        vehicle: nextVehicle,
+        bankDetails: nextBank,
         accountStatus: 'APPROVED',
       };
       setPartner(nextPartner);
@@ -245,6 +259,43 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     window.addEventListener('feedo-delivery-session-approved', handleSessionApproved);
     return () => window.removeEventListener('feedo-delivery-session-approved', handleSessionApproved);
   }, [partner]);
+
+  // Hydrate missing bankDetails / vehicle / joiningDate from backend for already-logged-in partners
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (partner.bankDetails?.accountNumberMasked && partner.bankDetails?.ifscCode) return;
+    const lookupKey = partner.id || partner.applicationId || partner.phone;
+    if (!lookupKey) return;
+    let cancelled = false;
+    deliveryApiBridge
+      .checkPartnerStatus(lookupKey)
+      .then((remote: any) => {
+        if (cancelled || !remote) return;
+        const rBank = remote.bankDetails;
+        const rVeh = remote.vehicle;
+        const joinedStr = remote.createdAt
+          ? new Date(remote.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+          : '';
+        if (rBank || rVeh || remote.city || joinedStr) {
+          setPartner((prev) => ({
+            ...prev,
+            city: prev.city || remote.city || '',
+            currentZone: prev.currentZone || (remote.city ? `${remote.city} Zone` : ''),
+            joiningDate: prev.joiningDate || joinedStr,
+            partnerSince: prev.partnerSince || joinedStr,
+            vehicle: rVeh && typeof rVeh === 'object' ? { ...prev.vehicle, ...rVeh } : prev.vehicle,
+            bankDetails:
+              rBank && typeof rBank === 'object'
+                ? { ...prev.bankDetails, ...rBank, isVerified: true }
+                : prev.bankDetails,
+          }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, partner.id, partner.applicationId, partner.phone, partner.bankDetails?.accountNumberMasked, partner.bankDetails?.ifscCode]);
 
   // Poll backend for Admin approval when partner is UNDER_REVIEW / REGISTERED / on STATUS_SCREEN
   useEffect(() => {
@@ -299,6 +350,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 applicationId: payload.partner.applicationId || subAppId,
                 name: payload.partner.fullName || payload.partner.name || gName,
                 phone: payload.partner.phone,
+                email: payload.partner.email,
+                city: payload.partner.city,
+                bankDetails: payload.partner.bankDetails,
+                vehicle: payload.partner.vehicle,
+                createdAt: payload.partner.createdAt,
                 status: payload.partner.isApproved ? 'APPROVED' : (payload.partner.accountStatus || payload.partner.status),
                 rejectionReason: payload.partner.rejectionReason,
               };
@@ -310,14 +366,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (!remote?.status) return;
       const mappedStatus = mapRemoteStatusToAccountStatus(String(remote.status).toUpperCase());
       if (mappedStatus === 'APPROVED') {
+        const baseEmpty = createEmptyPartner(emailKey);
+        const nextBank = remote.bankDetails && typeof remote.bankDetails === 'object'
+          ? { ...baseEmpty.bankDetails, ...remote.bankDetails, isVerified: true }
+          : baseEmpty.bankDetails;
+        const nextVehicle = remote.vehicle && typeof remote.vehicle === 'object'
+          ? { ...baseEmpty.vehicle, ...remote.vehicle }
+          : baseEmpty.vehicle;
+        const joinedStr = remote.createdAt
+          ? new Date(remote.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+          : '';
         // Atomic construction from empty template + remote record (never spread previous user's state)
         const approvedPartner: PartnerProfile = {
-          ...createEmptyPartner(emailKey),
+          ...baseEmpty,
           id: remote.id || '',
           applicationId: remote.applicationId || subAppId || '',
           name: remote.name || 'Delivery Partner',
           phone: remote.phone || '',
           email: emailKey || remote.email || '',
+          city: remote.city || '',
+          currentZone: remote.city ? `${remote.city} Zone` : '',
+          joiningDate: joinedStr || baseEmpty.joiningDate,
+          partnerSince: joinedStr || baseEmpty.partnerSince,
+          vehicle: nextVehicle,
+          bankDetails: nextBank,
           accountStatus: 'APPROVED',
         };
         setPartner(approvedPartner);
@@ -526,11 +598,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     if (remote?.status) {
       effectiveStatus = mapRemoteStatusToAccountStatus(remote.status);
+      const rAny = remote as any;
       activePartner = {
         ...partner,
         id: remote.id || partner.id,
         applicationId: remote.applicationId || partner.applicationId,
         name: remote.name || partner.name,
+        phone: rAny.phone || partner.phone,
+        email: rAny.email || partner.email,
+        city: rAny.city || partner.city,
+        bankDetails: rAny.bankDetails && typeof rAny.bankDetails === 'object'
+          ? { ...partner.bankDetails, ...rAny.bankDetails, isVerified: true }
+          : partner.bankDetails,
+        vehicle: rAny.vehicle && typeof rAny.vehicle === 'object'
+          ? { ...partner.vehicle, ...rAny.vehicle }
+          : partner.vehicle,
         accountStatus: effectiveStatus,
       };
       setPartner(activePartner);

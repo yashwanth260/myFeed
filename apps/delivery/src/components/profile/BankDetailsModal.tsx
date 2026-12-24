@@ -39,7 +39,7 @@ export const BankDetailsModal: React.FC<BankDetailsModalProps> = ({ partner, onC
           {/* Bank Summary Card */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="font-extrabold text-slate-900 text-sm">{bank.bankName}</span>
+              <span className="font-extrabold text-slate-900 text-sm">{bank?.bankName || 'Registered Bank Account'}</span>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <CheckCircle2 size={12} />
                 <span>VERIFIED</span>
@@ -47,21 +47,21 @@ export const BankDetailsModal: React.FC<BankDetailsModalProps> = ({ partner, onC
             </div>
 
             <div className="space-y-2 pt-1 text-slate-600">
-              <div className="flex justify-between py-1 border-b border-slate-200/70">
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-200/70">
                 <span className="text-slate-500 font-medium">Account Holder</span>
-                <span className="font-bold text-slate-900">{bank.accountHolder}</span>
+                <span className="font-bold text-slate-900 text-right">{bank?.accountHolder || partner.name || '—'}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-slate-200/70">
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-200/70">
                 <span className="text-slate-500 font-medium">Account Number</span>
-                <span className="font-mono font-bold text-slate-900">{bank.accountNumberMasked}</span>
+                <span className="font-mono font-bold text-slate-900 text-right">{bank?.accountNumberMasked || '—'}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-slate-200/70">
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-200/70">
                 <span className="text-slate-500 font-medium">IFSC Code</span>
-                <span className="font-mono font-bold text-slate-900">{bank.ifscCode}</span>
+                <span className="font-mono font-bold text-slate-900 text-right">{bank?.ifscCode || '—'}</span>
               </div>
-              <div className="flex justify-between py-1">
+              <div className="flex justify-between gap-3 py-1">
                 <span className="text-slate-500 font-medium">Linked UPI ID</span>
-                <span className="font-mono font-bold text-emerald-700">{bank.upiId}</span>
+                <span className="font-mono font-bold text-emerald-700 text-right break-all">{bank?.upiId || '—'}</span>
               </div>
             </div>
           </div>
