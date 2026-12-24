@@ -140,22 +140,24 @@ export const MenuScreen: React.FC = () => {
           })}
         </div>
 
-        {/* Dietary Filter */}
-        <div className="flex gap-2">
-          {(['ALL', 'VEG', 'NON_VEG'] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setDietaryFilter(f)}
-              className={`flex-1 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                dietaryFilter === f
-                  ? 'bg-[#1A1A1A] text-white border-[#1A1A1A]'
-                  : 'bg-[#F8F5EC] text-[#5C5C5C] border-[#EAE4D3] hover:border-[#D4AF37]'
-              }`}
-            >
-              {f === 'ALL' ? '🍽 All Types' : f === 'VEG' ? '🟢 Pure Veg' : '🔴 Non-Veg'}
-            </button>
-          ))}
-        </div>
+        {/* Dietary Filter (Only for Food Restaurants, hidden for Feedo Mart & Feedo Meat) */}
+        {bizCat === 'FOOD' && (
+          <div className="flex gap-2">
+            {(['ALL', 'VEG', 'NON_VEG'] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setDietaryFilter(f)}
+                className={`flex-1 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  dietaryFilter === f
+                    ? 'bg-[#1A1A1A] text-white border-[#1A1A1A]'
+                    : 'bg-[#F8F5EC] text-[#5C5C5C] border-[#EAE4D3] hover:border-[#D4AF37]'
+                }`}
+              >
+                {f === 'ALL' ? '🍽 All Types' : f === 'VEG' ? '🟢 Pure Veg' : '🔴 Non-Veg'}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* ── Menu Items Grid (Clean Horizontal/Responsive Cards) ─────────────── */}
@@ -192,9 +194,11 @@ export const MenuScreen: React.FC = () => {
                       !item.isAvailable ? 'grayscale' : 'hover:scale-105'
                     }`}
                   />
-                  <div className="absolute top-1.5 left-1.5">
-                    <VegIndicator isVeg={item.isVeg} size="sm" />
-                  </div>
+                  {bizCat === 'FOOD' && (
+                    <div className="absolute top-1.5 left-1.5">
+                      <VegIndicator isVeg={item.isVeg} size="sm" />
+                    </div>
+                  )}
                   {item.isBestSeller && (
                     <div className="absolute bottom-1.5 left-1.5 bg-[#D4AF37] text-white text-[8px] font-black px-1.5 py-0.5 rounded shadow-xs flex items-center gap-0.5">
                       <Sparkles className="w-2.5 h-2.5" /> BEST
