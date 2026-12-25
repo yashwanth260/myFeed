@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { coinService, coinsToRupees } from '../../services/coinService';
@@ -60,6 +63,28 @@ export const Navbar: React.FC<NavbarProps> = ({
       window.removeEventListener('feedo_coins_updated', handleCoinsUpdate);
     };
   }, [refreshCoinsWallet]);
+
+  // Close Feedo Coins modal on Android hardware back button or browser back
+  useEffect(() => {
+    if (!isCoinsModalOpen) return;
+    let backHandle: { remove: () => Promise<void> } | null = null;
+    try {
+      window.history.pushState({ feedoCoinsModal: true }, '');
+    } catch {}
+    const onPop = () => setIsCoinsModalOpen(false);
+    window.addEventListener('popstate', onPop);
+    if (Capacitor.isNativePlatform()) {
+      CapApp.addListener('backButton', () => {
+        setIsCoinsModalOpen(false);
+      }).then((h) => {
+        backHandle = h;
+      });
+    }
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      backHandle?.remove().catch(() => {});
+    };
+  }, [isCoinsModalOpen]);
 
   return (
     <>
@@ -143,10 +168,10 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
     </header>
 
-      {/* Feedo Coins Gained & Validity Modal */}
-      {isCoinsModalOpen && (
+      {/* Feedo Coins Gained & Validity Modal (portaled to body for true viewport centering) */}
+      {isCoinsModalOpen && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
           onClick={() => setIsCoinsModalOpen(false)}
         >
           <div
@@ -295,7 +320,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               Every Food, Mart &amp; Meat order rewards up to 50 varying coins, valid for 15 days from the order date.
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
