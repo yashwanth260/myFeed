@@ -282,7 +282,7 @@ export const FinanceScreen: React.FC = () => {
                 +18.4%
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Net income after platform commission (20%–25%)</p>
+            <p className="text-[11px] text-slate-400 mt-1">Net income after 27% total commission &amp; gateway fee</p>
           </div>
         </div>
 
@@ -624,7 +624,7 @@ export const FinanceScreen: React.FC = () => {
                 <span>Statutory Settlement Formula:</span>
               </div>
               <p className="font-mono text-[10px] text-slate-700 leading-relaxed bg-white p-2 rounded-lg border border-slate-200/60">
-                Final Net Restaurant Payout = Gross Food Order Revenue − FEEDO Platform Commission (25%) − Razorpay Payment Gateway Charge (2%)
+                Final Net Restaurant Payout = Gross Food Order Revenue − FEEDO Platform Commission (25%) − Razorpay Payment Gateway Charge (2%) (27% Total)
               </p>
               <p className="text-[10px] text-slate-500">
                 GST and other applicable statutory taxes are charged on FEEDO platform service commission and payment gateway charges as legally applicable. FEEDO provides appropriate invoices with applicable tax details and input tax credit information wherever eligible under applicable GST laws.
@@ -647,7 +647,7 @@ export const FinanceScreen: React.FC = () => {
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-0.5 font-sans">
-              Itemized order payout ledger with gross billings, platform commission (20%–25%), and net credits.
+              Itemized order payout ledger with gross billings, platform commission &amp; gateway fee (27%), and net credits.
             </p>
           </div>
 
@@ -697,7 +697,7 @@ export const FinanceScreen: React.FC = () => {
                 <th className="pb-3 px-3">Customer & Location</th>
                 <th className="pb-3 px-3">Time</th>
                 <th className="pb-3 px-3">Gross Amount</th>
-                <th className="pb-3 px-3">Commission (20%–25%)</th>
+                <th className="pb-3 px-3">Commission (27%)</th>
                 <th className="pb-3 px-3">Net Earnings</th>
                 <th className="pb-3 px-3">Fulfillment Status</th>
               </tr>
@@ -785,7 +785,7 @@ export const FinanceScreen: React.FC = () => {
                 <th className="pb-3 px-3">Date</th>
                 <th className="pb-3 px-3">Cycle Period</th>
                 <th className="pb-3 px-3">Gross Sales</th>
-                <th className="pb-3 px-3">Commission (20%–25%)</th>
+                <th className="pb-3 px-3">Commission (27%)</th>
                 <th className="pb-3 px-3">Taxes</th>
                 <th className="pb-3 px-3">Net Bank Payout</th>
                 <th className="pb-3 px-3">Status</th>

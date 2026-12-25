@@ -181,7 +181,7 @@ export interface SettlementBreakdown {
  */
 export function calculateSettlementBreakdown(params: SettlementCalculationParams): SettlementBreakdown {
   const gross = Math.max(0, Number(params.grossOrderRevenue) || 0);
-  const commRate = params.commissionRate !== undefined ? params.commissionRate : 0.20; // 20% (agreed 20%–25% tier)
+  const commRate = params.commissionRate !== undefined ? params.commissionRate : 0.25; // 25% Feedo commission + 2% Razorpay = 27% total
   const razorpayRate = params.razorpayChargeRate !== undefined ? params.razorpayChargeRate : 0.02; // 2% Razorpay fee
   const applyRazorpay = params.isRazorpayTransaction !== false;
   const gstRate = params.gstRateOnCharges !== undefined
@@ -268,7 +268,7 @@ export const settlementService = {
    */
   calculate(
     gross: number,
-    commissionRate: number = 0.20,
+    commissionRate: number = 0.25,
     merchantIncentives: number = 0,
     isRazorpayTransaction: boolean = true
   ): SettlementBreakdown {
