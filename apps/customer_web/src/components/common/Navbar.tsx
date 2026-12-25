@@ -182,12 +182,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <div className="p-5 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-amber-500/10 to-transparent">
               <div className="flex items-center gap-3">
-                <FeedoCoinIcon className="w-9 h-9" />
+                <FeedoCoinIcon className="w-10 h-10" />
                 <div>
-                  <h3 className="text-base font-black text-white">Feedo Coins & Validity</h3>
-                  <p className="text-xs text-gray-400">
-                    Balance: <span className="text-feedo-gold font-bold">{coinBalance} Coins</span> (₹{coinsToRupees(coinBalance, coinsPerRupee)})
-                  </p>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total coins</p>
+                  <div className="flex items-baseline gap-2">
+                    <h3 className="text-2xl font-black text-white">{coinBalance}</h3>
+                    <span className="text-xs font-bold text-feedo-gold">
+                      (₹{coinsToRupees(coinBalance, coinsPerRupee)})
+                    </span>
+                  </div>
                 </div>
               </div>
               <button
@@ -200,28 +203,22 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             </div>
 
-            <div className="p-5 max-h-[65vh] overflow-y-auto space-y-4">
-              {nextExpiring && (
-                <div className={`p-3 rounded-2xl border flex items-center gap-2.5 text-xs font-semibold ${
-                  nextExpiring.daysLeft <= 3
-                    ? 'bg-red-500/10 border-red-500/30 text-red-300'
-                    : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                }`}>
-                  <Clock className="w-4 h-4 flex-shrink-0" />
-                  <span>
-                    {nextExpiring.remaining} coins (₹{nextExpiring.valueInr.toFixed(2)}) expiring in {nextExpiring.daysLeft}{' '}
-                    {nextExpiring.daysLeft === 1 ? 'day' : 'days'}
-                  </span>
+            <div className="p-5 max-h-[60vh] overflow-y-auto space-y-5">
+              {/* 1. Upcoming Expiry coins : */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-amber-300">
+                    Upcoming Expiry coins :
+                  </h4>
+                  {nextExpiring && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Next: {nextExpiring.remaining}c in {nextExpiring.daysLeft}d
+                    </span>
+                  )}
                 </div>
-              )}
 
-              {dailyBreakdown.length > 0 && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Daily Coin Breakdown (FIFO)</p>
-                    <span className="text-[10px] text-gray-500">Oldest used first</span>
-                  </div>
-                  {dailyBreakdown.map((entry) => {
+                {dailyBreakdown.length > 0 ? (
+                  dailyBreakdown.map((entry) => {
                     const pct = entry.earnedTotal > 0 ? Math.min(100, Math.max(0, (entry.remaining / entry.earnedTotal) * 100)) : 0;
                     return (
                       <div key={entry.date} className="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
@@ -232,11 +229,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                             entry.daysLeft <= 3 ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'
                           }`}>
-                            {entry.daysLeft}d left
+                            Expires in {entry.daysLeft} {entry.daysLeft === 1 ? 'day' : 'days'}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-gray-300">
-                          <span>{entry.remaining} / {entry.earnedTotal} coins left</span>
+                          <span>{entry.remaining} / {entry.earnedTotal} coins active</span>
                           <span className="font-bold text-feedo-gold">₹{entry.valueInr.toFixed(2)}</span>
                         </div>
                         <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
@@ -244,77 +241,97 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </div>
                       </div>
                     );
-                  })}
-                </div>
-              )}
-
-              {(() => {
-                const gainedTxs = coinTransactions.filter((t) => Number(t.coins || 0) > 0 && t.transaction_type !== 'REDEEMED_ORDER');
-                if (gainedTxs.length === 0 && dailyBreakdown.length === 0) {
-                  return (
-                    <div className="text-center py-8 space-y-2">
-                      <Sparkles className="w-8 h-8 text-feedo-gold/70 mx-auto" />
-                      <p className="text-sm font-bold text-white">No gained coins yet</p>
-                      <p className="text-xs text-gray-400">
-                        Order Food, Meat, or Groceries to earn up to 50 Feedo Coins per order (valid for 15 days).
-                      </p>
-                    </div>
+                  })
+                ) : (() => {
+                  const upcomingTxs = coinTransactions.filter(
+                    (t) => Number(t.coins || 0) > 0 && !t.is_expired && t.transaction_type !== 'REDEEMED_ORDER',
                   );
-                }
-                return gainedTxs.map((tx) => {
-                  const daysLeft = tx.days_remaining ?? 15;
-                  const expLabel = tx.is_expired
-                    ? 'Expired'
-                    : `Expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
-                  const expDateText = tx.expires_at
-                    ? new Date(tx.expires_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-                    : '';
-                  return (
+                  if (upcomingTxs.length === 0) {
+                    return (
+                      <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 text-xs text-gray-400">
+                        No upcoming expiry coins. Order Food, Mart, or Meat to earn up to 50 coins!
+                      </div>
+                    );
+                  }
+                  return upcomingTxs.map((tx) => {
+                    const daysLeft = tx.days_remaining ?? 15;
+                    const expDateText = tx.expires_at
+                      ? new Date(tx.expires_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                      : '';
+                    return (
+                      <div
+                        key={tx.id}
+                        className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-xs font-bold text-white truncate">
+                            {tx.description || 'Feedo Order Reward'}
+                          </p>
+                          <div className="flex items-center gap-1.5 text-[11px] text-amber-300 font-semibold">
+                            <Clock className="w-3 h-3 text-feedo-gold flex-shrink-0" />
+                            <span>Expires in {daysLeft} {daysLeft === 1 ? 'day' : 'days'}</span>
+                            {expDateText && <span className="text-gray-500 font-normal">• {expDateText}</span>}
+                          </div>
+                        </div>
+                        <span className="text-sm font-black text-feedo-gold flex-shrink-0">+{tx.coins}</span>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+
+              {/* 2. Expired coins : */}
+              <div className="space-y-2.5 pt-2 border-t border-white/10">
+                <h4 className="text-xs font-black uppercase tracking-wider text-rose-300">
+                  Expired coins :
+                </h4>
+                {(() => {
+                  const expiredTxs = coinTransactions.filter((t) => t.is_expired);
+                  if (expiredTxs.length === 0) {
+                    return (
+                      <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between text-xs text-gray-400">
+                        <span>No expired coins</span>
+                        <span className="font-bold text-gray-300">0 coins</span>
+                      </div>
+                    );
+                  }
+                  return expiredTxs.map((tx) => (
                     <div
                       key={tx.id}
-                      className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3"
+                      className="p-3.5 rounded-2xl bg-rose-500/5 border border-rose-500/20 flex items-center justify-between gap-3"
                     >
-                      <div className="min-w-0 space-y-1">
-                        <p className="text-xs font-bold text-white truncate">
-                          {tx.description || 'Feedo Order Reward'}
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-bold text-gray-200 truncate">
+                          {tx.description || 'Expired Coin Batch'}
                         </p>
-                        <div className="flex items-center gap-2 text-[11px] text-gray-400">
-                          <Clock className="w-3 h-3 text-feedo-gold flex-shrink-0" />
-                          <span className={tx.is_expired ? 'text-red-400 font-semibold' : 'text-amber-300 font-semibold'}>
-                            {expLabel}
-                          </span>
-                          {expDateText && !tx.is_expired && (
-                            <span className="text-gray-500">• {expDateText}</span>
-                          )}
-                        </div>
+                        <p className="text-[11px] text-rose-400 font-semibold">Expired after 15 days</p>
                       </div>
-                      <span className="text-sm font-black text-feedo-gold flex-shrink-0">
-                        +{tx.coins}
-                      </span>
+                      <span className="text-sm font-black text-rose-400 flex-shrink-0">{tx.coins}</span>
                     </div>
-                  );
-                });
-              })()}
+                  ));
+                })()}
+              </div>
             </div>
 
+            {/* Bottom Footer with About : button on bottom-right */}
             <div className="px-5 py-3.5 bg-white/5 border-t border-white/10 space-y-3">
               {showCoinsGuide && (
                 <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/10 via-white/5 to-transparent border border-feedo-gold/25 space-y-2 text-left">
                   <p className="text-[11px] font-black uppercase tracking-wider text-feedo-gold">
-                    How Feedo Coins Work
+                    About Feedo Coins &amp; Expiry Rules
                   </p>
                   <ul className="space-y-1.5 text-[11px] text-gray-300 leading-relaxed">
                     <li>
-                      <strong className="text-white">• Earn on Every Order:</strong> Get up to <strong className="text-feedo-gold">50 varying coins</strong> on every delivered Food, Feedo Mart, or Feedo Meat order.
+                      <strong className="text-white">• How You Earn:</strong> Every delivered Food, Feedo Mart (Groceries), or Feedo Meat order rewards up to <strong className="text-feedo-gold">50 varying coins</strong>.
                     </li>
                     <li>
-                      <strong className="text-white">• 15-Day Validity:</strong> Each order&apos;s gained coins remain valid for <strong className="text-amber-300">15 days</strong> from the date earned (today&apos;s order expires 15 days from today; tomorrow&apos;s expires 15 days from tomorrow).
+                      <strong className="text-white">• 15-Day Per-Order Expiry:</strong> Each order&apos;s gained coins remain valid for <strong className="text-amber-300">15 days</strong> from the exact day earned — today&apos;s coins expire 15 days from today, tomorrow&apos;s expire 15 days from tomorrow, and so on.
                     </li>
                     <li>
-                      <strong className="text-white">• Oldest Used First (FIFO):</strong> At checkout, your earliest-expiring coins are automatically redeemed first so you never lose older coins.
+                      <strong className="text-white">• Automatic Expiry &amp; FIFO Use:</strong> At checkout, your oldest expiring coins are always used first (FIFO). Any unused coins older than 15 days automatically move to <strong>Expired coins</strong>.
                     </li>
                     <li>
-                      <strong className="text-white">• Coin Value:</strong> <strong className="text-feedo-gold">{coinsPerRupee} Feedo Coins = ₹1</strong> instant discount on orders.
+                      <strong className="text-white">• Conversion Value:</strong> <strong className="text-feedo-gold">{coinsPerRupee} Feedo Coins = ₹1</strong> instant discount on orders.
                     </li>
                   </ul>
                 </div>
@@ -322,17 +339,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowCoinsGuide((v) => !v)}
-                  className="text-xs font-extrabold text-feedo-gold hover:underline cursor-pointer"
-                >
-                  {showCoinsGuide ? 'Show less ▲' : 'See more (How Feedo Coins work) ▼'}
-                </button>
-                <button
-                  type="button"
                   onClick={() => setIsCoinsModalOpen(false)}
                   className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
                 >
                   Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCoinsGuide((v) => !v)}
+                  className="px-4 py-1.5 rounded-full bg-feedo-gold/15 hover:bg-feedo-gold/25 border border-feedo-gold/40 text-xs font-extrabold text-feedo-gold cursor-pointer"
+                >
+                  {showCoinsGuide ? 'About : Hide ▲' : 'About :'}
                 </button>
               </div>
             </div>
